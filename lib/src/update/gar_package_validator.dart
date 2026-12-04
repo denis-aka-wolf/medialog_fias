@@ -278,15 +278,18 @@ class _ExternalDuplicateIdAnalyzer {
       }
       while (heap.isNotEmpty) {
         final cursor = _heapPop(heap);
-        sink.writeln(cursor.value.toString());
+        sink.writeln(cursor.value!.toString());
         if (await cursor.advance()) {
           _heapPush(heap, cursor);
         }
       }
     } finally {
-      await sink.close();
-      for (final cursor in cursors) {
-        await cursor.close();
+      try {
+        await sink.close();
+      } finally {
+        for (final cursor in cursors) {
+          await cursor.close();
+        }
       }
     }
   }

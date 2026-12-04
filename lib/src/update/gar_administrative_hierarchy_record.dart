@@ -22,12 +22,9 @@ class GarAdministrativeHierarchyRecord {
   final String? endDate;
   final Map<String, String> attributes;
 
-  factory GarAdministrativeHierarchyRecord.parse(
-    Map<String, String> source,
-  ) {
+  factory GarAdministrativeHierarchyRecord.parse(Map<String, String> source) {
     final attributes = <String, String>{
-      for (final entry in source.entries)
-        entry.key.toUpperCase(): entry.value,
+      for (final entry in source.entries) entry.key.toUpperCase(): entry.value,
     };
 
     String requiredValue(String name) {

@@ -14,40 +14,20 @@ void main() {
       temporaryDirectory = await Directory.systemTemp.createTemp(
         'gar_staging_reader_test_',
       );
-      final garDirectory = Directory(
-        '${temporaryDirectory.path}/GAR',
-      );
+      final garDirectory = Directory('${temporaryDirectory.path}/GAR');
       await garDirectory.create(recursive: true);
 
       const addressPath = 'GAR/AS_ADDR_OBJ.XML.records.jsonl';
-      const hierarchyPath =
-          'GAR/AS_ADM_HIERARCHY.XML.records.jsonl';
+      const hierarchyPath = 'GAR/AS_ADM_HIERARCHY.XML.records.jsonl';
 
-      final addressFile = File(
-        '${temporaryDirectory.path}/$addressPath',
-      );
-      final hierarchyFile = File(
-        '${temporaryDirectory.path}/$hierarchyPath',
-      );
+      final addressFile = File('${temporaryDirectory.path}/$addressPath');
+      final hierarchyFile = File('${temporaryDirectory.path}/$hierarchyPath');
 
       await addressFile.writeAsString(
-        '${jsonEncode({
-          'ID': '1001',
-          'OBJECTID': '000123',
-          'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
-          'NAME': 'Ивантеевка',
-          'TYPENAME': 'г.',
-          'LEVEL': '4',
-          'OPERTYPEID': '1',
-          'UPDATEDATE': '2022-02-16',
-        })}\n',
+        '${jsonEncode({'ID': '1001', 'OBJECTID': '000123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Ивантеевка', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1', 'UPDATEDATE': '2022-02-16'})}\n',
       );
       await hierarchyFile.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': '000123',
-          'PARENTOBJID': '000456',
-          'ISACTIVE': '1',
-        })}\n',
+        '${jsonEncode({'OBJECTID': '000123', 'PARENTOBJID': '000456', 'ISACTIVE': '1'})}\n',
       );
 
       prepared = PreparedImport(
@@ -73,12 +53,8 @@ void main() {
           'GAR/AS_ADM_HIERARCHY.XML':
               (await sha256.bind(hierarchyFile.openRead()).first).toString(),
         },
-        rootElementNames: const {
-          'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS',
-        },
-        recordElementNames: const {
-          'GAR/AS_ADDR_OBJ.XML': 'OBJECT',
-        },
+        rootElementNames: const {'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS'},
+        recordElementNames: const {'GAR/AS_ADDR_OBJ.XML': 'OBJECT'},
       );
     });
 

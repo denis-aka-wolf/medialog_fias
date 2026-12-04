@@ -259,7 +259,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     if (!prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
         prepared.recordFiles.length != inspectedXmlFiles.length ||
-        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles) ||
+        !prepared.recordFileSha256.keys.toSet().containsAll(
+          inspectedXmlFiles,
+        ) ||
         prepared.recordFileSha256.length != inspectedXmlFiles.length) {
       return const ImportValidation(
         isValid: false,
@@ -269,9 +271,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     final root = p.normalize(p.absolute(directory.path));
     for (final entry in prepared.recordFiles.entries) {
-      final recordPath = p.normalize(p.absolute(
-        p.join(directory.path, entry.value),
-      ));
+      final recordPath = p.normalize(
+        p.absolute(p.join(directory.path, entry.value)),
+      );
       if (!p.isWithin(root, recordPath)) {
         return const ImportValidation(
           isValid: false,

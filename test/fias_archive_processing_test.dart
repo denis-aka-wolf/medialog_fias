@@ -55,7 +55,9 @@ void main() {
         isTrue,
       );
       expect(prepared.rowCounts, {'GAR/AS_ADDR_OBJ.XML': 2});
-      expect(prepared.rootElementNames, {'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS'});
+      expect(prepared.rootElementNames, {
+        'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS',
+      });
       expect(prepared.recordElementNames, {'GAR/AS_ADDR_OBJ.XML': 'OBJECT'});
       final recordsFile = File(
         '${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML.records.jsonl',
@@ -117,22 +119,25 @@ void main() {
 
     test('обнаруживает изменение JSONL staging после подготовки', () async {
       final package = await _writeZip(archiveDirectory, 'tampered_stage.zip', {
-        'GAR/AS_ADDR_OBJ.XML': '<ADDRESSOBJECTS><OBJECT AOID="one"/></ADDRESSOBJECTS>',
+        'GAR/AS_ADDR_OBJ.XML':
+            '<ADDRESSOBJECTS><OBJECT AOID="one"/></ADDRESSOBJECTS>',
       });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );
       final prepared = await processor.prepare(release, package);
-      final recordsPath = '${prepared.directoryPath}/'
+      final recordsPath =
+          '${prepared.directoryPath}/'
           '${prepared.recordFiles['GAR/AS_ADDR_OBJ.XML']}';
       await File(recordsPath).writeAsString('{"AOID":"tampered"}\n');
 
       final validation = await processor.validate(prepared);
 
       expect(validation.isValid, isFalse);
-      expect(validation.errors, contains(
-        'Файл подготовленных записей изменился после подготовки.',
-      ));
+      expect(
+        validation.errors,
+        contains('Файл подготовленных записей изменился после подготовки.'),
+      );
     });
 
     test('отклоняет Zip Slip с выходом из staging-каталога', () async {

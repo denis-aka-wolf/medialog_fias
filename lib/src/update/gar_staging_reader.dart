@@ -106,10 +106,9 @@ class GarStagingReader {
     }
 
     var lineNumber = 0;
-    await for (final line in File(recordPath)
-        .openRead()
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
+    await for (final line in File(
+      recordPath,
+    ).openRead().transform(utf8.decoder).transform(const LineSplitter())) {
       lineNumber++;
       if (line.trim().isEmpty) {
         throw FormatException(
@@ -194,9 +193,7 @@ class GarStagingReader {
 
   String _findXmlPath(PreparedImport prepared, String expectedFileName) {
     final matches = prepared.recordFiles.keys
-        .where(
-          (path) => p.basename(path).toUpperCase() == expectedFileName,
-        )
+        .where((path) => p.basename(path).toUpperCase() == expectedFileName)
         .toList(growable: false);
     if (matches.length != 1) {
       throw FormatException(

@@ -35,8 +35,7 @@ class GarAddressObjectRecord {
   /// нарушен формат идентификаторов/классификационных кодов.
   factory GarAddressObjectRecord.parse(Map<String, String> source) {
     final attributes = <String, String>{
-      for (final entry in source.entries)
-        entry.key.toUpperCase(): entry.value,
+      for (final entry in source.entries) entry.key.toUpperCase(): entry.value,
     };
 
     String requiredValue(String name) {
@@ -68,9 +67,7 @@ class GarAddressObjectRecord {
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
       r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
     ).hasMatch(objectGuid)) {
-      throw const FormatException(
-        'Атрибут OBJECTGUID должен содержать GUID.',
-      );
+      throw const FormatException('Атрибут OBJECTGUID должен содержать GUID.');
     }
 
     requiredValue('NAME');

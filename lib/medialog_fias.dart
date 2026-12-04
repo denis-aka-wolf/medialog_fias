@@ -7,5 +7,6 @@ export 'src/database/mssql_update_journal.dart';
 export 'src/database/sql_server_settings.dart';
 export 'src/database/sql_support_schema.dart';
 export 'src/domain/fias_release.dart';
+export 'src/update/fias_release_catalog_client.dart';
 export 'src/update/update_contracts.dart';
 export 'src/update/update_coordinator.dart';

@@ -58,6 +58,16 @@ void main() {
       );
     });
 
+    test('отклоняет некорректный ID записи', () {
+      final source = Map<String, String>.from(validAttributes)
+        ..['ID'] = 'record-id';
+
+      expect(
+        () => GarAddressObjectRecord.parse(source),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
     test('отклоняет некорректный OBJECTID', () {
       final source = Map<String, String>.from(validAttributes)
         ..['OBJECTID'] = '12x';

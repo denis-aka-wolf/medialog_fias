@@ -242,7 +242,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   }
 
   static String _portableRelativePath(String entityPath, String rootPath) =>
-      p.relative(entityPath, from: rootPath).replaceAll(r'\\', '/');
+      p.relative(entityPath, from: rootPath).replaceAll('\\', '/');
 
   Future<Map<String, int>> _inspectXmlFiles(Directory directory) async {
     final rowCounts = <String, int>{};

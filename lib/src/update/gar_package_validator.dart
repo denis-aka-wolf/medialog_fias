@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'gar_staging_reader.dart';
@@ -287,7 +289,7 @@ class _ExternalDuplicateIdAnalyzer {
 class _SortedRunCursor {
   _SortedRunCursor(File file)
     : _iterator = StreamIterator<String>(
-        file.openRead().transform(systemEncoding.decoder).transform(
+        file.openRead().transform(utf8.decoder).transform(
           const LineSplitter(),
         ),
       );

@@ -52,6 +52,25 @@ void main() {
     expect(database.applyCalled, isFalse);
   });
 
+  test('does not back up or apply when package validation fails', () async {
+    final database = _FakeDatabase();
+    final coordinator = UpdateCoordinator(
+      source: _FakeSource(release),
+      processor: _FakeProcessor(
+        validation: const ImportValidation(
+          isValid: false,
+          errors: ['Полный пакет не содержит AS_ADM.HIERARCHY.'],
+        ),
+      ),
+      database: database,
+      journal: _FakeJournal(),
+    );
+
+    await expectLater(coordinator.runOnce(), throwsStateError);
+    expect(database.backupCalled, isFalse);
+    expect(database.applyCalled, isFalse);
+  });
+
   test('returns upToDate when release is already applied', () async {
     final database = _FakeDatabase(
       current: AppliedFiasVersion(
@@ -114,6 +133,11 @@ class _FakeSource implements FiasReleaseSource {
 }
 
 class _FakeProcessor implements FiasPackageProcessor {
+  _FakeProcessor({
+    this.validation = const ImportValidation(isValid: true, errors: []),
+  });
+
+  final ImportValidation validation;
   @override
   Future<PreparedImport> prepare(
     FiasRelease release,
@@ -125,8 +149,7 @@ class _FakeProcessor implements FiasPackageProcessor {
   );
 
   @override
-  Future<ImportValidation> validate(PreparedImport prepared) async =>
-      const ImportValidation(isValid: true, errors: []);
+  Future<ImportValidation> validate(PreparedImport prepared) async => validation;
 }
 
 class _FakeDatabase implements FiasDatabaseGateway {

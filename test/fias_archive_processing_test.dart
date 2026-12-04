@@ -40,6 +40,8 @@ void main() {
         'GAR/AS_ADDR_OBJ.XML':
             '<ADDRESSOBJECTS><OBJECT AOID="000123" POSTALCODE="001001"/>'
             '<OBJECT AOID="000124" POSTALCODE="001002"/></ADDRESSOBJECTS>',
+        'GAR/AS_ADM.HIERARCHY_20261204_1.xml':
+            '<ITEMS><ITEM OBJECTID="123" PARENTOBJID="0"/></ITEMS>',
         'readme.txt': 'test',
       });
       final processor = FiasZipPackageProcessor(
@@ -54,7 +56,10 @@ void main() {
         await File('${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML').exists(),
         isTrue,
       );
-      expect(prepared.rowCounts, {'GAR/AS_ADDR_OBJ.XML': 2});
+      expect(prepared.rowCounts, {
+        'GAR/AS_ADDR_OBJ.XML': 2,
+        'GAR/AS_ADM.HIERARCHY_20261204_1.xml': 1,
+      });
       expect(prepared.rootElementNames, {
         'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS',
       });

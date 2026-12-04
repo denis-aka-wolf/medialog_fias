@@ -12,6 +12,7 @@ void main() {
     Future<PreparedImport> prepare({
       required String objectId,
       required String parentObjectId,
+      bool duplicateObjectId = false,
     }) async {
       const addressXml = 'GAR/AS_ADDR_OBJ.XML';
       const hierarchyXml = 'GAR/AS_ADM_HIERARCHY.XML';
@@ -47,8 +48,8 @@ void main() {
           isDelta: false,
         ),
         rowCounts: const {
-          addressXml: 1,
-          hierarchyXml: 1,
+          addressXml: duplicateObjectId ? 2 : 1,
+          hierarchyXml: duplicateObjectId ? 2 : 1,
         },
         recordFiles: const {
           addressXml: addressJsonl,
@@ -89,6 +90,32 @@ void main() {
       expect(report.addressObjectCount, 1);
       expect(report.administrativeHierarchyCount, 1);
       expect(report.errors, isEmpty);
+    });
+
+    test('диагностирует повторы OBJECTID без отказа и с внешней сортировкой', () async {
+      final prepared = await prepare(
+        objectId: '123',
+        parentObjectId: '456',
+        duplicateObjectId: true,
+      );
+
+      final report = await const GarPackageValidator(
+        duplicateSortChunkSize: 1,
+      ).validate(prepared);
+
+      expect(report.isValid, isTrue);
+      expect(report.duplicateAddressObjectIds, 1);
+      expect(report.duplicateHierarchyObjectIds, 1);
+      expect(
+        report.warnings.any((warning) => warning.contains('AS_ADDR_OBJ.XML')),
+        isTrue,
+      );
+      expect(
+        report.warnings.any(
+          (warning) => warning.contains('AS_ADM_HIERARCHY.XML'),
+        ),
+        isTrue,
+      );
     });
 
     test('отклоняет идентификаторы за пределами SQL int', () async {

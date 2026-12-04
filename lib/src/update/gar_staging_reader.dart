@@ -203,12 +203,13 @@ class GarStagingReader {
   }
 
   bool _isAddressObjectFile(String name) =>
-      name == 'AS_ADDR_OBJ.XML' || name.startsWith('AS_ADDR_OBJ_');
+      name == 'AS_ADDR_OBJ.XML' ||
+      RegExp(r'^AS_ADDR_OBJ_\\d{8}_').hasMatch(name);
 
   bool _isAdministrativeHierarchyFile(String name) =>
       name == 'AS_ADM_HIERARCHY.XML' ||
-      name.startsWith('AS_ADM.HIERARCHY_') ||
-      name.startsWith('AS_ADM_HIERARCHY_');
+      RegExp(r'^AS_ADM\\.HIERARCHY_\\d{8}_').hasMatch(name) ||
+      RegExp(r'^AS_ADM_HIERARCHY_\\d{8}_').hasMatch(name);
 }
 
 class _StagedRecord {

@@ -104,9 +104,7 @@ class GarAddressObjectRecord {
 
     for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
       final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          DateTime.tryParse(value) == null) {
+      if (value != null && value.isNotEmpty && !_isValidDate(value)) {
         throw FormatException(
           'Атрибут $field содержит некорректную дату: $value.',
         );
@@ -116,5 +114,19 @@ class GarAddressObjectRecord {
     return GarAddressObjectRecord._(
       Map<String, String>.unmodifiable(attributes),
     );
+  }
+
+  static bool _isValidDate(String value) {
+    final match = RegExp(r'^(\\d{4})-(\\d{2})-(\\d{2})).firstMatch(value);
+    if (match == null) return false;
+
+    final year = int.parse(match.group(1)!);
+    final month = int.parse(match.group(2)!);
+    final day = int.parse(match.group(3)!);
+    final date = DateTime.tryParse(value);
+    return date != null &&
+        date.year == year &&
+        date.month == month &&
+        date.day == day;
   }
 }

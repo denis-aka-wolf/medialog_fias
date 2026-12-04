@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import '../domain/fias_release.dart';
 import 'update_contracts.dart';
 import 'gar_address_object_record.dart';
 import 'gar_administrative_hierarchy_record.dart';

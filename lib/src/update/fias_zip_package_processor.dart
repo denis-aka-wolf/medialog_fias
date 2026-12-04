@@ -59,8 +59,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Для архива не задана корректная контрольная сумма SHA-256.',
       );
     }
-    final actualSha256 =
-        (await sha256.bind(archiveFile.openRead()).first).toString();
+    final actualSha256 = (await sha256.bind(archiveFile.openRead()).first)
+        .toString();
     if (actualSha256 != expectedSha256) {
       throw const FiasPackageProcessingException(
         'Контрольная сумма ZIP-архива изменилась после загрузки.',

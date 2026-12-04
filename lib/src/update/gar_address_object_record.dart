@@ -31,7 +31,7 @@ class GarAddressObjectRecord {
 
   /// Создаёт запись из атрибутов элемента OBJECT.
   ///
-  /// Бросает [FormatException], если отсутствуют обязательные поля или
+  /// Бросает FormatException, если отсутствуют обязательные поля или
   /// нарушен формат идентификаторов/классификационных кодов.
   factory GarAddressObjectRecord.parse(Map<String, String> source) {
     final attributes = <String, String>{
@@ -50,116 +50,14 @@ class GarAddressObjectRecord {
     }
 
     final recordId = requiredValue('ID');
-    if (!RegExp(r'^[0-9]+
-
-    final objectGuid = requiredValue('OBJECTGUID');
-    if (!RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-    ).hasMatch(objectGuid)) {
-      throw const FormatException(
-        'Атрибут OBJECTGUID должен содержать GUID.',
-      );
-    }
-
-    requiredValue('NAME');
-    requiredValue('TYPENAME');
-
-    for (final field in ['LEVEL', 'OPERTYPEID']) {
-      final value = requiredValue(field);
-      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw FormatException(
-          'Атрибут $field должен содержать неотрицательное целое число.',
-        );
-      }
-    }
-
-    for (final field in ['CHANGEID', 'PREVID', 'NEXTID', 'ISACTUAL', 'ISACTIVE']) {
-      final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          !RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw FormatException(
-          'Атрибут $field должен содержать неотрицательное целое число.',
-        );
-      }
-    }
-
-    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
-      final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          DateTime.tryParse(value) == null) {
-        throw FormatException(
-          'Атрибут $field содержит некорректную дату: $value.',
-        );
-      }
-    }
-
-    return GarAddressObjectRecord._(
-      Map<String, String>.unmodifiable(attributes),
-    );
-  }
-}
-).hasMatch(recordId)) {
+    if (!RegExp(r'^[0-9]+$').hasMatch(recordId)) {
       throw const FormatException(
         'Атрибут ID должен содержать целочисленный идентификатор записи.',
       );
     }
 
     final objectId = requiredValue('OBJECTID');
-    if (!RegExp(r'^[0-9]+
-
-    final objectGuid = requiredValue('OBJECTGUID');
-    if (!RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-    ).hasMatch(objectGuid)) {
-      throw const FormatException(
-        'Атрибут OBJECTGUID должен содержать GUID.',
-      );
-    }
-
-    requiredValue('NAME');
-    requiredValue('TYPENAME');
-
-    for (final field in ['LEVEL', 'OPERTYPEID']) {
-      final value = requiredValue(field);
-      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw FormatException(
-          'Атрибут $field должен содержать неотрицательное целое число.',
-        );
-      }
-    }
-
-    for (final field in ['CHANGEID', 'PREVID', 'NEXTID', 'ISACTUAL', 'ISACTIVE']) {
-      final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          !RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw FormatException(
-          'Атрибут $field должен содержать неотрицательное целое число.',
-        );
-      }
-    }
-
-    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
-      final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          DateTime.tryParse(value) == null) {
-        throw FormatException(
-          'Атрибут $field содержит некорректную дату: $value.',
-        );
-      }
-    }
-
-    return GarAddressObjectRecord._(
-      Map<String, String>.unmodifiable(attributes),
-    );
-  }
-}
-).hasMatch(objectId)) {
+    if (!RegExp(r'^[0-9]+$').hasMatch(objectId)) {
       throw const FormatException(
         'Атрибут OBJECTID должен содержать целочисленный идентификатор объекта.',
       );
@@ -187,7 +85,13 @@ class GarAddressObjectRecord {
       }
     }
 
-    for (final field in ['CHANGEID', 'PREVID', 'NEXTID', 'ISACTUAL', 'ISACTIVE']) {
+    for (final field in [
+      'CHANGEID',
+      'PREVID',
+      'NEXTID',
+      'ISACTUAL',
+      'ISACTIVE',
+    ]) {
       final value = attributes[field]?.trim();
       if (value != null &&
           value.isNotEmpty &&

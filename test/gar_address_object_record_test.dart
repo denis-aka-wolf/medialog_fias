@@ -4,7 +4,8 @@ import 'package:medialog_fias/medialog_fias.dart';
 void main() {
   group('GarAddressObjectRecord', () {
     final validAttributes = <String, String>{
-      'ID': '123456789',
+      'ID': '987654321',
+      'OBJECTID': '123456789',
       'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
       'NAME': 'Ивантеевка',
       'TYPENAME': 'г.',
@@ -23,6 +24,7 @@ void main() {
     test('разбирает обязательные и дополнительные атрибуты', () {
       final record = GarAddressObjectRecord.parse(validAttributes);
 
+      expect(record.recordId, '987654321');
       expect(record.objectId, '123456789');
       expect(record.objectGuid, '113c6db9-cb8e-4707-bc75-323360207e30');
       expect(record.name, 'Ивантеевка');
@@ -58,7 +60,7 @@ void main() {
 
     test('отклоняет некорректный OBJECTID', () {
       final source = Map<String, String>.from(validAttributes)
-        ..['ID'] = '12x';
+        ..['OBJECTID'] = '12x';
 
       expect(
         () => GarAddressObjectRecord.parse(source),
@@ -88,7 +90,7 @@ void main() {
 
     test('сохраняет исходные значения без числового преобразования', () {
       final source = Map<String, String>.from(validAttributes)
-        ..['ID'] = '0000123';
+        ..['OBJECTID'] = '0000123';
 
       final record = GarAddressObjectRecord.parse(source);
 

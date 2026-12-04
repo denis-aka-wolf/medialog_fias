@@ -34,22 +34,28 @@ class UpdateCoordinator {
     var journalStarted = false;
 
     try {
-      final release = await _source.findLatestRelease();
-      if (release == null) {
+      final latestRelease = await _source.findLatestRelease();
+      if (latestRelease == null) {
         return UpdateOutcome.upToDate;
       }
 
       final current = await _database.readAppliedVersion();
-      if (current?.releaseId == release.id) {
+      if (current?.releaseId == latestRelease.id) {
         return UpdateOutcome.upToDate;
       }
+
+      // Каталог ФНС сообщает ссылки на полную и дельта-выгрузки, но текущая
+      // модель не подтверждает базовую версию дельты и непрерывность цепочки.
+      // До реализации контроля последовательности безопасно загружаем полный
+      // архив. Дельту нельзя применять только на основании отличия VersionId.
+      final release = latestRelease.forFullDownload();
 
       await _journal.start(runId, release);
       journalStarted = true;
       await _journal.write(
         runId,
         phase: 'downloading',
-        message: 'Downloading FIAS/GAR release ${release.version}.',
+        message: 'Downloading full FIAS/GAR release ${release.version}.',
       );
 
       final package = await _source.download(release);

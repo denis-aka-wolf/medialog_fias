@@ -88,6 +88,16 @@ void main() {
       );
     });
 
+    test('отклоняет календарно невозможную дату', () {
+      final source = Map<String, String>.from(validAttributes)
+        ..['UPDATEDATE'] = '2026-02-31';
+
+      expect(
+        () => GarAddressObjectRecord.parse(source),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
     test('сохраняет исходные значения без числового преобразования', () {
       final source = Map<String, String>.from(validAttributes)
         ..['OBJECTID'] = '0000123';

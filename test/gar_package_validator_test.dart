@@ -13,6 +13,7 @@ void main() {
       required String objectId,
       required String parentObjectId,
       int duplicateCount = 1,
+      bool isDelta = false,
     }) async {
       const addressXml = 'GAR/AS_ADDR_OBJ.XML';
       const hierarchyXml = 'GAR/AS_ADM_HIERARCHY.XML';
@@ -58,7 +59,7 @@ void main() {
           version: 'test',
           publishedAt: DateTime.utc(2026, 12, 4),
           downloadUri: Uri.https('fias.nalog.ru', '/test.zip'),
-          isDelta: false,
+          isDelta: isDelta,
         ),
         rowCounts: {
           addressXml: addressRecords.length,
@@ -121,6 +122,7 @@ void main() {
         expect(report.isValid, isTrue);
         expect(report.duplicateAddressObjectIds, 64);
         expect(report.duplicateHierarchyObjectIds, 64);
+        expect(report.unresolvedParentReferenceCount, 65);
         expect(
           report.warnings.any((warning) => warning.contains('AS_ADDR_OBJ.XML')),
           isTrue,
@@ -133,6 +135,40 @@ void main() {
         );
       },
     );
+
+
+    test('диагностирует отсутствующего родителя в полном выпуске', () async {
+      final prepared = await prepare(
+        objectId: '123',
+        parentObjectId: '999',
+      );
+
+      final report = await const GarPackageValidator().validate(prepared);
+
+      expect(report.isValid, isTrue);
+      expect(report.unresolvedParentReferenceCount, 1);
+      expect(
+        report.warnings.any((warning) => warning.contains('не найден OBJECTID')),
+        isTrue,
+      );
+    });
+
+    test('не проверяет ссылки родителей в дельта-выпуске', () async {
+      final prepared = await prepare(
+        objectId: '123',
+        parentObjectId: '999',
+        isDelta: true,
+      );
+
+      final report = await const GarPackageValidator().validate(prepared);
+
+      expect(report.isValid, isTrue);
+      expect(report.unresolvedParentReferenceCount, 0);
+      expect(
+        report.warnings.any((warning) => warning.contains('дельта-выпуск')),
+        isTrue,
+      );
+    });
 
     test('отклоняет идентификаторы за пределами SQL int', () async {
       final prepared = await prepare(

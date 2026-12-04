@@ -175,7 +175,7 @@ class GarPackageManifest {
 
   static GarXmlFamily classifyFileName(String fileName) {
     final name = p.basename(fileName).toUpperCase();
-    if (_matches(name, ['AS_DEL_'])) return GarXmlFamily.deletedRecords;
+    if (name.startsWith('AS_DEL_')) return GarXmlFamily.deletedRecords;
     if (_matches(name, ['AS_ADDR_OBJ_DIVISION'])) {
       return GarXmlFamily.addressObjectDivisions;
     }

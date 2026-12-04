@@ -10,6 +10,22 @@ import 'package:xml/xml_events.dart';
 import '../domain/fias_release.dart';
 import 'update_contracts.dart';
 
+class _StagedXmlInspection {
+  const _StagedXmlInspection({
+    required this.rowCounts,
+    required this.recordFiles,
+    required this.recordFileSha256,
+    required this.rootElementNames,
+    required this.recordElementNames,
+  });
+
+  final Map<String, int> rowCounts;
+  final Map<String, String> recordFiles;
+  final Map<String, String> recordFileSha256;
+  final Map<String, String> rootElementNames;
+  final Map<String, String> recordElementNames;
+}
+
 /// Ошибка распаковки или подготовки архива ФИАС/ГАР.
 class FiasPackageProcessingException implements Exception {
   const FiasPackageProcessingException(this.message);
@@ -161,11 +177,15 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       // XML разбирается потоково: крупные файлы ГАР не загружаются целиком
       // в память. В rowCounts сохраняется число непосредственных записей
       // внутри корневого элемента каждого файла.
-      final rowCounts = await _inspectXmlFiles(workDirectory);
+      final inspection = await _stageXmlFiles(workDirectory);
       return PreparedImport(
         directoryPath: workDirectory.path,
         release: release,
-        rowCounts: rowCounts,
+        rowCounts: inspection.rowCounts,
+        recordFiles: inspection.recordFiles,
+        recordFileSha256: inspection.recordFileSha256,
+        rootElementNames: inspection.rootElementNames,
+        recordElementNames: inspection.recordElementNames,
       );
     } on FiasPackageProcessingException {
       await workDirectory.delete(recursive: true);
@@ -228,13 +248,50 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       );
     }
 
+    if (!prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
+        prepared.recordFiles.length != inspectedXmlFiles.length ||
+        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles)) {
+      return const ImportValidation(
+        isValid: false,
+        errors: ['Набор подготовленных файлов записей неполон или изменён.'],
+      );
+    }
+
+    final root = p.normalize(p.absolute(directory.path));
+    for (final entry in prepared.recordFiles.entries) {
+      final recordPath = p.normalize(p.absolute(
+        p.join(directory.path, entry.value),
+      ));
+      if (!p.isWithin(root, recordPath)) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['Путь файла подготовленных записей выходит за staging.'],
+        );
+      }
+      if (await FileSystemEntity.type(recordPath, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['Файл подготовленных записей отсутствует или небезопасен.'],
+        );
+      }
+      final actualHash = (await sha256.bind(File(recordPath).openRead()).first)
+          .toString();
+      if (actualHash != prepared.recordFileSha256[entry.key]) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['Файл подготовленных записей изменился после подготовки.'],
+        );
+      }
+    }
+
     return const ImportValidation(
       isValid: true,
       errors: [],
       warnings: [
-        'Проверены корректность XML, наличие одного корневого элемента '
-            'и число непосредственных записей. Схемы XSD, ожидаемые имена '
-            'корневых элементов и межфайловые ссылки пока не проверяются.',
+        'XML разобран потоково; атрибуты записей сохранены в JSONL staging. '
+            'Сопоставление полей с таблицами Medialog, XSD и межфайловые '
+            'ссылки пока не проверяются.',
       ],
     );
   }
@@ -242,8 +299,12 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   static String _portableRelativePath(String entityPath, String rootPath) =>
       p.relative(entityPath, from: rootPath).replaceAll('\\', '/');
 
-  Future<Map<String, int>> _inspectXmlFiles(Directory directory) async {
+  Future<_StagedXmlInspection> _stageXmlFiles(Directory directory) async {
     final rowCounts = <String, int>{};
+    final recordFiles = <String, String>{};
+    final recordFileSha256 = <String, String>{};
+    final rootElementNames = <String, String>{};
+    final recordElementNames = <String, String>{};
 
     await for (final entity in directory.list(recursive: true)) {
       if (entity is! File || p.extension(entity.path).toLowerCase() != '.xml') {
@@ -251,29 +312,57 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }
 
       final relativePath = _portableRelativePath(entity.path, directory.path);
+      final recordRelativePath = '$relativePath.records.jsonl';
+      final recordFile = File(p.join(directory.path, recordRelativePath));
+      await recordFile.parent.create(recursive: true);
+
       var depth = 0;
       var rootName = '';
+      var recordName = '';
       var recordCount = 0;
+      IOSink? sink;
 
-      await for (final batch
-          in entity
-              .openRead()
-              .transform(utf8.decoder)
-              .toXmlEvents(validateDocument: true, validateNesting: true)) {
-        for (final event in batch) {
-          if (event is XmlStartElementEvent) {
-            if (depth == 0) {
-              rootName = event.localName;
-            } else if (depth == 1) {
-              recordCount++;
+      try {
+        sink = recordFile.openWrite();
+        await for (final batch
+            in entity
+                .openRead()
+                .transform(utf8.decoder)
+                .toXmlEvents(validateDocument: true, validateNesting: true)) {
+          for (final event in batch) {
+            if (event is XmlStartElementEvent) {
+              if (depth == 0) {
+                rootName = event.localName;
+              } else if (depth == 1) {
+                if (recordName.isEmpty) {
+                  recordName = event.localName;
+                } else if (recordName != event.localName) {
+                  throw FiasPackageProcessingException(
+                    'XML-файл содержит разные типы записей верхнего уровня: '
+                    '$relativePath ($recordName, ${event.localName}).',
+                  );
+                }
+
+                final attributes = <String, String>{
+                  for (final attribute in event.attributes)
+                    attribute.localName: attribute.value,
+                };
+                sink.writeln(jsonEncode(attributes));
+                recordCount++;
+              }
+              if (!event.isSelfClosing) {
+                depth++;
+              }
+            } else if (event is XmlEndElementEvent) {
+              depth--;
             }
-            if (!event.isSelfClosing) {
-              depth++;
-            }
-          } else if (event is XmlEndElementEvent) {
-            depth--;
           }
         }
+        await sink.flush();
+        await sink.close();
+        sink = null;
+      } finally {
+        await sink?.close();
       }
 
       if (rootName.isEmpty) {
@@ -281,10 +370,22 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           'XML-файл не содержит корневого элемента: $relativePath',
         );
       }
+
       rowCounts[relativePath] = recordCount;
+      recordFiles[relativePath] = recordRelativePath;
+      rootElementNames[relativePath] = rootName;
+      recordElementNames[relativePath] = recordName;
+      recordFileSha256[relativePath] =
+          (await sha256.bind(recordFile.openRead()).first).toString();
     }
 
-    return rowCounts;
+    return _StagedXmlInspection(
+      rowCounts: rowCounts,
+      recordFiles: recordFiles,
+      recordFileSha256: recordFileSha256,
+      rootElementNames: rootElementNames,
+      recordElementNames: recordElementNames,
+    );
   }
 
   static String _validateEntryPath(String rawPath) {

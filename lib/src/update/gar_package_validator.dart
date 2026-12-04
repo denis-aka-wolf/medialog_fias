@@ -44,7 +44,7 @@ class GarPackageValidationReport {
 class GarPackageValidator {
   const GarPackageValidator({
     this.maximumErrorSamples = 20,
-    this.duplicateSortChunkSize = 50000,
+    this.duplicateSortChunkSize = 100000,
   }) : assert(maximumErrorSamples > 0),
        assert(duplicateSortChunkSize > 0);
 
@@ -192,6 +192,7 @@ class _ExternalDuplicateIdAnalyzer {
   Future<int> finish() async {
     await _flush();
     if (_runs.isEmpty) return 0;
+    await _compactRuns();
 
     final cursors = <_SortedRunCursor>[];
     final heap = <_SortedRunCursor>[];
@@ -220,6 +221,70 @@ class _ExternalDuplicateIdAnalyzer {
       }
       return duplicates;
     } finally {
+      for (final cursor in cursors) {
+        await cursor.close();
+      }
+    }
+  }
+
+  /// Ограничивает число одновременно открытых файлов при слиянии.
+  ///
+  /// На больших выпусках количество отсортированных блоков может быть
+  /// значительным. Многоэтапное слияние не открывает все блоки сразу.
+  Future<void> _compactRuns() async {
+    const maximumOpenRuns = 64;
+    var pass = 0;
+    while (_runs.length > maximumOpenRuns) {
+      final currentRuns = List<File>.from(_runs);
+      final nextRuns = <File>[];
+      for (var offset = 0; offset < currentRuns.length;
+          offset += maximumOpenRuns) {
+        final end = (offset + maximumOpenRuns < currentRuns.length)
+            ? offset + maximumOpenRuns
+            : currentRuns.length;
+        final group = currentRuns.sublist(offset, end);
+        if (group.length == 1) {
+          nextRuns.add(group.single);
+          continue;
+        }
+        final merged = File(
+          '${directory.path}/merge_${pass}_'
+          '${nextRuns.length.toString().padLeft(6, '0')}.txt',
+        );
+        await _mergeRuns(group, merged);
+        nextRuns.add(merged);
+        for (final run in group) {
+          if (await run.exists()) await run.delete();
+        }
+      }
+      _runs
+        ..clear()
+        ..addAll(nextRuns);
+      pass++;
+    }
+  }
+
+  Future<void> _mergeRuns(List<File> runs, File output) async {
+    final cursors = <_SortedRunCursor>[];
+    final heap = <_SortedRunCursor>[];
+    final sink = output.openWrite();
+    try {
+      for (final run in runs) {
+        final cursor = _SortedRunCursor(run);
+        cursors.add(cursor);
+        if (await cursor.advance()) {
+          _heapPush(heap, cursor);
+        }
+      }
+      while (heap.isNotEmpty) {
+        final cursor = _heapPop(heap);
+        sink.writeln(cursor.value.toString());
+        if (await cursor.advance()) {
+          _heapPush(heap, cursor);
+        }
+      }
+    } finally {
+      await sink.close();
       for (final cursor in cursors) {
         await cursor.close();
       }

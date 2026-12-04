@@ -131,8 +131,14 @@ void main() {
           .toList();
 
       expect(records, hasLength(2));
-      expect(records.map((record) => record.objectId), containsAll(['000123', '000124']));
-      expect(records.map((record) => record.name), containsAll(['Ивантеевка', 'Москва']));
+      expect(
+        records.map((record) => record.objectId),
+        containsAll(['000123', '000124']),
+      );
+      expect(
+        records.map((record) => record.name),
+        containsAll(['Ивантеевка', 'Москва']),
+      );
     });
 
     test('читает несколько XML-файлов административной иерархии', () async {
@@ -142,7 +148,10 @@ void main() {
 
       expect(records, hasLength(2));
       expect(records.map((record) => record.objectId), containsAll(['000123', '000124']));
-      expect(records.map((record) => record.parentObjectId), containsAll(['000456', '000457']));
+      expect(
+        records.map((record) => record.parentObjectId),
+        containsAll(['000456', '000457']),
+      );
     });
 
     test('отклоняет JSONL с изменённой контрольной суммой', () async {

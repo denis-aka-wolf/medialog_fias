@@ -70,9 +70,7 @@ class GarStagingReader {
     final fileName = p.basename(xmlPath);
     final recordRelativePath = prepared.recordFiles[xmlPath];
     if (recordRelativePath == null || recordRelativePath.isEmpty) {
-      throw FormatException(
-        'Для $fileName не создан JSONL-файл в staging.',
-      );
+      throw FormatException('Для $fileName не создан JSONL-файл в staging.');
     }
 
     final root = p.normalize(p.absolute(prepared.directoryPath));
@@ -94,9 +92,7 @@ class GarStagingReader {
 
     final expectedHash = prepared.recordFileSha256[xmlPath];
     if (expectedHash == null || expectedHash.isEmpty) {
-      throw FormatException(
-        'Для JSONL-файла $fileName отсутствует SHA-256.',
-      );
+      throw FormatException('Для JSONL-файла $fileName отсутствует SHA-256.');
     }
     final actualHash = (await sha256.bind(File(recordPath).openRead()).first)
         .toString();
@@ -190,10 +186,11 @@ class GarStagingReader {
     PreparedImport prepared,
     bool Function(String baseName) matches,
   ) {
-    final matchesFound = prepared.recordFiles.keys
-        .where((path) => matches(p.basename(path).toUpperCase()))
-        .toList(growable: false)
-      ..sort();
+    final matchesFound =
+        prepared.recordFiles.keys
+            .where((path) => matches(p.basename(path).toUpperCase()))
+            .toList(growable: false)
+          ..sort();
     if (matchesFound.isEmpty) {
       throw const FormatException(
         'В подготовленном выпуске не найден обязательный XML-набор ГАР.',

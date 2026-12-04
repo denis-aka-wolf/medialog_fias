@@ -79,10 +79,7 @@ void main() {
           addressXml: 'ADDRESSOBJECTS',
           hierarchyXml: 'ITEMS',
         },
-        recordElementNames: const {
-          addressXml: 'OBJECT',
-          hierarchyXml: 'ITEM',
-        },
+        recordElementNames: const {addressXml: 'OBJECT', hierarchyXml: 'ITEM'},
       );
     }
 
@@ -143,12 +140,8 @@ void main() {
       },
     );
 
-
     test('диагностирует отсутствующего родителя в полном выпуске', () async {
-      final prepared = await prepare(
-        objectId: '123',
-        parentObjectId: '999',
-      );
+      final prepared = await prepare(objectId: '123', parentObjectId: '999');
 
       final report = await const GarPackageValidator().validate(prepared);
 
@@ -156,7 +149,9 @@ void main() {
       expect(report.unresolvedParentReferenceCount, 1);
       expect(report.parentReferenceCheckPerformed, isTrue);
       expect(
-        report.warnings.any((warning) => warning.contains('не найден OBJECTID')),
+        report.warnings.any(
+          (warning) => warning.contains('не найден OBJECTID'),
+        ),
         isTrue,
       );
     });

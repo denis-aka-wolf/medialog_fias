@@ -34,42 +34,16 @@ void main() {
       );
 
       await addressFile.writeAsString(
-        '${jsonEncode({
-          'ID': '1001',
-          'OBJECTID': '000123',
-          'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
-          'NAME': 'Ивантеевка',
-          'TYPENAME': 'г.',
-          'LEVEL': '4',
-          'OPERTYPEID': '1',
-          'UPDATEDATE': '2022-02-16',
-        })}\n',
+        '${jsonEncode({'ID': '1001', 'OBJECTID': '000123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Ивантеевка', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1', 'UPDATEDATE': '2022-02-16'})}\n',
       );
       await addressSplitFile.writeAsString(
-        '${jsonEncode({
-          'ID': '1002',
-          'OBJECTID': '000124',
-          'OBJECTGUID': '213c6db9-cb8e-4707-bc75-323360207e30',
-          'NAME': 'Москва',
-          'TYPENAME': 'г.',
-          'LEVEL': '1',
-          'OPERTYPEID': '1',
-          'UPDATEDATE': '2022-02-16',
-        })}\n',
+        '${jsonEncode({'ID': '1002', 'OBJECTID': '000124', 'OBJECTGUID': '213c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Москва', 'TYPENAME': 'г.', 'LEVEL': '1', 'OPERTYPEID': '1', 'UPDATEDATE': '2022-02-16'})}\n',
       );
       await hierarchyFile.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': '000123',
-          'PARENTOBJID': '000456',
-          'ISACTIVE': '1',
-        })}\n',
+        '${jsonEncode({'OBJECTID': '000123', 'PARENTOBJID': '000456', 'ISACTIVE': '1'})}\n',
       );
       await hierarchySplitFile.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': '000124',
-          'PARENTOBJID': '000457',
-          'ISACTIVE': '1',
-        })}\n',
+        '${jsonEncode({'OBJECTID': '000124', 'PARENTOBJID': '000457', 'ISACTIVE': '1'})}\n',
       );
 
       prepared = PreparedImport(
@@ -147,7 +121,10 @@ void main() {
           .toList();
 
       expect(records, hasLength(2));
-      expect(records.map((record) => record.objectId), containsAll(['000123', '000124']));
+      expect(
+        records.map((record) => record.objectId),
+        containsAll(['000123', '000124']),
+      );
       expect(
         records.map((record) => record.parentObjectId),
         containsAll(['000456', '000457']),

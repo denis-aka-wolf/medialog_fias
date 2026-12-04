@@ -111,8 +111,7 @@ class GarPackageValidator {
         directory: Directory('${analysisDirectory.path}/hierarchy'),
         chunkSize: duplicateSortChunkSize,
       );
-      await for (final record
-          in reader.readAdministrativeHierarchy(prepared)) {
+      await for (final record in reader.readAdministrativeHierarchy(prepared)) {
         hierarchyCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;

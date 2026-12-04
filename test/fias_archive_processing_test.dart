@@ -105,6 +105,76 @@ void main() {
       );
     });
 
+    test('читает version.txt из корня архива и сверяет дату с каталогом', () async {
+      final package = await _writeZip(archiveDirectory, 'with_version.zip', {
+        'version.txt': '2026.12.04\nv.238\n',
+        '01/AS_ADDR_OBJ_20261204_1.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
+        '01/AS_ADM.HIERARCHY_20261204_1.xml':
+            '<ITEMS><ITEM OBJECTID="123" PARENTOBJID="0"/></ITEMS>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      final prepared = await processor.prepare(release, package);
+      final validation = await processor.validate(prepared);
+
+      expect(prepared.archiveVersion, isNotNull);
+      expect(prepared.archiveVersion!.label, 'v.238');
+      expect(prepared.archiveVersion!.sequence, 238);
+      expect(prepared.archiveVersion!.asOfDate, DateTime.utc(2026, 12, 4));
+      expect(
+        validation.warnings.any((warning) => warning.contains('не совпадает')),
+        isFalse,
+      );
+      expect(
+        validation.warnings.any((warning) => warning.contains('Версия архива: v.238')),
+        isTrue,
+      );
+    });
+
+    test('предупреждает о несовпадении даты version.txt и каталога ФНС', () async {
+      final package = await _writeZip(archiveDirectory, 'version_mismatch.zip', {
+        'version.txt': '2026.12.03\nv.237\n',
+        '01/AS_ADDR_OBJ_20261204_1.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
+        '01/AS_ADM.HIERARCHY_20261204_1.xml':
+            '<ITEMS><ITEM OBJECTID="123" PARENTOBJID="0"/></ITEMS>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      final prepared = await processor.prepare(release, package);
+      final validation = await processor.validate(prepared);
+
+      expect(validation.isValid, isTrue);
+      expect(
+        validation.warnings.any((warning) => warning.contains('не совпадает')),
+        isTrue,
+      );
+    });
+
+    test('отклоняет некорректный version.txt', () async {
+      final package = await _writeZip(archiveDirectory, 'bad_version.zip', {
+        'version.txt': '04.12.2026\n238\n',
+        '01/AS_ADDR_OBJ_20261204_1.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
+        '01/AS_ADM.HIERARCHY_20261204_1.xml':
+            '<ITEMS><ITEM OBJECTID="123" PARENTOBJID="0"/></ITEMS>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
     test('отклоняет повреждённый XML и очищает staging', () async {
       final package = await _writeZip(archiveDirectory, 'malformed.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT></ROOT>',

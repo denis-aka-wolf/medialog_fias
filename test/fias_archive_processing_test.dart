@@ -38,7 +38,8 @@ void main() {
     test('распаковывает XML и считает записи корневого уровня', () async {
       final package = await _writeZip(archiveDirectory, 'valid.zip', {
         'GAR/AS_ADDR_OBJ.XML':
-            '<ADDRESSOBJECTS><OBJECT/><OBJECT/></ADDRESSOBJECTS>',
+            '<ADDRESSOBJECTS><OBJECT AOID="000123" POSTALCODE="001001"/>'
+            '<OBJECT AOID="000124" POSTALCODE="001002"/></ADDRESSOBJECTS>',
         'readme.txt': 'test',
       });
       final processor = FiasZipPackageProcessor(
@@ -61,7 +62,10 @@ void main() {
       );
       final records = await recordsFile.readAsLines();
       expect(records, hasLength(2));
-      expect(jsonDecode(records.first), isA<Map<String, dynamic>>());
+      expect(jsonDecode(records.first), {
+        'AOID': '000123',
+        'POSTALCODE': '001001',
+      });
     });
 
     test('отклоняет повреждённый XML и очищает staging', () async {

@@ -1,4 +1,5 @@
 import '../domain/fias_release.dart';
+import 'gar_package_manifest.dart';
 
 /// Temporary downloaded package, already closed and ready for inspection.
 class DownloadedPackage {
@@ -23,6 +24,7 @@ class PreparedImport {
     this.recordFileSha256 = const {},
     this.rootElementNames = const {},
     this.recordElementNames = const {},
+    this.manifest,
   });
 
   final String directoryPath;
@@ -38,6 +40,9 @@ class PreparedImport {
   /// Имена корневого элемента и записей верхнего уровня по пути XML.
   final Map<String, String> rootElementNames;
   final Map<String, String> recordElementNames;
+
+  /// Инвентаризация состава XML-архива и проверки комплектности.
+  final GarPackageManifest? manifest;
 }
 
 class ImportValidation {

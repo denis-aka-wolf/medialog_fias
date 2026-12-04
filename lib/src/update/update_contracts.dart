@@ -29,13 +29,13 @@ class PreparedImport {
   final FiasRelease release;
   final Map<String, int> rowCounts;
 
-  /// XML path -> relative JSON Lines path containing source record attributes.
+  /// Путь XML -> относительный путь JSONL с исходными атрибутами записей.
   final Map<String, String> recordFiles;
 
-  /// SHA-256 checksums of generated JSON Lines files, keyed by XML path.
+  /// Контрольные суммы SHA-256 JSONL-файлов, ключ — путь исходного XML.
   final Map<String, String> recordFileSha256;
 
-  /// Root and direct record element names, keyed by XML path.
+  /// Имена корневого элемента и записей верхнего уровня по пути XML.
   final Map<String, String> rootElementNames;
   final Map<String, String> recordElementNames;
 }

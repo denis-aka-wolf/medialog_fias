@@ -129,6 +129,7 @@ void main() {
         expect(report.duplicateAddressObjectIds, 64);
         expect(report.duplicateHierarchyObjectIds, 64);
         expect(report.unresolvedParentReferenceCount, 65);
+        expect(report.parentReferenceCheckPerformed, isTrue);
         expect(
           report.warnings.any((warning) => warning.contains('AS_ADDR_OBJ.XML')),
           isTrue,
@@ -153,6 +154,7 @@ void main() {
 
       expect(report.isValid, isTrue);
       expect(report.unresolvedParentReferenceCount, 1);
+      expect(report.parentReferenceCheckPerformed, isTrue);
       expect(
         report.warnings.any((warning) => warning.contains('не найден OBJECTID')),
         isTrue,
@@ -170,6 +172,7 @@ void main() {
 
       expect(report.isValid, isTrue);
       expect(report.unresolvedParentReferenceCount, 0);
+      expect(report.parentReferenceCheckPerformed, isFalse);
       expect(
         report.warnings.any((warning) => warning.contains('дельта-выпуск')),
         isTrue,

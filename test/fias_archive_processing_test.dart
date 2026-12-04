@@ -62,8 +62,12 @@ void main() {
       });
       expect(prepared.rootElementNames, {
         'GAR/AS_ADDR_OBJ.XML': 'ADDRESSOBJECTS',
+        'GAR/AS_ADM.HIERARCHY_20261204_1.xml': 'ITEMS',
       });
-      expect(prepared.recordElementNames, {'GAR/AS_ADDR_OBJ.XML': 'OBJECT'});
+      expect(prepared.recordElementNames, {
+        'GAR/AS_ADDR_OBJ.XML': 'OBJECT',
+        'GAR/AS_ADM.HIERARCHY_20261204_1.xml': 'ITEM',
+      });
       final recordsFile = File(
         '${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML.records.jsonl',
       );

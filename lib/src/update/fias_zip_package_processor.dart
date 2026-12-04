@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart' show XmlException;
+import 'package:xml/xml_events.dart';
 
 import '../domain/fias_release.dart';
 import 'update_contracts.dart';
@@ -17,7 +20,8 @@ class FiasPackageProcessingException implements Exception {
   String toString() => message;
 }
 
-/// Распаковка ZIP в изолированный staging-каталог без обращения к БД.
+/// Распаковка ZIP и потоковая проверка XML в изолированном staging-каталоге.
+/// Процессор не подключается к БД и не изменяет таблицы Medialog.
 class FiasZipPackageProcessor implements FiasPackageProcessor {
   FiasZipPackageProcessor({
     required this.stagingDirectory,
@@ -72,9 +76,10 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     final workDirectory = await stagingDirectory.createTemp(
       'release_${safeId}_',
     );
-    final input = InputFileStream(archiveFile.path);
+    InputFileStream? input;
 
     try {
+      input = InputFileStream(archiveFile.path);
       final archive = ZipDecoder().decodeStream(input, verify: true);
       if (archive.length == 0) {
         throw const FiasPackageProcessingException(
@@ -152,10 +157,15 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           'В ZIP-архиве не найдены XML-файлы ГАР.',
         );
       }
+
+      // XML разбирается потоково: крупные файлы ГАР не загружаются целиком
+      // в память. В rowCounts сохраняется число непосредственных записей
+      // внутри корневого элемента каждого файла.
+      final rowCounts = await _inspectXmlFiles(workDirectory);
       return PreparedImport(
         directoryPath: workDirectory.path,
         release: release,
-        rowCounts: const {},
+        rowCounts: rowCounts,
       );
     } on FiasPackageProcessingException {
       await workDirectory.delete(recursive: true);
@@ -165,11 +175,21 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       throw FiasPackageProcessingException(
         'Не удалось проверить или распаковать ZIP-архив: $error',
       );
+    } on XmlException catch (error) {
+      await workDirectory.delete(recursive: true);
+      throw FiasPackageProcessingException(
+        'XML-файл ГАР не прошёл структурную проверку: $error',
+      );
+    } on FormatException catch (error) {
+      await workDirectory.delete(recursive: true);
+      throw FiasPackageProcessingException(
+        'Не удалось декодировать XML-файл ГАР как UTF-8: $error',
+      );
     } catch (_) {
       await workDirectory.delete(recursive: true);
       rethrow;
     } finally {
-      input.closeSync();
+      input?.closeSync();
     }
   }
 
@@ -182,25 +202,85 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         errors: ['Каталог подготовленных данных не найден.'],
       );
     }
-    var xmlFiles = 0;
+
+    final actualXmlFiles = <String>{};
     await for (final entity in directory.list(recursive: true)) {
       if (entity is File && p.extension(entity.path).toLowerCase() == '.xml') {
-        xmlFiles++;
+        actualXmlFiles.add(p.relative(entity.path, from: directory.path));
       }
     }
-    if (xmlFiles == 0) {
+
+    if (actualXmlFiles.isEmpty) {
       return const ImportValidation(
         isValid: false,
         errors: ['В подготовленном каталоге отсутствуют XML-файлы.'],
       );
     }
+
+    final inspectedXmlFiles = prepared.rowCounts.keys.toSet();
+    if (actualXmlFiles.length != inspectedXmlFiles.length ||
+        !actualXmlFiles.containsAll(inspectedXmlFiles)) {
+      return const ImportValidation(
+        isValid: false,
+        errors: [
+          'Состав XML-файлов изменился после структурной проверки архива.',
+        ],
+      );
+    }
+
     return const ImportValidation(
       isValid: true,
       errors: [],
       warnings: [
-        'XML распакованы, но содержимое XML и межфайловые ссылки ещё не проверены.',
+        'Проверены корректность XML, наличие одного корневого элемента '
+            'и число непосредственных записей. Схемы XSD, ожидаемые имена '
+            'корневых элементов и межфайловые ссылки пока не проверяются.',
       ],
     );
+  }
+
+  Future<Map<String, int>> _inspectXmlFiles(Directory directory) async {
+    final rowCounts = <String, int>{};
+
+    await for (final entity in directory.list(recursive: true)) {
+      if (entity is! File || p.extension(entity.path).toLowerCase() != '.xml') {
+        continue;
+      }
+
+      final relativePath = p.relative(entity.path, from: directory.path);
+      var depth = 0;
+      var rootName = '';
+      var recordCount = 0;
+
+      await for (final batch in entity
+          .openRead()
+          .transform(utf8.decoder)
+          .toXmlEvents(validateDocument: true, validateNesting: true)) {
+        for (final event in batch) {
+          if (event is XmlStartElementEvent) {
+            if (depth == 0) {
+              rootName = event.localName;
+            } else if (depth == 1) {
+              recordCount++;
+            }
+            if (!event.isSelfClosing) {
+              depth++;
+            }
+          } else if (event is XmlEndElementEvent) {
+            depth--;
+          }
+        }
+      }
+
+      if (rootName.isEmpty) {
+        throw FiasPackageProcessingException(
+          'XML-файл не содержит корневого элемента: $relativePath',
+        );
+      }
+      rowCounts[relativePath] = recordCount;
+    }
+
+    return rowCounts;
   }
 
   static String _validateEntryPath(String rawPath) {

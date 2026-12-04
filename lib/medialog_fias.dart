@@ -10,3 +10,5 @@ export 'src/domain/fias_release.dart';
 export 'src/update/fias_release_catalog_client.dart';
 export 'src/update/update_contracts.dart';
 export 'src/update/update_coordinator.dart';
+export 'src/update/fias_archive_downloader.dart';
+export 'src/update/fias_zip_package_processor.dart';

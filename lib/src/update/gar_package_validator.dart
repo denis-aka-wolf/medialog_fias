@@ -15,6 +15,7 @@ class GarPackageValidationReport {
     required this.warnings,
     this.duplicateAddressObjectIds = 0,
     this.duplicateHierarchyObjectIds = 0,
+    this.unresolvedParentReferenceCount = 0,
   });
 
   final bool isValid;
@@ -33,6 +34,10 @@ class GarPackageValidationReport {
   ///
   /// Пока является диагностикой, а не причиной отказа.
   final int duplicateHierarchyObjectIds;
+
+  /// Число ссылок PARENTOBJID, для которых не найден OBJECTID.
+  /// Проверяется только для полных выпусков; для дельт результат не вычисляется.
+  final int unresolvedParentReferenceCount;
 }
 
 /// Проверяет диапазон SQL Server int и диагностирует повторы OBJECTID.
@@ -61,11 +66,14 @@ class GarPackageValidator {
     var outOfRangeCount = 0;
     var duplicateAddressObjectIds = 0;
     var duplicateHierarchyObjectIds = 0;
+    var unresolvedParentReferenceCount = 0;
 
     final analysisDirectory = await Directory.systemTemp.createTemp(
       'gar_package_validation_',
     );
     try {
+      final addressSortedFile = File('${analysisDirectory.path}/address_sorted.txt');
+      final parentSortedFile = File('${analysisDirectory.path}/parents_sorted.txt');
       final addressAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/address'),
         chunkSize: duplicateSortChunkSize,
@@ -83,8 +91,14 @@ class GarPackageValidator {
         }
         await addressAnalyzer.add(record.objectId);
       }
-      duplicateAddressObjectIds = await addressAnalyzer.finish();
+      duplicateAddressObjectIds = await addressAnalyzer.finish(
+        sortedOutput: addressSortedFile,
+      );
 
+      final parentAnalyzer = _ExternalDuplicateIdAnalyzer(
+        directory: Directory('${analysisDirectory.path}/parents'),
+        chunkSize: duplicateSortChunkSize,
+      );
       final hierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/hierarchy'),
         chunkSize: duplicateSortChunkSize,
@@ -110,8 +124,18 @@ class GarPackageValidator {
           }
         }
         await hierarchyAnalyzer.add(record.objectId);
+        if (record.parentObjectId != '0') {
+          await parentAnalyzer.add(record.parentObjectId);
+        }
       }
       duplicateHierarchyObjectIds = await hierarchyAnalyzer.finish();
+      if (!prepared.release.isDelta) {
+        await parentAnalyzer.finish(sortedOutput: parentSortedFile);
+        unresolvedParentReferenceCount = await _countMissingReferences(
+          parentSortedFile,
+          addressSortedFile,
+        );
+      }
     } finally {
       if (await analysisDirectory.exists()) {
         await analysisDirectory.delete(recursive: true);
@@ -125,7 +149,18 @@ class GarPackageValidator {
       );
     }
 
-    if (duplicateAddressObjectIds > 0) {
+    if (prepared.release.isDelta) {
+      warnings.add(
+        'Связность PARENTOBJID не проверялась: дельта-выпуск не содержит '
+        'обязательного полного набора адресных объектов.',
+      );
+    } else if (unresolvedParentReferenceCount > 0) {
+      warnings.add(
+        'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
+        '${unresolvedParentReferenceCount} ссылок PARENTOBJID. '
+        'Это диагностическое предупреждение, а не автоматический запрет импорта.',
+      );
+    }
       warnings.add(
         'AS_ADDR_OBJ.XML: обнаружено ${duplicateAddressObjectIds} '
         'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
@@ -155,6 +190,7 @@ class GarPackageValidator {
       administrativeHierarchyCount: hierarchyCount,
       duplicateAddressObjectIds: duplicateAddressObjectIds,
       duplicateHierarchyObjectIds: duplicateHierarchyObjectIds,
+      unresolvedParentReferenceCount: unresolvedParentReferenceCount,
       errors: List<String>.unmodifiable(errors),
       warnings: List<String>.unmodifiable(warnings),
     );
@@ -163,6 +199,34 @@ class GarPackageValidator {
   bool _fitsSqlInt(String value) {
     final parsed = BigInt.tryParse(value);
     return parsed != null && parsed >= BigInt.zero && parsed <= _sqlIntMaximum;
+  }
+}
+
+
+/// Считает ссылки на родителя, отсутствующие в отсортированном наборе объектов.
+/// Оба файла читаются последовательно, без загрузки идентификаторов в память.
+Future<int> _countMissingReferences(
+  File sortedReferences,
+  File sortedObjects,
+) async {
+  final references = _SortedRunCursor(sortedReferences);
+  final objects = _SortedRunCursor(sortedObjects);
+  try {
+    var hasObject = await objects.advance();
+    var missing = 0;
+    while (await references.advance()) {
+      final reference = references.value!;
+      while (hasObject && objects.value! < reference) {
+        hasObject = await objects.advance();
+      }
+      if (!hasObject || objects.value != reference) {
+        missing++;
+      }
+    }
+    return missing;
+  } finally {
+    await references.close();
+    await objects.close();
   }
 }
 
@@ -186,13 +250,20 @@ class _ExternalDuplicateIdAnalyzer {
     }
   }
 
-  Future<int> finish() async {
+  Future<int> finish({File? sortedOutput}) async {
     await _flush();
-    if (_runs.isEmpty) return 0;
+    if (_runs.isEmpty) {
+      if (sortedOutput != null) {
+        await sortedOutput.parent.create(recursive: true);
+        await sortedOutput.writeAsString('');
+      }
+      return 0;
+    }
     await _compactRuns();
 
     final cursors = <_SortedRunCursor>[];
     final heap = <_SortedRunCursor>[];
+    final sink = sortedOutput?.openWrite();
     try {
       for (final run in _runs) {
         final cursor = _SortedRunCursor(run);
@@ -212,14 +283,19 @@ class _ExternalDuplicateIdAnalyzer {
         } else {
           previous = current;
         }
+        sink?.writeln(current.toString());
         if (await cursor.advance()) {
           _heapPush(heap, cursor);
         }
       }
       return duplicates;
     } finally {
-      for (final cursor in cursors) {
-        await cursor.close();
+      try {
+        await sink?.close();
+      } finally {
+        for (final cursor in cursors) {
+          await cursor.close();
+        }
       }
     }
   }

@@ -190,7 +190,43 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     }
     final normalizedSeparators = rawPath.replaceAll('\\', '/');
     final segments = normalizedSeparators.split('/');
-    if (segments.any((segment) => segment == '..' || segment == '.')) {
+    final hasWindowsUnsafeSegment = segments.any((segment) {
+      final name = segment.toUpperCase().replaceFirst(RegExp(r'[. ]+
+      throw FiasPackageProcessingException(
+        'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
+      );
+    }
+    final normalized = p.normalize(normalizedSeparators);
+    if (normalized == '.' || p.isAbsolute(normalized)) {
+      throw FiasPackageProcessingException(
+        'Недопустимый путь элемента ZIP: $rawPath',
+      );
+    }
+    return normalized;
+  }
+}
+), '');
+      return segment.contains(':') ||
+          segment.endsWith('.') ||
+          segment.endsWith(' ') ||
+          RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])
+      throw FiasPackageProcessingException(
+        'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
+      );
+    }
+    final normalized = p.normalize(normalizedSeparators);
+    if (normalized == '.' || p.isAbsolute(normalized)) {
+      throw FiasPackageProcessingException(
+        'Недопустимый путь элемента ZIP: $rawPath',
+      );
+    }
+    return normalized;
+  }
+}
+).hasMatch(name);
+    });
+    if (hasWindowsUnsafeSegment ||
+        segments.any((segment) => segment == '..' || segment == '.')) {
       throw FiasPackageProcessingException(
         'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
       );

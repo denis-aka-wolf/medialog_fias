@@ -34,15 +34,25 @@ class FiasRelease {
   final String? sha256;
 
   /// Возвращает вариант выпуска для первоначальной полной загрузки.
+  ///
+  /// Если ФНС не опубликовала полную выгрузку, операция завершается ошибкой:
+  /// нельзя незаметно использовать дельту как начальную базу.
   FiasRelease forFullDownload() {
     final uri = fullDownloadUri;
-    if (uri == null) return this;
+    if (uri == null) {
+      if (isDelta) {
+        throw StateError(
+          'В каталоге ФИАС отсутствует ссылка на полную выгрузку.',
+        );
+      }
+      return this;
+    }
     return _withDownload(uri, false);
   }
 
   /// Возвращает вариант выпуска для обновления дельтой.
   ///
-  /// Если дельта недоступна, используется полная выгрузка.
+  /// Если дельта отсутствует, используется полная выгрузка.
   FiasRelease forDeltaDownload() {
     final uri = deltaDownloadUri ?? fullDownloadUri;
     if (uri == null) return this;

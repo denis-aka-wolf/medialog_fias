@@ -21,23 +21,35 @@ void main() {
       final addressFile = File('${temporaryDirectory.path}/$addressJsonl');
       final hierarchyFile = File('${temporaryDirectory.path}/$hierarchyJsonl');
       await addressFile.parent.create(recursive: true);
+
+      final addressRecord = {
+        'ID': '1',
+        'OBJECTID': objectId,
+        'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
+        'NAME': 'Тест',
+        'TYPENAME': 'г.',
+        'LEVEL': '4',
+        'OPERTYPEID': '1',
+      };
+      final hierarchyRecord = {
+        'OBJECTID': objectId,
+        'PARENTOBJID': parentObjectId,
+      };
+      final addressRecords = [
+        addressRecord,
+        if (duplicateObjectId) {...addressRecord, 'ID': '2'},
+      ];
+      final hierarchyRecords = [
+        hierarchyRecord,
+        if (duplicateObjectId) hierarchyRecord,
+      ];
       await addressFile.writeAsString(
-        '${jsonEncode({
-          'ID': '1',
-          'OBJECTID': objectId,
-          'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
-          'NAME': 'Тест',
-          'TYPENAME': 'г.',
-          'LEVEL': '4',
-          'OPERTYPEID': '1',
-        })}\n',
+        '${addressRecords.map(jsonEncode).join('\\n')}\\n',
       );
       await hierarchyFile.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': objectId,
-          'PARENTOBJID': parentObjectId,
-        })}\n',
+        '${hierarchyRecords.map(jsonEncode).join('\\n')}\\n',
       );
+
       return PreparedImport(
         directoryPath: temporaryDirectory.path,
         release: FiasRelease(
@@ -47,9 +59,9 @@ void main() {
           downloadUri: Uri.https('fias.nalog.ru', '/test.zip'),
           isDelta: false,
         ),
-        rowCounts: const {
-          addressXml: duplicateObjectId ? 2 : 1,
-          hierarchyXml: duplicateObjectId ? 2 : 1,
+        rowCounts: {
+          addressXml: addressRecords.length,
+          hierarchyXml: hierarchyRecords.length,
         },
         recordFiles: const {
           addressXml: addressJsonl,

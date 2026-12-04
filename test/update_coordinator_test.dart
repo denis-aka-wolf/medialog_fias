@@ -74,22 +74,24 @@ void main() {
     expect(source.downloadedRelease, isNull);
   });
 
-  test('backs up before applying and downloads full release, not delta',
-      () async {
-    final database = _FakeDatabase();
-    final source = _FakeSource(release);
-    final coordinator = UpdateCoordinator(
-      source: source,
-      processor: _FakeProcessor(),
-      database: database,
-      journal: _FakeJournal(),
-    );
+  test(
+    'backs up before applying and downloads full release, not delta',
+    () async {
+      final database = _FakeDatabase();
+      final source = _FakeSource(release);
+      final coordinator = UpdateCoordinator(
+        source: source,
+        processor: _FakeProcessor(),
+        database: database,
+        journal: _FakeJournal(),
+      );
 
-    expect(await coordinator.runOnce(), UpdateOutcome.applied);
-    expect(database.events, ['backup', 'apply', 'verify']);
-    expect(source.downloadedRelease?.isDelta, isFalse);
-    expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
-  });
+      expect(await coordinator.runOnce(), UpdateOutcome.applied);
+      expect(database.events, ['backup', 'apply', 'verify']);
+      expect(source.downloadedRelease?.isDelta, isFalse);
+      expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
+    },
+  );
 }
 
 class _FakeSource implements FiasReleaseSource {

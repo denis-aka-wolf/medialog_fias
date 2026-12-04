@@ -12,7 +12,7 @@ void main() {
     Future<PreparedImport> prepare({
       required String objectId,
       required String parentObjectId,
-      bool duplicateObjectId = false,
+      int duplicateCount = 1,
     }) async {
       const addressXml = 'GAR/AS_ADDR_OBJ.XML';
       const hierarchyXml = 'GAR/AS_ADM_HIERARCHY.XML';
@@ -35,14 +35,14 @@ void main() {
         'OBJECTID': objectId,
         'PARENTOBJID': parentObjectId,
       };
-      final addressRecords = [
-        addressRecord,
-        if (duplicateObjectId) {...addressRecord, 'ID': '2'},
-      ];
-      final hierarchyRecords = [
-        hierarchyRecord,
-        if (duplicateObjectId) hierarchyRecord,
-      ];
+      final addressRecords = List.generate(
+        duplicateCount,
+        (index) => {...addressRecord, 'ID': '${index + 1}'},
+      );
+      final hierarchyRecords = List.generate(
+        duplicateCount,
+        (_) => hierarchyRecord,
+      );
       final lineSeparator = String.fromCharCode(10);
       await addressFile.writeAsString(
         '${addressRecords.map(jsonEncode).join(lineSeparator)}$lineSeparator',
@@ -111,7 +111,7 @@ void main() {
         final prepared = await prepare(
           objectId: '123',
           parentObjectId: '456',
-          duplicateObjectId: true,
+          duplicateCount: 65,
         );
 
         final report = await const GarPackageValidator(
@@ -119,8 +119,8 @@ void main() {
         ).validate(prepared);
 
         expect(report.isValid, isTrue);
-        expect(report.duplicateAddressObjectIds, 1);
-        expect(report.duplicateHierarchyObjectIds, 1);
+        expect(report.duplicateAddressObjectIds, 64);
+        expect(report.duplicateHierarchyObjectIds, 64);
         expect(
           report.warnings.any(
             (warning) => warning.contains('AS_ADDR_OBJ.XML'),

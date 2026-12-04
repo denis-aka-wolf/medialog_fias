@@ -12,9 +12,7 @@ void main() {
   ''';
 
   test('разбирает выпуск и сохраняет обе ссылки на архивы', () async {
-    final client = FiasReleaseCatalogClient(
-      fetchJson: (_) async => response,
-    );
+    final client = FiasReleaseCatalogClient(fetchJson: (_) async => response);
 
     final release = await client.findLatestRelease();
 
@@ -29,9 +27,7 @@ void main() {
   });
 
   test('позволяет выбрать полную выгрузку для первой загрузки', () async {
-    final client = FiasReleaseCatalogClient(
-      fetchJson: (_) async => response,
-    );
+    final client = FiasReleaseCatalogClient(fetchJson: (_) async => response);
     final release = (await client.findLatestRelease())!;
 
     final full = release.forFullDownload();
@@ -75,9 +71,7 @@ void main() {
   });
 
   test('возвращает null, если каталог не содержит выпуска', () async {
-    final client = FiasReleaseCatalogClient(
-      fetchJson: (_) async => 'null',
-    );
+    final client = FiasReleaseCatalogClient(fetchJson: (_) async => 'null');
 
     expect(await client.findLatestRelease(), isNull);
   });

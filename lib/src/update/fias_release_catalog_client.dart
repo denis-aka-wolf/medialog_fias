@@ -26,13 +26,13 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     Uri? endpoint,
     FiasCatalogJsonFetcher? fetchJson,
     this.timeout = const Duration(seconds: 30),
-  })  : endpoint = endpoint ??
-            Uri.https(
-              'fias.nalog.ru',
-              '/WebServices/Public/GetLastDownloadFileInfo',
-            ),
-        _fetchJson =
-            fetchJson ?? ((uri) => _fetchFromNetwork(uri, timeout));
+  }) : endpoint =
+           endpoint ??
+           Uri.https(
+             'fias.nalog.ru',
+             '/WebServices/Public/GetLastDownloadFileInfo',
+           ),
+       _fetchJson = fetchJson ?? ((uri) => _fetchFromNetwork(uri, timeout));
 
   final Uri endpoint;
   final Duration timeout;
@@ -71,8 +71,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     final deltaUrl = _optionalString(values, 'garxmldeltaurl');
     final fullUrl = _optionalString(values, 'garxmlfullurl');
 
-    final deltaUri =
-        deltaUrl == null ? null : _parseDownloadUri(deltaUrl);
+    final deltaUri = deltaUrl == null ? null : _parseDownloadUri(deltaUrl);
     final fullUri = fullUrl == null ? null : _parseDownloadUri(fullUrl);
     final selectedUri = deltaUri ?? fullUri;
 
@@ -95,10 +94,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     );
   }
 
-  static String _requiredString(
-    Map<String, Object?> values,
-    String key,
-  ) {
+  static String _requiredString(Map<String, Object?> values, String key) {
     final value = _optionalString(values, key);
     if (value == null) {
       throw FiasReleaseCatalogException(
@@ -108,10 +104,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     return value;
   }
 
-  static String? _optionalString(
-    Map<String, Object?> values,
-    String key,
-  ) {
+  static String? _optionalString(Map<String, Object?> values, String key) {
     final value = values[key];
     if (value == null) return null;
     final result = value.toString().trim();
@@ -121,8 +114,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
   static Uri _parseDownloadUri(String value) {
     final uri = Uri.tryParse(value);
     final host = uri?.host.toLowerCase() ?? '';
-    final isOfficialHost =
-        host == 'nalog.ru' || host.endsWith('.nalog.ru');
+    final isOfficialHost = host == 'nalog.ru' || host.endsWith('.nalog.ru');
 
     if (uri == null ||
         !uri.isAbsolute ||
@@ -140,8 +132,9 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
   static DateTime _parsePublishedAt(String version, String id) {
     final text = '$version $id';
 
-    final dayFirst = RegExp(r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})')
-        .firstMatch(text);
+    final dayFirst = RegExp(
+      r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})',
+    ).firstMatch(text);
     if (dayFirst != null) {
       final day = int.parse(dayFirst.group(1)!);
       final month = int.parse(dayFirst.group(2)!);
@@ -149,8 +142,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
       return _validUtcDate(year, month, day);
     }
 
-    final yearFirst =
-        RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    final yearFirst = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (yearFirst != null) {
       final year = int.parse(yearFirst.group(1)!);
       final month = int.parse(yearFirst.group(2)!);
@@ -173,10 +165,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     return date;
   }
 
-  static Future<String> _fetchFromNetwork(
-    Uri uri,
-    Duration timeout,
-  ) async {
+  static Future<String> _fetchFromNetwork(Uri uri, Duration timeout) async {
     final client = HttpClient();
     try {
       final request = await client.getUrl(uri).timeout(timeout);
@@ -194,10 +183,7 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
         );
       }
 
-      return await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(timeout);
+      return await response.transform(utf8.decoder).join().timeout(timeout);
     } on FiasReleaseCatalogException {
       rethrow;
     } on SocketException catch (error) {

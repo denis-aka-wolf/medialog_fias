@@ -51,8 +51,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     _validateUri(release.downloadUri);
     await storageDirectory.create(recursive: true);
     final tempDirectory = await storageDirectory.createTemp('.fias_download_');
-    final partFile =
-        File('${tempDirectory.path}${Platform.pathSeparator}package.part');
+    final partFile = File(
+      '${tempDirectory.path}${Platform.pathSeparator}package.part',
+    );
 
     try {
       final result = await _downloadToFile(release.downloadUri, partFile);

@@ -78,12 +78,11 @@ class _FakeProcessor implements FiasPackageProcessor {
   Future<PreparedImport> prepare(
     FiasRelease release,
     DownloadedPackage package,
-  ) async =>
-      PreparedImport(
-        directoryPath: '/tmp/staging',
-        release: release,
-        rowCounts: const {'ADR_GOROD': 10},
-      );
+  ) async => PreparedImport(
+    directoryPath: '/tmp/staging',
+    release: release,
+    rowCounts: const {'ADR_GOROD': 10},
+  );
 
   @override
   Future<ImportValidation> validate(PreparedImport prepared) async =>
@@ -148,9 +147,5 @@ class _FakeJournal implements UpdateJournal {
   }) async {}
 
   @override
-  Future<void> fail(
-    String runId,
-    Object error,
-    StackTrace stackTrace,
-  ) async {}
+  Future<void> fail(String runId, Object error, StackTrace stackTrace) async {}
 }

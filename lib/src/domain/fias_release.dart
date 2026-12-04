@@ -60,15 +60,15 @@ class FiasRelease {
   }
 
   FiasRelease _withDownload(Uri uri, bool delta) => FiasRelease(
-        id: id,
-        version: version,
-        publishedAt: publishedAt,
-        downloadUri: uri,
-        isDelta: delta,
-        fullDownloadUri: fullDownloadUri,
-        deltaDownloadUri: deltaDownloadUri,
-        sha256: sha256,
-      );
+    id: id,
+    version: version,
+    publishedAt: publishedAt,
+    downloadUri: uri,
+    isDelta: delta,
+    fullDownloadUri: fullDownloadUri,
+    deltaDownloadUri: deltaDownloadUri,
+    sha256: sha256,
+  );
 
   @override
   String toString() => 'FiasRelease($version, delta: $isDelta)';

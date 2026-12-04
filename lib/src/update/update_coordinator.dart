@@ -1,9 +1,6 @@
 import 'update_contracts.dart';
 
-enum UpdateOutcome {
-  upToDate,
-  applied,
-}
+enum UpdateOutcome { upToDate, applied }
 
 class UpdateCoordinator {
   UpdateCoordinator({
@@ -11,10 +8,10 @@ class UpdateCoordinator {
     required FiasPackageProcessor processor,
     required FiasDatabaseGateway database,
     required UpdateJournal journal,
-  })  : _source = source,
-        _processor = processor,
-        _database = database,
-        _journal = journal;
+  }) : _source = source,
+       _processor = processor,
+       _database = database,
+       _journal = journal;
 
   final FiasReleaseSource _source;
   final FiasPackageProcessor _processor;

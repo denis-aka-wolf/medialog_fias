@@ -75,11 +75,7 @@ class MssqlUpdateJournal implements UpdateJournal {
   }
 
   @override
-  Future<void> fail(
-    String runId,
-    Object error,
-    StackTrace stackTrace,
-  ) async {
+  Future<void> fail(String runId, Object error, StackTrace stackTrace) async {
     await write(
       runId,
       phase: 'failed',

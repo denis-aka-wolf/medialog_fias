@@ -13,8 +13,9 @@ void main() {
     late FiasRelease release;
 
     setUp(() async {
-      temporaryDirectory =
-          await Directory.systemTemp.createTemp('fias_processor_test_');
+      temporaryDirectory = await Directory.systemTemp.createTemp(
+        'fias_processor_test_',
+      );
       archiveDirectory = Directory('${temporaryDirectory.path}/archives');
       stagingDirectory = Directory('${temporaryDirectory.path}/staging');
       await archiveDirectory.create();
@@ -34,11 +35,10 @@ void main() {
     });
 
     test('распаковывает XML в отдельный staging-каталог', () async {
-      final package = await _writeZip(
-        archiveDirectory,
-        'valid.zip',
-        {'GAR/AS_ADDR_OBJ.XML': '<ROOT/>', 'readme.txt': 'test'},
-      );
+      final package = await _writeZip(archiveDirectory, 'valid.zip', {
+        'GAR/AS_ADDR_OBJ.XML': '<ROOT/>',
+        'readme.txt': 'test',
+      });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );
@@ -55,11 +55,9 @@ void main() {
     });
 
     test('отклоняет Zip Slip с выходом из staging-каталога', () async {
-      final package = await _writeZip(
-        archiveDirectory,
-        'unsafe.zip',
-        {'../escape.xml': '<ROOT/>'},
-      );
+      final package = await _writeZip(archiveDirectory, 'unsafe.zip', {
+        '../escape.xml': '<ROOT/>',
+      });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );
@@ -75,11 +73,9 @@ void main() {
     });
 
     test('отклоняет архив без XML-файлов', () async {
-      final package = await _writeZip(
-        archiveDirectory,
-        'no_xml.zip',
-        {'readme.txt': 'no xml here'},
-      );
+      final package = await _writeZip(archiveDirectory, 'no_xml.zip', {
+        'readme.txt': 'no xml here',
+      });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );

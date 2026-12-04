@@ -15,8 +15,7 @@ class SchemaCheckResult {
   final List<String> presentTables;
   final List<String> missingTables;
 
-  bool get isCompatible =>
-      missingTables.isEmpty && compatibilityLevel <= 100;
+  bool get isCompatible => missingTables.isEmpty && compatibilityLevel <= 100;
 }
 
 class MedialogSchemaInspector {
@@ -67,8 +66,8 @@ class MedialogSchemaInspector {
         .toSet();
 
     final present = requiredTables.where(actual.contains).toList()..sort();
-    final missing = requiredTables.where((name) => !actual.contains(name)).toList()
-      ..sort();
+    final missing =
+        requiredTables.where((name) => !actual.contains(name)).toList()..sort();
 
     final row = rows.single;
     return SchemaCheckResult(

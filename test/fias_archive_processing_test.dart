@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart' as zip;
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -85,6 +86,21 @@ void main() {
         throwsA(isA<FiasPackageProcessingException>()),
       );
     });
+
+    test('отклоняет архив, изменённый после вычисления SHA-256', () async {
+      final package = await _writeZip(archiveDirectory, 'changed.zip', {
+        'GAR/AS_ADDR_OBJ.XML': '<ROOT/>',
+      });
+      await File(package.filePath).writeAsString('подмена архива');
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+    });
   });
 
   test('FiasArchiveDownloader отклоняет неофициальный домен до сети', () async {
@@ -123,7 +139,7 @@ Future<DownloadedPackage> _writeZip(
   return DownloadedPackage(
     filePath: file.path,
     byteLength: bytes.length,
-    sha256: 'not-used-by-processor',
+    sha256: sha256.convert(bytes).toString(),
   );
 }
 

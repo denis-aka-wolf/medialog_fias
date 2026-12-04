@@ -40,6 +40,21 @@ void main() {
     expect(full.downloadUri.path, contains('gar_xml.zip'));
   });
 
+  test('не подменяет полную выгрузку дельтой при первой загрузке', () async {
+    final client = FiasReleaseCatalogClient(
+      fetchJson: (_) async => '''
+        {
+          "VersionId": 20261204,
+          "TextVersion": "БД ГАР от 04.12.2026",
+          "GarXMLDeltaURL": "https://fias-file.nalog.ru/gar_delta_xml.zip"
+        }
+      ''',
+    );
+    final release = (await client.findLatestRelease())!;
+
+    expect(release.forFullDownload, throwsStateError);
+  });
+
   test('использует полную выгрузку, если дельта-ссылка отсутствует', () async {
     final client = FiasReleaseCatalogClient(
       fetchJson: (_) async => '''

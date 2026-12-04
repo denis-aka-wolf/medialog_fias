@@ -205,6 +205,10 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         );
       }
       throw FiasArchiveDownloadException('Ошибка сети: $error');
+    } on HttpException catch (error) {
+      throw FiasArchiveDownloadException(
+        'Сервер завершил HTTP-запрос с ошибкой: $error',
+      );
     } on TimeoutException {
       throw const FiasArchiveDownloadException(
         'Истекло время ожидания ответа сервера архива.',

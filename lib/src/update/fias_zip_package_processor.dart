@@ -8,6 +8,7 @@ import 'package:xml/xml.dart' show XmlException;
 import 'package:xml/xml_events.dart';
 
 import '../domain/fias_release.dart';
+import 'gar_archive_version.dart';
 import 'gar_package_manifest.dart';
 import 'update_contracts.dart';
 
@@ -178,6 +179,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       // XML разбирается потоково: крупные файлы ГАР не загружаются целиком
       // в память. В rowCounts сохраняется число непосредственных записей
       // внутри корневого элемента каждого файла.
+      final archiveVersion = await _readArchiveVersion(workDirectory);
       final inspection = await _stageXmlFiles(workDirectory);
       return PreparedImport(
         directoryPath: workDirectory.path,
@@ -187,6 +189,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         recordFileSha256: inspection.recordFileSha256,
         rootElementNames: inspection.rootElementNames,
         recordElementNames: inspection.recordElementNames,
+        archiveVersion: archiveVersion,
         manifest: GarPackageManifest.inspect(
           release: release,
           rowCounts: inspection.rowCounts,
@@ -323,6 +326,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       isValid: true,
       errors: const [],
       warnings: [
+        if (prepared.archiveVersion == null)
+          'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
+        if (prepared.archiveVersion != null &&
+            !prepared.archiveVersion!.hasSameDateAs(prepared.release.publishedAt))
+          'Дата version.txt (${prepared.archiveVersion!.asOfDate.toIso8601String().substring(0, 10)}) '
+              'не совпадает с датой каталога ФНС '
+              '(${prepared.release.publishedAt.toIso8601String().substring(0, 10)}).',
+        if (prepared.archiveVersion != null)
+          'Версия архива: ${prepared.archiveVersion!.label}, дата данных: '
+              '${prepared.archiveVersion!.asOfDate.toIso8601String().substring(0, 10)}.',
         'XML разобран потоково; атрибуты записей сохранены в JSONL staging. '
             'Сопоставление полей с таблицами Medialog, XSD и межфайловые '
             'ссылки пока не проверяются.',
@@ -333,6 +346,40 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
   static String _portableRelativePath(String entityPath, String rootPath) =>
       p.relative(entityPath, from: rootPath).replaceAll('\\', '/');
+
+  Future<GarArchiveVersion?> _readArchiveVersion(
+    Directory directory,
+  ) async {
+    File? versionFile;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (p.basename(entity.path).toLowerCase() == 'version.txt') {
+        if (entity is Link || entity is! File) {
+          throw const FiasPackageProcessingException(
+            'Корневой version.txt не является обычным файлом.',
+          );
+        }
+        versionFile = entity;
+        break;
+      }
+    }
+
+    if (versionFile == null) return null;
+    final length = await versionFile.length();
+    if (length == 0 || length > 4096) {
+      throw const FiasPackageProcessingException(
+        'Размер version.txt должен быть от 1 до 4096 байт.',
+      );
+    }
+
+    try {
+      final source = utf8.decode(await versionFile.readAsBytes());
+      return GarArchiveVersion.parse(source);
+    } on FormatException catch (error) {
+      throw FiasPackageProcessingException(
+        'Не удалось прочитать версию архива из version.txt: $error',
+      );
+    }
+  }
 
   Future<_StagedXmlInspection> _stageXmlFiles(Directory directory) async {
     final rowCounts = <String, int>{};

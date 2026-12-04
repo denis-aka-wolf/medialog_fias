@@ -62,10 +62,13 @@ class ApplyResult {
   final Map<String, int> archived;
 }
 
-/// Access to the official FIAS/GAR release catalog and package download.
-abstract interface class FiasReleaseSource {
+/// Получение метаданных последнего выпуска ФИАС/ГАР.
+abstract interface class FiasReleaseCatalog {
   Future<FiasRelease?> findLatestRelease();
+}
 
+/// Получение выпусков ФИАС/ГАР и загрузка архивов.
+abstract interface class FiasReleaseSource implements FiasReleaseCatalog {
   Future<DownloadedPackage> download(FiasRelease release);
 }
 

@@ -16,6 +16,7 @@ class GarPackageValidationReport {
     this.duplicateAddressObjectIds = 0,
     this.duplicateHierarchyObjectIds = 0,
     this.unresolvedParentReferenceCount = 0,
+    this.parentReferenceCheckPerformed = false,
   });
 
   final bool isValid;
@@ -38,6 +39,9 @@ class GarPackageValidationReport {
   /// Число ссылок PARENTOBJID, для которых не найден OBJECTID.
   /// Проверяется только для полных выпусков; для дельт результат не вычисляется.
   final int unresolvedParentReferenceCount;
+
+  /// Отличает нулевое число ошибок от пропущенной проверки (например, для дельты).
+  final bool parentReferenceCheckPerformed;
 }
 
 /// Проверяет диапазон SQL Server int и диагностирует повторы OBJECTID.
@@ -201,6 +205,7 @@ class GarPackageValidator {
       duplicateAddressObjectIds: duplicateAddressObjectIds,
       duplicateHierarchyObjectIds: duplicateHierarchyObjectIds,
       unresolvedParentReferenceCount: unresolvedParentReferenceCount,
+      parentReferenceCheckPerformed: !prepared.release.isDelta,
       errors: List<String>.unmodifiable(errors),
       warnings: List<String>.unmodifiable(warnings),
     );

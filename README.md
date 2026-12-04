@@ -1,35 +1,54 @@
-# medialog_fias
+# Medialog ФИАС
 
-Flutter Desktop / Dart module for controlled FIAS/GAR updates in Medialog.
+Настольное приложение на Flutter и Dart для безопасного обновления адресного классификатора ФИАС/ГАР в базе данных Medialog.
 
-## Current development state
+## Назначение проекта
 
-The repository initially contained the database schema export in `docs/addr.sql`.
-The first implementation slice establishes the update pipeline and its safety
-contracts. The concrete official FIAS catalog adapter, GAR XML parser, SQL Server
-staging/backup/apply implementation and desktop screens are being added in
-subsequent slices.
+Приложение должно проверять наличие новых выпусков ГАР, загружать и проверять архивы, подготавливать данные во временной области, создавать резервные копии изменяемых таблиц и только после успешной проверки применять обновления.
 
-## Safety rules
+## Основные правила безопасности
 
-- No changes are made when the source release is already applied.
-- Downloaded data is prepared and validated before the database is touched.
-- A complete backup is a hard prerequisite for applying an update.
-- Applying data and post-apply checks are separate explicit phases.
-- The update journal is independent of the address-data transaction.
-- Internal Medialog IDs and application-owned columns must be preserved.
-- SQL Server compatibility is kept at SQL Server 2012 / compatibility level 100.
-- GitHub Actions are not used; builds and tests are run locally.
+- Таблица `FM_ADR` не является таблицей загрузки и не должна массово перезаписываться.
+- Внутренние идентификаторы Medialog `ADR_*_ID` сохраняются.
+- Внешние идентификаторы ГАР не подменяют внутренние ключи.
+- Записи без `AOGUID` не удаляются и не объединяются автоматически.
+- Резервное копирование всех изменяемых таблиц обязательно.
+- Если резервная копия не создана и не проверена, применение обновления запрещено.
+- Изменения адресных данных выполняются в транзакции.
+- Журнал выполнения должен сохранять сведения об ошибках независимо от транзакции обновления.
+- Совместимость базы данных SQL Server не изменяется.
+- GitHub Actions в проекте не используются. Сборка и проверки выполняются локально.
 
-## Development
+## Текущая техническая основа
 
-Requires Dart 3.10+ and Flutter 3.38+ because the selected SQL Server driver
-uses Dart native assets.
+- Flutter 3.50.0.
+- Dart 3.14.0.
+- Microsoft SQL Server 2012, уровень совместимости 100.
+- Драйвер SQL Server: `mssql_native`.
+- Целевая платформа первого этапа: Windows x64.
 
-```sh
+## Структура проекта
+
+- `lib/src/database/` — подключение, проверка схемы, резервное копирование и журнал.
+- `lib/src/domain/` — модели предметной области.
+- `lib/src/update/` — координация процесса обновления.
+- `docs/` — документация и описание структуры базы данных.
+- `test/` — автоматические проверки.
+
+## Локальная проверка
+
+В корне проекта выполнить:
+
+```powershell
 flutter pub get
+flutter analyze
 flutter test
 flutter run -d windows
 ```
 
-The current schema reference is [docs/addr.sql](docs/addr.sql).
+## Документация
+
+- [План реализации](docs/implementation-plan.md)
+- [Структура базы Medialog](docs/addr.sql)
+
+Вся документация проекта ведётся на русском языке.

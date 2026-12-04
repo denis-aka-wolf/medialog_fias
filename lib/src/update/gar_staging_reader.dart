@@ -10,30 +10,31 @@ import 'update_contracts.dart';
 
 /// Потоковое чтение и типизация JSONL-записей подготовленного выпуска ГАР.
 ///
-/// Читатель не подключается к БД. До чтения вызывающая сторона должна
-/// выполнить FiasPackageProcessor.validate для того же PreparedImport.
+/// Файлы одного набора могут быть разделены на несколько XML. Читатель
+/// обрабатывает каждый найденный файл последовательно, не объединяя их в RAM.
 class GarStagingReader {
   const GarStagingReader();
 
   Stream<GarAddressObjectRecord> readAddressObjects(
     PreparedImport prepared,
   ) async* {
-    _validateXmlShape(
-      prepared,
-      'AS_ADDR_OBJ.XML',
-      expectedRoot: 'ADDRESSOBJECTS',
-      expectedRecord: 'OBJECT',
-    );
-    await for (final row in _readRows(prepared, 'AS_ADDR_OBJ.XML')) {
-      try {
-        yield GarAddressObjectRecord.parse(row.attributes);
-      } on FormatException catch (error) {
-        throw FormatException(
-          'AS_ADDR_OBJ.XML, строка ' +
-              row.lineNumber.toString() +
-              ': ' +
-              error.message,
-        );
+    final xmlPaths = _findXmlPaths(prepared, _isAddressObjectFile);
+    for (final xmlPath in xmlPaths) {
+      _validateXmlShape(
+        prepared,
+        xmlPath,
+        expectedRoot: 'ADDRESSOBJECTS',
+        expectedRecord: 'OBJECT',
+      );
+      await for (final row in _readRows(prepared, xmlPath)) {
+        try {
+          yield GarAddressObjectRecord.parse(row.attributes);
+        } on FormatException catch (error) {
+          throw FormatException(
+            '${p.basename(xmlPath)}, строка ${row.lineNumber}: '
+            '${error.message}',
+          );
+        }
       }
     }
   }
@@ -41,29 +42,36 @@ class GarStagingReader {
   Stream<GarAdministrativeHierarchyRecord> readAdministrativeHierarchy(
     PreparedImport prepared,
   ) async* {
-    await for (final row in _readRows(prepared, 'AS_ADM_HIERARCHY.XML')) {
-      try {
-        yield GarAdministrativeHierarchyRecord.parse(row.attributes);
-      } on FormatException catch (error) {
-        throw FormatException(
-          'AS_ADM_HIERARCHY.XML, строка ' +
-              row.lineNumber.toString() +
-              ': ' +
-              error.message,
-        );
+    final xmlPaths = _findXmlPaths(prepared, _isAdministrativeHierarchyFile);
+    for (final xmlPath in xmlPaths) {
+      _validateXmlShape(
+        prepared,
+        xmlPath,
+        expectedRoot: 'ITEMS',
+        expectedRecord: 'ITEM',
+      );
+      await for (final row in _readRows(prepared, xmlPath)) {
+        try {
+          yield GarAdministrativeHierarchyRecord.parse(row.attributes);
+        } on FormatException catch (error) {
+          throw FormatException(
+            '${p.basename(xmlPath)}, строка ${row.lineNumber}: '
+            '${error.message}',
+          );
+        }
       }
     }
   }
 
   Stream<_StagedRecord> _readRows(
     PreparedImport prepared,
-    String expectedFileName,
+    String xmlPath,
   ) async* {
-    final xmlPath = _findXmlPath(prepared, expectedFileName);
+    final fileName = p.basename(xmlPath);
     final recordRelativePath = prepared.recordFiles[xmlPath];
     if (recordRelativePath == null || recordRelativePath.isEmpty) {
       throw FormatException(
-        'Для $expectedFileName не создан JSONL-файл в staging.',
+        'Для $fileName не создан JSONL-файл в staging.',
       );
     }
 
@@ -80,28 +88,28 @@ class GarStagingReader {
     if (await FileSystemEntity.type(recordPath, followLinks: false) !=
         FileSystemEntityType.file) {
       throw FormatException(
-        'JSONL-файл для $expectedFileName отсутствует или небезопасен.',
+        'JSONL-файл для $fileName отсутствует или небезопасен.',
       );
     }
 
     final expectedHash = prepared.recordFileSha256[xmlPath];
     if (expectedHash == null || expectedHash.isEmpty) {
       throw FormatException(
-        'Для JSONL-файла $expectedFileName отсутствует SHA-256.',
+        'Для JSONL-файла $fileName отсутствует SHA-256.',
       );
     }
     final actualHash = (await sha256.bind(File(recordPath).openRead()).first)
         .toString();
     if (actualHash != expectedHash) {
       throw FormatException(
-        'Контрольная сумма JSONL-файла $expectedFileName не совпадает.',
+        'Контрольная сумма JSONL-файла $fileName не совпадает.',
       );
     }
 
     final expectedRows = prepared.rowCounts[xmlPath];
     if (expectedRows == null) {
       throw FormatException(
-        'Для $expectedFileName отсутствует ожидаемое количество записей.',
+        'Для $fileName отсутствует ожидаемое количество записей.',
       );
     }
 
@@ -112,9 +120,7 @@ class GarStagingReader {
       lineNumber++;
       if (line.trim().isEmpty) {
         throw FormatException(
-          'Пустая строка в JSONL-файле $expectedFileName, строка ' +
-              lineNumber.toString() +
-              '.',
+          'Пустая строка в JSONL-файле $fileName, строка $lineNumber.',
         );
       }
 
@@ -123,18 +129,14 @@ class GarStagingReader {
         decoded = jsonDecode(line);
       } on FormatException catch (error) {
         throw FormatException(
-          'Повреждён JSONL-файл $expectedFileName, строка ' +
-              lineNumber.toString() +
-              ': ' +
-              error.message,
+          'Повреждён JSONL-файл $fileName, строка $lineNumber: '
+          '${error.message}',
         );
       }
 
       if (decoded is! Map<String, dynamic>) {
         throw FormatException(
-          'Строка ' +
-              lineNumber.toString() +
-              ' файла $expectedFileName должна содержать JSON-объект.',
+          'Строка $lineNumber файла $fileName должна содержать JSON-объект.',
         );
       }
 
@@ -142,11 +144,8 @@ class GarStagingReader {
       for (final entry in decoded.entries) {
         if (entry.value is! String) {
           throw FormatException(
-            'Атрибут ' +
-                entry.key +
-                ' в $expectedFileName, строка ' +
-                lineNumber.toString() +
-                ', должен быть строкой.',
+            'Атрибут ${entry.key} в $fileName, строка $lineNumber, '
+            'должен быть строкой.',
           );
         }
         attributes[entry.key] = entry.value as String;
@@ -157,55 +156,59 @@ class GarStagingReader {
 
     if (lineNumber != expectedRows) {
       throw FormatException(
-        'Количество записей в $expectedFileName изменилось: ожидалось ' +
-            expectedRows.toString() +
-            ', прочитано ' +
-            lineNumber.toString() +
-            '.',
+        'Количество записей в $fileName изменилось: ожидалось '
+        '$expectedRows, прочитано $lineNumber.',
       );
     }
   }
 
   void _validateXmlShape(
     PreparedImport prepared,
-    String fileName, {
+    String xmlPath, {
     required String expectedRoot,
     required String expectedRecord,
   }) {
-    final xmlPath = _findXmlPath(prepared, fileName);
     final actualRoot = prepared.rootElementNames[xmlPath]?.toUpperCase();
     final expectedRows = prepared.rowCounts[xmlPath] ?? 0;
     final actualRecord = prepared.recordElementNames[xmlPath]?.toUpperCase();
 
     if (actualRoot != expectedRoot) {
       throw FormatException(
-        'Ожидался корневой элемент $expectedRoot в $fileName, '
+        'Ожидался корневой элемент $expectedRoot в ${p.basename(xmlPath)}, '
         'получен: ${actualRoot ?? 'неизвестно'}.',
       );
     }
     if (expectedRows > 0 && actualRecord != expectedRecord) {
       throw FormatException(
-        'Ожидался элемент записи $expectedRecord в $fileName, '
-        'получен: ${actualRecord ?? 'неизвестно'}.',
+        'Ожидался элемент записи $expectedRecord в '
+        '${p.basename(xmlPath)}, получен: ${actualRecord ?? 'неизвестно'}.',
       );
     }
   }
 
-  String _findXmlPath(PreparedImport prepared, String expectedFileName) {
-    final matches = prepared.recordFiles.keys
-        .where((path) => p.basename(path).toUpperCase() == expectedFileName)
-        .toList(growable: false);
-    if (matches.length != 1) {
-      throw FormatException(
-        'В подготовленном выпуске должен быть ровно один файл ' +
-            expectedFileName +
-            ', найдено: ' +
-            matches.length.toString() +
-            '.',
+  List<String> _findXmlPaths(
+    PreparedImport prepared,
+    bool Function(String baseName) matches,
+  ) {
+    final matchesFound = prepared.recordFiles.keys
+        .where((path) => matches(p.basename(path).toUpperCase()))
+        .toList(growable: false)
+      ..sort();
+    if (matchesFound.isEmpty) {
+      throw const FormatException(
+        'В подготовленном выпуске не найден обязательный XML-набор ГАР.',
       );
     }
-    return matches.single;
+    return matchesFound;
   }
+
+  bool _isAddressObjectFile(String name) =>
+      name == 'AS_ADDR_OBJ.XML' || name.startsWith('AS_ADDR_OBJ_');
+
+  bool _isAdministrativeHierarchyFile(String name) =>
+      name == 'AS_ADM_HIERARCHY.XML' ||
+      name.startsWith('AS_ADM.HIERARCHY_') ||
+      name.startsWith('AS_ADM_HIERARCHY_');
 }
 
 class _StagedRecord {

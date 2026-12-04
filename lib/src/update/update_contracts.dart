@@ -19,11 +19,25 @@ class PreparedImport {
     required this.directoryPath,
     required this.release,
     required this.rowCounts,
+    this.recordFiles = const {},
+    this.recordFileSha256 = const {},
+    this.rootElementNames = const {},
+    this.recordElementNames = const {},
   });
 
   final String directoryPath;
   final FiasRelease release;
   final Map<String, int> rowCounts;
+
+  /// XML path -> relative JSON Lines path containing source record attributes.
+  final Map<String, String> recordFiles;
+
+  /// SHA-256 checksums of generated JSON Lines files, keyed by XML path.
+  final Map<String, String> recordFileSha256;
+
+  /// Root and direct record element names, keyed by XML path.
+  final Map<String, String> rootElementNames;
+  final Map<String, String> recordElementNames;
 }
 
 class ImportValidation {

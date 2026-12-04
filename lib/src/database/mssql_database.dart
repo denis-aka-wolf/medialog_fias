@@ -22,14 +22,15 @@ class MssqlDatabase {
     await _runtimeInitialization;
 
     try {
-      _connection = await MssqlConnection.connectString(
-        settings.connectionString,
-      );
+      await _runtimeInitialization;
     } catch (_) {
-      // Не оставляем процесс с ложным состоянием «инициализация не выполнена».
       _runtimeInitialization = null;
       rethrow;
     }
+
+    _connection = await MssqlConnection.connectString(
+      settings.connectionString,
+    );
   }
 
   MssqlConnection get connection {

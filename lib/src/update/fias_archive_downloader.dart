@@ -50,14 +50,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   Future<DownloadedPackage> download(FiasRelease release) async {
     _validateUri(release.downloadUri);
     await storageDirectory.create(recursive: true);
-    final tempDirectory =
-        await Directory.systemTemp.createTemp('medialog_fias_download_');
+    final tempDirectory = await storageDirectory.createTemp('.fias_download_');
     final partFile =
         File('${tempDirectory.path}${Platform.pathSeparator}package.part');
 
     try {
-      final result = await _downloadToFile(release.downloadUri, partFile)
-          .timeout(timeout);
+      final result = await _downloadToFile(release.downloadUri, partFile);
       final digest = await sha256.bind(partFile.openRead()).first;
       final actualSha256 = digest.toString().toLowerCase();
       final expectedSha256 = release.sha256?.trim().toLowerCase();
@@ -119,6 +117,11 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     var uri = initialUri;
     var redirects = 0;
     var received = 0;
+    var timedOut = false;
+    final deadline = Timer(timeout, () {
+      timedOut = true;
+      client.close(force: true);
+    });
     try {
       while (true) {
         _validateUri(uri);
@@ -195,11 +198,19 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       }
     } on FiasArchiveDownloadException {
       rethrow;
+    } on SocketException catch (error) {
+      if (timedOut) {
+        throw const FiasArchiveDownloadException(
+          'Истекло общее время ожидания загрузки архива.',
+        );
+      }
+      throw FiasArchiveDownloadException('Ошибка сети: $error');
     } on TimeoutException {
       throw const FiasArchiveDownloadException(
         'Истекло время ожидания ответа сервера архива.',
       );
     } finally {
+      deadline.cancel();
       client.close(force: true);
     }
   }

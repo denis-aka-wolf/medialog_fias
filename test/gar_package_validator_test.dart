@@ -75,8 +75,14 @@ void main() {
           hierarchyXml: (await sha256.bind(hierarchyFile.openRead()).first)
               .toString(),
         },
-        rootElementNames: const {addressXml: 'ADDRESSOBJECTS'},
-        recordElementNames: const {addressXml: 'OBJECT'},
+        rootElementNames: const {
+          addressXml: 'ADDRESSOBJECTS',
+          hierarchyXml: 'ITEMS',
+        },
+        recordElementNames: const {
+          addressXml: 'OBJECT',
+          hierarchyXml: 'ITEM',
+        },
       );
     }
 

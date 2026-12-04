@@ -87,6 +87,41 @@ void main() {
       );
     });
 
+    test('отклоняет повторяющиеся пути без учёта регистра', () async {
+      final package = await _writeZipEntries(
+        archiveDirectory,
+        'duplicate.zip',
+        [
+          const MapEntry('GAR/AS_ADDR_OBJ.XML', '<ROOT/>'),
+          const MapEntry('gar/as_addr_obj.xml', '<ROOT/>'),
+        ],
+      );
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
+    test('отклоняет зарезервированное имя Windows', () async {
+      final package = await _writeZip(archiveDirectory, 'reserved.zip', {
+        'GAR/CON.txt': '<ROOT/>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
     test('отклоняет архив, изменённый после вычисления SHA-256', () async {
       final package = await _writeZip(archiveDirectory, 'changed.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT/>',
@@ -127,9 +162,21 @@ Future<DownloadedPackage> _writeZip(
   Directory directory,
   String name,
   Map<String, String> files,
+) {
+  return _writeZipEntries(
+    directory,
+    name,
+    files.entries.toList(),
+  );
+}
+
+Future<DownloadedPackage> _writeZipEntries(
+  Directory directory,
+  String name,
+  List<MapEntry<String, String>> files,
 ) async {
   final archive = zip.Archive();
-  for (final entry in files.entries) {
+  for (final entry in files) {
     final bytes = utf8.encode(entry.value);
     archive.addFile(zip.ArchiveFile(entry.key, bytes.length, bytes));
   }

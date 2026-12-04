@@ -18,6 +18,12 @@ class GarStagingReader {
   Stream<GarAddressObjectRecord> readAddressObjects(
     PreparedImport prepared,
   ) async* {
+    _validateXmlShape(
+      prepared,
+      'AS_ADDR_OBJ.XML',
+      expectedRoot: 'ADDRESSOBJECTS',
+      expectedRecord: 'OBJECT',
+    );
     await for (final row in _readRows(prepared, 'AS_ADDR_OBJ.XML')) {
       try {
         yield GarAddressObjectRecord.parse(row.attributes);
@@ -157,6 +163,31 @@ class GarStagingReader {
             ', прочитано ' +
             lineNumber.toString() +
             '.',
+      );
+    }
+  }
+
+  void _validateXmlShape(
+    PreparedImport prepared,
+    String fileName, {
+    required String expectedRoot,
+    required String expectedRecord,
+  }) {
+    final xmlPath = _findXmlPath(prepared, fileName);
+    final actualRoot = prepared.rootElementNames[xmlPath]?.toUpperCase();
+    final expectedRows = prepared.rowCounts[xmlPath] ?? 0;
+    final actualRecord = prepared.recordElementNames[xmlPath]?.toUpperCase();
+
+    if (actualRoot != expectedRoot) {
+      throw FormatException(
+        'Ожидался корневой элемент $expectedRoot в $fileName, '
+        'получен: ${actualRoot ?? 'неизвестно'}.',
+      );
+    }
+    if (expectedRows > 0 && actualRecord != expectedRecord) {
+      throw FormatException(
+        'Ожидался элемент записи $expectedRecord в $fileName, '
+        'получен: ${actualRecord ?? 'неизвестно'}.',
       );
     }
   }

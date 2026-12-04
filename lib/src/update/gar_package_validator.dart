@@ -124,7 +124,7 @@ class GarPackageValidator {
           }
         }
         await hierarchyAnalyzer.add(record.objectId);
-        if (record.parentObjectId != '0') {
+        if (!prepared.release.isDelta && BigInt.parse(record.parentObjectId) != BigInt.zero) {
           await parentAnalyzer.add(record.parentObjectId);
         }
       }
@@ -161,6 +161,8 @@ class GarPackageValidator {
         'Это диагностическое предупреждение, а не автоматический запрет импорта.',
       );
     }
+
+    if (duplicateAddressObjectIds > 0) {
       warnings.add(
         'AS_ADDR_OBJ.XML: обнаружено ${duplicateAddressObjectIds} '
         'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
@@ -177,7 +179,7 @@ class GarPackageValidator {
 
     warnings.add(
       'Проверены диапазоны SQL int для OBJECTID и PARENTOBJID. '
-      'Связность PARENTOBJID с адресными объектами пока не проверялась.',
+      'Связность PARENTOBJID проверяется диагностически только для полного выпуска.',
     );
     warnings.add(
       'Проверка не подтверждает полноту выпуска и не разрешает запись '

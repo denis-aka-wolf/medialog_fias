@@ -29,6 +29,12 @@ void main() {
       'AS_PARAM_TYPES_20261204_1.xml': 7,
       'AS_ADDR_OBJ_TYPES_20261204_1.xml': 8,
       'AS_HOUSE_TYPES_20261204_1.xml': 6,
+      '01/AS_ADDR_OBJ_DIVISION_20261204_1.xml': 4,
+      '01/AS_CHANGE_HISTORY_20261204_1.xml': 3,
+      'AS_NORMATIVE_DOCS_TYPES_20261204_1.xml': 2,
+      'AS_NORMATIVE_DOCS_KINDS_20261204_1.xml': 2,
+      '01/AS_CARPLACES_PARAMS_20261204_1.xml': 1,
+      '01/AS_DEL_HOUSE_20261204_1.xml': 1,
       'metadata/UNRECOGNIZED.XML': 1,
     };
     final roots = <String, String>{
@@ -50,7 +56,7 @@ void main() {
     );
 
     expect(manifest.isValid, isTrue);
-    expect(manifest.xmlFileCount, 10);
+    expect(manifest.xmlFileCount, 16);
     expect(manifest.fileCount(GarXmlFamily.addressObjects), 2);
     expect(manifest.rowCount(GarXmlFamily.addressObjects, rows), 30);
     expect(manifest.fileCount(GarXmlFamily.administrativeHierarchy), 1);
@@ -60,6 +66,13 @@ void main() {
     expect(manifest.fileCount(GarXmlFamily.parameterTypes), 1);
     expect(manifest.fileCount(GarXmlFamily.addressObjectTypes), 1);
     expect(manifest.fileCount(GarXmlFamily.houseTypes), 1);
+    expect(manifest.fileCount(GarXmlFamily.addressObjectDivisions), 1);
+    expect(manifest.fileCount(GarXmlFamily.changeHistory), 1);
+    expect(manifest.fileCount(GarXmlFamily.normativeDocumentTypes), 1);
+    expect(manifest.fileCount(GarXmlFamily.normativeDocumentKinds), 1);
+    expect(manifest.fileCount(GarXmlFamily.carPlaceParameters), 1);
+    expect(manifest.fileCount(GarXmlFamily.deletedRecords), 1);
+    expect(manifest.regionCodes, ['01', '02']);
     expect(manifest.unknownFiles, ['metadata/UNRECOGNIZED.XML']);
     expect(manifest.warnings, isNotEmpty);
   });

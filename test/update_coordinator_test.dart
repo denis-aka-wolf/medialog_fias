@@ -8,12 +8,15 @@ void main() {
     publishedAt: DateTime.utc(2026, 12, 4),
     downloadUri: Uri.https('example.invalid', '/gar_delta_xml.zip'),
     isDelta: true,
+    fullDownloadUri: Uri.https('example.invalid', '/gar_xml.zip'),
+    deltaDownloadUri: Uri.https('example.invalid', '/gar_delta_xml.zip'),
   );
 
   test('does not apply when backup fails', () async {
     final database = _FakeDatabase(failBackup: true);
+    final source = _FakeSource(release);
     final coordinator = UpdateCoordinator(
-      source: _FakeSource(release),
+      source: source,
       processor: _FakeProcessor(),
       database: database,
       journal: _FakeJournal(),
@@ -21,6 +24,8 @@ void main() {
 
     await expectLater(coordinator.runOnce(), throwsStateError);
     expect(database.applyCalled, isFalse);
+    expect(source.downloadedRelease?.isDelta, isFalse);
+    expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
   });
 
   test('returns upToDate when release is already applied', () async {
@@ -31,8 +36,9 @@ void main() {
         appliedAt: DateTime.utc(2026, 12, 4),
       ),
     );
+    final source = _FakeSource(release);
     final coordinator = UpdateCoordinator(
-      source: _FakeSource(release),
+      source: source,
       processor: _FakeProcessor(),
       database: database,
       journal: _FakeJournal(),
@@ -41,12 +47,15 @@ void main() {
     expect(await coordinator.runOnce(), UpdateOutcome.upToDate);
     expect(database.backupCalled, isFalse);
     expect(database.applyCalled, isFalse);
+    expect(source.downloadedRelease, isNull);
   });
 
-  test('backs up before applying', () async {
+  test('backs up before applying and downloads full release, not delta',
+      () async {
     final database = _FakeDatabase();
+    final source = _FakeSource(release);
     final coordinator = UpdateCoordinator(
-      source: _FakeSource(release),
+      source: source,
       processor: _FakeProcessor(),
       database: database,
       journal: _FakeJournal(),
@@ -54,23 +63,28 @@ void main() {
 
     expect(await coordinator.runOnce(), UpdateOutcome.applied);
     expect(database.events, ['backup', 'apply', 'verify']);
+    expect(source.downloadedRelease?.isDelta, isFalse);
+    expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
   });
 }
 
 class _FakeSource implements FiasReleaseSource {
   _FakeSource(this.release);
   final FiasRelease release;
+  FiasRelease? downloadedRelease;
 
   @override
   Future<FiasRelease?> findLatestRelease() async => release;
 
   @override
-  Future<DownloadedPackage> download(FiasRelease release) async =>
-      const DownloadedPackage(
-        filePath: '/tmp/gar_delta_xml.zip',
-        byteLength: 1024,
-        sha256: 'test-hash',
-      );
+  Future<DownloadedPackage> download(FiasRelease release) async {
+    downloadedRelease = release;
+    return const DownloadedPackage(
+      filePath: '/tmp/gar_xml.zip',
+      byteLength: 1024,
+      sha256: 'test-hash',
+    );
+  }
 }
 
 class _FakeProcessor implements FiasPackageProcessor {

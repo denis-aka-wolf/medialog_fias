@@ -47,13 +47,11 @@ class GarAdministrativeHierarchyRecord {
 
     final objectId = requiredValue('OBJECTID');
     final parentObjectId = requiredValue('PARENTOBJID');
-    for (final entry in {
-      'OBJECTID': objectId,
-      'PARENTOBJID': parentObjectId,
-    }.entries) {
-      if (!RegExp(r'^[0-9]+$').hasMatch(entry.value)) {
-        throw FormatException(
-          'Атрибут \${entry.key} должен содержать неотрицательное целое число.',
+    for (final value in [objectId, parentObjectId]) {
+      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
+        throw const FormatException(
+          'Идентификаторы OBJECTID и PARENTOBJID должны содержать '
+          'неотрицательные целые числа.',
         );
       }
     }

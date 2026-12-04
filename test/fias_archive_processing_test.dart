@@ -35,9 +35,9 @@ void main() {
       }
     });
 
-    test('распаковывает XML в отдельный staging-каталог', () async {
+    test('распаковывает XML и считает записи корневого уровня', () async {
       final package = await _writeZip(archiveDirectory, 'valid.zip', {
-        'GAR/AS_ADDR_OBJ.XML': '<ROOT/>',
+        'GAR/AS_ADDR_OBJ.XML': '<ADDRESSOBJECTS><OBJECT/><OBJECT/></ADDRESSOBJECTS>',
         'readme.txt': 'test',
       });
       final processor = FiasZipPackageProcessor(
@@ -52,7 +52,55 @@ void main() {
         await File('${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML').exists(),
         isTrue,
       );
-      expect(prepared.rowCounts, isEmpty);
+      expect(prepared.rowCounts, {'GAR/AS_ADDR_OBJ.XML': 2});
+    });
+
+    test('отклоняет повреждённый XML и очищает staging', () async {
+      final package = await _writeZip(archiveDirectory, 'malformed.zip', {
+        'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT></ROOT>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
+    test('отклоняет пустой XML без корневого элемента', () async {
+      final package = await _writeZip(archiveDirectory, 'empty_xml.zip', {
+        'GAR/AS_ADDR_OBJ.XML': '',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
+    test('обнаруживает изменение состава XML после подготовки', () async {
+      final package = await _writeZip(archiveDirectory, 'changed_stage.zip', {
+        'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT/></ROOT>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+      final prepared = await processor.prepare(release, package);
+      await File('${prepared.directoryPath}/GAR/EXTRA.XML').writeAsString(
+        '<ROOT/>',
+      );
+
+      final validation = await processor.validate(prepared);
+
+      expect(validation.isValid, isFalse);
+      expect(validation.errors, isNotEmpty);
     });
 
     test('отклоняет Zip Slip с выходом из staging-каталога', () async {
@@ -154,7 +202,7 @@ void main() {
 
     test('отклоняет архив, изменённый после вычисления SHA-256', () async {
       final package = await _writeZip(archiveDirectory, 'changed.zip', {
-        'GAR/AS_ADDR_OBJ.XML': '<ROOT/>',
+        'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT/></ROOT>',
       });
       await File(package.filePath).writeAsString('подмена архива');
       final processor = FiasZipPackageProcessor(

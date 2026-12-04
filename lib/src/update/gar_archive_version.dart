@@ -47,8 +47,10 @@ class GarArchiveVersion {
       throw const FormatException('В version.txt указана некорректная дата.');
     }
 
-    final versionMatch = RegExp(r'^v\.(\d+)$', caseSensitive: false)
-        .firstMatch(lines[1]);
+    final versionMatch = RegExp(
+      r'^v\.(\d+)$',
+      caseSensitive: false,
+    ).firstMatch(lines[1]);
     if (versionMatch == null) {
       throw const FormatException(
         'Вторая строка version.txt должна содержать версию вида v.238.',

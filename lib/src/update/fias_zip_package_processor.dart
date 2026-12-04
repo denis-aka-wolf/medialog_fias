@@ -326,10 +326,11 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       isValid: true,
       errors: const [],
       warnings: [
-        if (prepared.archiveVersion == null)
-          'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
+        if (prepared.archiveVersion == null) 'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
         if (prepared.archiveVersion != null &&
-            !prepared.archiveVersion!.hasSameDateAs(prepared.release.publishedAt))
+            !prepared.archiveVersion!.hasSameDateAs(
+              prepared.release.publishedAt,
+            ))
           'Дата version.txt (${prepared.archiveVersion!.asOfDate.toIso8601String().substring(0, 10)}) '
               'не совпадает с датой каталога ФНС '
               '(${prepared.release.publishedAt.toIso8601String().substring(0, 10)}).',
@@ -347,9 +348,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   static String _portableRelativePath(String entityPath, String rootPath) =>
       p.relative(entityPath, from: rootPath).replaceAll('\\', '/');
 
-  Future<GarArchiveVersion?> _readArchiveVersion(
-    Directory directory,
-  ) async {
+  Future<GarArchiveVersion?> _readArchiveVersion(Directory directory) async {
     File? versionFile;
     await for (final entity in directory.list(followLinks: false)) {
       if (p.basename(entity.path).toLowerCase() == 'version.txt') {

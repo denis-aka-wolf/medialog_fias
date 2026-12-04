@@ -224,7 +224,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     }
 
     final actualXmlFiles = <String>{};
-    await for (final entity in directory.list(recursive: true)) {
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is Link) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['В staging-каталоге обнаружена символическая ссылка.'],
+        );
+      }
       if (entity is File && p.extension(entity.path).toLowerCase() == '.xml') {
         actualXmlFiles.add(_portableRelativePath(entity.path, directory.path));
       }

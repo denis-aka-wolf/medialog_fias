@@ -1,0 +1,108 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medialog_fias/medialog_fias.dart';
+
+void main() {
+  group('GarPackageValidator', () {
+    late Directory temporaryDirectory;
+
+    Future<PreparedImport> prepare({
+      required String objectId,
+      required String parentObjectId,
+    }) async {
+      const addressXml = 'GAR/AS_ADDR_OBJ.XML';
+      const hierarchyXml = 'GAR/AS_ADM_HIERARCHY.XML';
+      const addressJsonl = '$addressXml.records.jsonl';
+      const hierarchyJsonl = '$hierarchyXml.records.jsonl';
+      final addressFile = File('${temporaryDirectory.path}/$addressJsonl');
+      final hierarchyFile = File('${temporaryDirectory.path}/$hierarchyJsonl');
+      await addressFile.parent.create(recursive: true);
+      await addressFile.writeAsString(
+        '${jsonEncode({
+          'ID': '1',
+          'OBJECTID': objectId,
+          'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
+          'NAME': 'Тест',
+          'TYPENAME': 'г.',
+          'LEVEL': '4',
+          'OPERTYPEID': '1',
+        })}\n',
+      );
+      await hierarchyFile.writeAsString(
+        '${jsonEncode({
+          'OBJECTID': objectId,
+          'PARENTOBJID': parentObjectId,
+        })}\n',
+      );
+      return PreparedImport(
+        directoryPath: temporaryDirectory.path,
+        release: FiasRelease(
+          id: 'validator-test',
+          version: 'test',
+          publishedAt: DateTime.utc(2026, 12, 4),
+          downloadUri: Uri.https('fias.nalog.ru', '/test.zip'),
+          isDelta: false,
+        ),
+        rowCounts: const {
+          addressXml: 1,
+          hierarchyXml: 1,
+        },
+        recordFiles: const {
+          addressXml: addressJsonl,
+          hierarchyXml: hierarchyJsonl,
+        },
+        recordFileSha256: {
+          addressXml: (await sha256.bind(addressFile.openRead()).first)
+              .toString(),
+          hierarchyXml: (await sha256.bind(hierarchyFile.openRead()).first)
+              .toString(),
+        },
+        rootElementNames: const {addressXml: 'ADDRESSOBJECTS'},
+        recordElementNames: const {addressXml: 'OBJECT'},
+      );
+    }
+
+    setUp(() async {
+      temporaryDirectory = await Directory.systemTemp.createTemp(
+        'gar_package_validator_test_',
+      );
+    });
+
+    tearDown(() async {
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+    });
+
+    test('принимает идентификаторы в диапазоне SQL int', () async {
+      final prepared = await prepare(
+        objectId: '2147483647',
+        parentObjectId: '0',
+      );
+
+      final report = await const GarPackageValidator().validate(prepared);
+
+      expect(report.isValid, isTrue);
+      expect(report.addressObjectCount, 1);
+      expect(report.administrativeHierarchyCount, 1);
+      expect(report.errors, isEmpty);
+    });
+
+    test('отклоняет идентификаторы за пределами SQL int', () async {
+      final prepared = await prepare(
+        objectId: '2147483648',
+        parentObjectId: '999999999999999999999',
+      );
+
+      final report = await const GarPackageValidator().validate(prepared);
+
+      expect(report.isValid, isFalse);
+      expect(report.errors, hasLength(2));
+      expect(report.errors.join(' '), contains('OBJECTID'));
+      expect(report.errors.join(' '), contains('PARENTOBJID'));
+    });
+  });
+}

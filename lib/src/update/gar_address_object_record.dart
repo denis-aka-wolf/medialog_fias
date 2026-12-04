@@ -117,7 +117,7 @@ class GarAddressObjectRecord {
   }
 
   static bool _isValidDate(String value) {
-    final match = RegExp(r'^(\\d{4})-(\\d{2})-(\\d{2})).firstMatch(value);
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
     if (match == null) return false;
 
     final year = int.parse(match.group(1)!);

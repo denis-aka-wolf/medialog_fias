@@ -149,7 +149,8 @@ class _FakeProcessor implements FiasPackageProcessor {
   );
 
   @override
-  Future<ImportValidation> validate(PreparedImport prepared) async => validation;
+  Future<ImportValidation> validate(PreparedImport prepared) async =>
+      validation;
 }
 
 class _FakeDatabase implements FiasDatabaseGateway {

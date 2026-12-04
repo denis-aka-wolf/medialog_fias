@@ -187,7 +187,8 @@ class GarPackageManifest {
     if (_matches(name, ['AS_ADDR_OBJ_DIVISION'])) {
       return GarXmlFamily.addressObjectDivisions;
     }
-    if (_matches(name, ['AS_CHANGE_HISTORY'])) return GarXmlFamily.changeHistory;
+    if (_matches(name, ['AS_CHANGE_HISTORY']))
+      return GarXmlFamily.changeHistory;
     if (_matches(name, ['AS_NORMATIVE_DOCS_TYPES'])) {
       return GarXmlFamily.normativeDocumentTypes;
     }
@@ -197,7 +198,8 @@ class GarPackageManifest {
     if (_matches(name, ['AS_NORMATIVE_DOCS'])) {
       return GarXmlFamily.normativeDocuments;
     }
-    if (_matches(name, ['AS_REESTR_OBJECTS'])) return GarXmlFamily.reestrObjects;
+    if (_matches(name, ['AS_REESTR_OBJECTS']))
+      return GarXmlFamily.reestrObjects;
     if (_matches(name, ['AS_CARPLACES_PARAMS'])) {
       return GarXmlFamily.carPlaceParameters;
     }
@@ -261,8 +263,7 @@ class GarPackageManifest {
   }
 
   static bool _matches(String name, List<String> prefixes) => prefixes.any(
-    (prefix) =>
-        name == prefix + '.XML' || name.startsWith(prefix + '_'),
+    (prefix) => name == prefix + '.XML' || name.startsWith(prefix + '_'),
   );
 
   static int _totalRows(List<String> paths, Map<String, int> rowCounts) =>

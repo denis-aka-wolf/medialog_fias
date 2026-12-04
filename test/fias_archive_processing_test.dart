@@ -80,10 +80,14 @@ void main() {
     });
 
     test('отклоняет полный пакет без административной иерархии', () async {
-      final package = await _writeZip(archiveDirectory, 'missing_hierarchy.zip', {
-        '01/AS_ADDR_OBJ_20261204_1.xml':
-            '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
-      });
+      final package = await _writeZip(
+        archiveDirectory,
+        'missing_hierarchy.zip',
+        {
+          '01/AS_ADDR_OBJ_20261204_1.xml':
+              '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
+        },
+      );
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );

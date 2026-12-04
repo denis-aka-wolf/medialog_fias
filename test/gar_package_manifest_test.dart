@@ -81,12 +81,8 @@ void main() {
     final manifest = GarPackageManifest.inspect(
       release: fullRelease,
       rowCounts: const {'AS_ADDR_OBJ_20261204_1.xml': 1},
-      rootElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS',
-      },
-      recordElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT',
-      },
+      rootElementNames: const {'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS'},
+      recordElementNames: const {'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT'},
     );
 
     expect(manifest.isValid, isFalse);
@@ -103,12 +99,8 @@ void main() {
     final manifest = GarPackageManifest.inspect(
       release: deltaRelease,
       rowCounts: const {'AS_ADDR_OBJ_20261204_1.xml': 1},
-      rootElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS',
-      },
-      recordElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT',
-      },
+      rootElementNames: const {'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS'},
+      recordElementNames: const {'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT'},
     );
 
     expect(manifest.isValid, isTrue);

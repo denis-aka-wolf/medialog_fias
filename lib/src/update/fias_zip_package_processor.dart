@@ -114,6 +114,11 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           } finally {
             output.closeSync();
           }
+          if (await outputFile.length() != entry.size) {
+            throw FiasPackageProcessingException(
+              'Фактический размер распакованного файла не совпадает с ZIP: ${entry.name}',
+            );
+          }
           if (p.extension(entry.name).toLowerCase() == '.xml') {
             xmlFiles++;
           }

@@ -44,10 +44,10 @@ void main() {
         if (duplicateObjectId) hierarchyRecord,
       ];
       await addressFile.writeAsString(
-        '${addressRecords.map(jsonEncode).join('\\n')}\\n',
+        '${addressRecords.map(jsonEncode).join(String.fromCharCode(10))}${String.fromCharCode(10)}',
       );
       await hierarchyFile.writeAsString(
-        '${hierarchyRecords.map(jsonEncode).join('\\n')}\\n',
+        '${hierarchyRecords.map(jsonEncode).join(String.fromCharCode(10))}${String.fromCharCode(10)}',
       );
 
       return PreparedImport(

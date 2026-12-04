@@ -206,7 +206,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     final actualXmlFiles = <String>{};
     await for (final entity in directory.list(recursive: true)) {
       if (entity is File && p.extension(entity.path).toLowerCase() == '.xml') {
-        actualXmlFiles.add(p.relative(entity.path, from: directory.path));
+        actualXmlFiles.add(
+          _portableRelativePath(entity.path, directory.path),
+        );
       }
     }
 
@@ -239,6 +241,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     );
   }
 
+  static String _portableRelativePath(String entityPath, String rootPath) =>
+      p.relative(entityPath, from: rootPath).replaceAll(r'\\', '/');
+
   Future<Map<String, int>> _inspectXmlFiles(Directory directory) async {
     final rowCounts = <String, int>{};
 
@@ -247,7 +252,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         continue;
       }
 
-      final relativePath = p.relative(entity.path, from: directory.path);
+      final relativePath = _portableRelativePath(entity.path, directory.path);
       var depth = 0;
       var rootName = '';
       var recordCount = 0;

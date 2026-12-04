@@ -28,6 +28,30 @@ void main() {
     expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
   });
 
+  test('does not download delta when full archive is unavailable', () async {
+    final deltaOnlyRelease = FiasRelease(
+      id: 'release-delta-only',
+      version: release.version,
+      publishedAt: release.publishedAt,
+      downloadUri: release.downloadUri,
+      isDelta: true,
+      deltaDownloadUri: release.deltaDownloadUri,
+    );
+    final source = _FakeSource(deltaOnlyRelease);
+    final database = _FakeDatabase();
+    final coordinator = UpdateCoordinator(
+      source: source,
+      processor: _FakeProcessor(),
+      database: database,
+      journal: _FakeJournal(),
+    );
+
+    await expectLater(coordinator.runOnce(), throwsStateError);
+    expect(source.downloadedRelease, isNull);
+    expect(database.backupCalled, isFalse);
+    expect(database.applyCalled, isFalse);
+  });
+
   test('returns upToDate when release is already applied', () async {
     final database = _FakeDatabase(
       current: AppliedFiasVersion(

@@ -70,23 +70,28 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     final version = _optionalString(values, 'textversion') ?? id;
     final deltaUrl = _optionalString(values, 'garxmldeltaurl');
     final fullUrl = _optionalString(values, 'garxmlfullurl');
-    final selectedUrl = deltaUrl ?? fullUrl;
 
-    if (selectedUrl == null) {
+    final deltaUri =
+        deltaUrl == null ? null : _parseDownloadUri(deltaUrl);
+    final fullUri = fullUrl == null ? null : _parseDownloadUri(fullUrl);
+    final selectedUri = deltaUri ?? fullUri;
+
+    if (selectedUri == null) {
       throw const FiasReleaseCatalogException(
         'В ответе ФНС отсутствуют ссылки на XML-выгрузки ГАР.',
       );
     }
 
-    final downloadUri = _parseDownloadUri(selectedUrl);
     final publishedAt = _parsePublishedAt(version, id);
 
     return FiasRelease(
       id: id,
       version: version,
       publishedAt: publishedAt,
-      downloadUri: downloadUri,
-      isDelta: deltaUrl != null,
+      downloadUri: selectedUri,
+      isDelta: deltaUri != null,
+      fullDownloadUri: fullUri,
+      deltaDownloadUri: deltaUri,
     );
   }
 

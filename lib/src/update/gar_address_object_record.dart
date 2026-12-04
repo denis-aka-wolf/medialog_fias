@@ -7,7 +7,8 @@ class GarAddressObjectRecord {
 
   final Map<String, String> attributes;
 
-  String get objectId => attributes['ID']!;
+  String get recordId => attributes['ID']!;
+  String get objectId => attributes['OBJECTID']!;
   String get objectGuid => attributes['OBJECTGUID']!;
   String get name => attributes['NAME']!;
   String get typeName => attributes['TYPENAME']!;
@@ -48,10 +49,119 @@ class GarAddressObjectRecord {
       return value;
     }
 
-    final objectId = requiredValue('ID');
-    if (!RegExp(r'^[0-9]+$').hasMatch(objectId)) {
+    final recordId = requiredValue('ID');
+    if (!RegExp(r'^[0-9]+
+
+    final objectGuid = requiredValue('OBJECTGUID');
+    if (!RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(objectGuid)) {
       throw const FormatException(
-        'Атрибут ID должен содержать целочисленный OBJECTID.',
+        'Атрибут OBJECTGUID должен содержать GUID.',
+      );
+    }
+
+    requiredValue('NAME');
+    requiredValue('TYPENAME');
+
+    for (final field in ['LEVEL', 'OPERTYPEID']) {
+      final value = requiredValue(field);
+      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
+        throw FormatException(
+          'Атрибут $field должен содержать неотрицательное целое число.',
+        );
+      }
+    }
+
+    for (final field in ['CHANGEID', 'PREVID', 'NEXTID', 'ISACTUAL', 'ISACTIVE']) {
+      final value = attributes[field]?.trim();
+      if (value != null &&
+          value.isNotEmpty &&
+          !RegExp(r'^[0-9]+$').hasMatch(value)) {
+        throw FormatException(
+          'Атрибут $field должен содержать неотрицательное целое число.',
+        );
+      }
+    }
+
+    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
+      final value = attributes[field]?.trim();
+      if (value != null &&
+          value.isNotEmpty &&
+          DateTime.tryParse(value) == null) {
+        throw FormatException(
+          'Атрибут $field содержит некорректную дату: $value.',
+        );
+      }
+    }
+
+    return GarAddressObjectRecord._(
+      Map<String, String>.unmodifiable(attributes),
+    );
+  }
+}
+).hasMatch(recordId)) {
+      throw const FormatException(
+        'Атрибут ID должен содержать целочисленный идентификатор записи.',
+      );
+    }
+
+    final objectId = requiredValue('OBJECTID');
+    if (!RegExp(r'^[0-9]+
+
+    final objectGuid = requiredValue('OBJECTGUID');
+    if (!RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(objectGuid)) {
+      throw const FormatException(
+        'Атрибут OBJECTGUID должен содержать GUID.',
+      );
+    }
+
+    requiredValue('NAME');
+    requiredValue('TYPENAME');
+
+    for (final field in ['LEVEL', 'OPERTYPEID']) {
+      final value = requiredValue(field);
+      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
+        throw FormatException(
+          'Атрибут $field должен содержать неотрицательное целое число.',
+        );
+      }
+    }
+
+    for (final field in ['CHANGEID', 'PREVID', 'NEXTID', 'ISACTUAL', 'ISACTIVE']) {
+      final value = attributes[field]?.trim();
+      if (value != null &&
+          value.isNotEmpty &&
+          !RegExp(r'^[0-9]+$').hasMatch(value)) {
+        throw FormatException(
+          'Атрибут $field должен содержать неотрицательное целое число.',
+        );
+      }
+    }
+
+    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
+      final value = attributes[field]?.trim();
+      if (value != null &&
+          value.isNotEmpty &&
+          DateTime.tryParse(value) == null) {
+        throw FormatException(
+          'Атрибут $field содержит некорректную дату: $value.',
+        );
+      }
+    }
+
+    return GarAddressObjectRecord._(
+      Map<String, String>.unmodifiable(attributes),
+    );
+  }
+}
+).hasMatch(objectId)) {
+      throw const FormatException(
+        'Атрибут OBJECTID должен содержать целочисленный идентификатор объекта.',
       );
     }
 

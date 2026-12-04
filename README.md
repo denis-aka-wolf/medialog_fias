@@ -60,6 +60,7 @@ flutter run -d windows
 - [План реализации](docs/implementation-plan.md)
 - [Получение сведений о выпусках ФИАС/ГАР](docs/fias-release-catalog.md)
 - [Загрузка и распаковка архивов](docs/archive-download-and-extraction.md)
+- [Сопоставление ГАР и Medialog](docs/gar-to-medialog-mapping.md)
 - [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
 - [Структура базы Medialog](docs/addr.sql)
 

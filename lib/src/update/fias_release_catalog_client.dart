@@ -163,7 +163,7 @@ class FiasReleaseCatalogClient
 
   static DateTime _parsePublishedAt(String version, String id) {
     final text = '$version $id';
-    final dayFirst = RegExp(r'(\\d{1,2})[.\\-/](\\d{1,2})[.\\-/](\\d{4})')
+    final dayFirst = RegExp(r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})')
         .firstMatch(text);
     if (dayFirst != null) {
       return _validUtcDate(
@@ -172,7 +172,7 @@ class FiasReleaseCatalogClient
         int.parse(dayFirst.group(1)!),
       );
     }
-    final yearFirst = RegExp(r'(\\d{4})-(\\d{2})-(\\d{2})').firstMatch(text);
+    final yearFirst = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (yearFirst != null) {
       return _validUtcDate(
         int.parse(yearFirst.group(1)!),

@@ -100,9 +100,10 @@ void main() {
       final report = await const GarPackageValidator().validate(prepared);
 
       expect(report.isValid, isFalse);
-      expect(report.errors, hasLength(2));
-      expect(report.errors.join(' '), contains('OBJECTID'));
-      expect(report.errors.join(' '), contains('PARENTOBJID'));
+      expect(report.errors, hasLength(3));
+      expect(report.errors[0], contains('AS_ADDR_OBJ.XML: OBJECTID'));
+      expect(report.errors[1], contains('AS_ADM_HIERARCHY.XML: OBJECTID'));
+      expect(report.errors[2], contains('AS_ADM_HIERARCHY.XML: PARENTOBJID'));
     });
   });
 }

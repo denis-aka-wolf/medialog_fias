@@ -88,14 +88,11 @@ void main() {
     });
 
     test('отклоняет повторяющиеся пути без учёта регистра', () async {
-      final package = await _writeZipEntries(
-        archiveDirectory,
-        'duplicate.zip',
-        [
-          const MapEntry('GAR/AS_ADDR_OBJ.XML', '<ROOT/>'),
-          const MapEntry('gar/as_addr_obj.xml', '<ROOT/>'),
-        ],
-      );
+      final package =
+          await _writeZipEntries(archiveDirectory, 'duplicate.zip', [
+            const MapEntry('GAR/AS_ADDR_OBJ.XML', '<ROOT/>'),
+            const MapEntry('gar/as_addr_obj.xml', '<ROOT/>'),
+          ]);
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );
@@ -196,11 +193,7 @@ Future<DownloadedPackage> _writeZip(
   String name,
   Map<String, String> files,
 ) {
-  return _writeZipEntries(
-    directory,
-    name,
-    files.entries.toList(),
-  );
+  return _writeZipEntries(directory, name, files.entries.toList());
 }
 
 Future<DownloadedPackage> _writeZipEntries(

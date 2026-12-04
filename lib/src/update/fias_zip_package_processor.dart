@@ -8,6 +8,7 @@ import 'package:xml/xml.dart' show XmlException;
 import 'package:xml/xml_events.dart';
 
 import '../domain/fias_release.dart';
+import 'gar_package_manifest.dart';
 import 'update_contracts.dart';
 
 class _StagedXmlInspection {
@@ -186,6 +187,12 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         recordFileSha256: inspection.recordFileSha256,
         rootElementNames: inspection.rootElementNames,
         recordElementNames: inspection.recordElementNames,
+        manifest: GarPackageManifest.inspect(
+          release: release,
+          rowCounts: inspection.rowCounts,
+          rootElementNames: inspection.rootElementNames,
+          recordElementNames: inspection.recordElementNames,
+        ),
       );
     } on FiasPackageProcessingException {
       await workDirectory.delete(recursive: true);
@@ -297,13 +304,29 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }
     }
 
-    return const ImportValidation(
+    final manifest = prepared.manifest;
+    if (manifest == null) {
+      return const ImportValidation(
+        isValid: false,
+        errors: ['Для подготовленного архива отсутствует манифест ГАР.'],
+      );
+    }
+    if (!manifest.isValid) {
+      return ImportValidation(
+        isValid: false,
+        errors: manifest.errors,
+        warnings: manifest.warnings,
+      );
+    }
+
+    return ImportValidation(
       isValid: true,
-      errors: [],
+      errors: const [],
       warnings: [
         'XML разобран потоково; атрибуты записей сохранены в JSONL staging. '
             'Сопоставление полей с таблицами Medialog, XSD и межфайловые '
             'ссылки пока не проверяются.',
+        ...manifest.warnings,
       ],
     );
   }

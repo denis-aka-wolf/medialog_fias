@@ -72,8 +72,12 @@ class GarPackageValidator {
       'gar_package_validation_',
     );
     try {
-      final addressSortedFile = File('${analysisDirectory.path}/address_sorted.txt');
-      final parentSortedFile = File('${analysisDirectory.path}/parents_sorted.txt');
+      final addressSortedFile = File(
+        '${analysisDirectory.path}/address_sorted.txt',
+      );
+      final parentSortedFile = File(
+        '${analysisDirectory.path}/parents_sorted.txt',
+      );
       final addressAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/address'),
         chunkSize: duplicateSortChunkSize,
@@ -103,7 +107,8 @@ class GarPackageValidator {
         directory: Directory('${analysisDirectory.path}/hierarchy'),
         chunkSize: duplicateSortChunkSize,
       );
-      await for (final record in reader.readAdministrativeHierarchy(prepared)) {
+      await for (final record
+          in reader.readAdministrativeHierarchy(prepared)) {
         hierarchyCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;
@@ -124,7 +129,8 @@ class GarPackageValidator {
           }
         }
         await hierarchyAnalyzer.add(record.objectId);
-        if (!prepared.release.isDelta && BigInt.parse(record.parentObjectId) != BigInt.zero) {
+        if (!prepared.release.isDelta &&
+            BigInt.parse(record.parentObjectId) != BigInt.zero) {
           await parentAnalyzer.add(record.parentObjectId);
         }
       }
@@ -158,7 +164,8 @@ class GarPackageValidator {
       warnings.add(
         'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
         '${unresolvedParentReferenceCount} ссылок PARENTOBJID. '
-        'Это диагностическое предупреждение, а не автоматический запрет импорта.',
+        'Это диагностическое предупреждение, а не автоматический запрет '
+        'импорта.',
       );
     }
 
@@ -179,7 +186,8 @@ class GarPackageValidator {
 
     warnings.add(
       'Проверены диапазоны SQL int для OBJECTID и PARENTOBJID. '
-      'Связность PARENTOBJID проверяется диагностически только для полного выпуска.',
+      'Связность PARENTOBJID проверяется диагностически только для полного '
+      'выпуска.',
     );
     warnings.add(
       'Проверка не подтверждает полноту выпуска и не разрешает запись '
@@ -204,9 +212,8 @@ class GarPackageValidator {
   }
 }
 
-
 /// Считает ссылки на родителя, отсутствующие в отсортированном наборе объектов.
-/// Оба файла читаются последовательно, без загрузки идентификаторов в память.
+/// Оба файла читаются последовательно без загрузки идентификаторов в память.
 Future<int> _countMissingReferences(
   File sortedReferences,
   File sortedObjects,

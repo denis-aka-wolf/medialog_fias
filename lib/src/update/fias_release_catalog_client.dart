@@ -10,83 +10,116 @@ typedef FiasCatalogJsonFetcher = Future<String> Function(Uri uri);
 /// Ошибка получения или разбора каталога выпусков ФИАС/ГАР.
 class FiasReleaseCatalogException implements Exception {
   const FiasReleaseCatalogException(this.message);
-
   final String message;
-
   @override
   String toString() => message;
 }
 
-/// Клиент официального каталога выпусков ФИАС/ГАР ФНС России.
-///
-/// По умолчанию используется HTTPS-метод GetLastDownloadFileInfo.
-/// Загрузку архива выполняет отдельный компонент.
-class FiasReleaseCatalogClient implements FiasReleaseCatalog {
+/// Клиент каталога выпусков ФНС: последний выпуск и полная история.
+class FiasReleaseCatalogClient
+    implements FiasReleaseCatalog, FiasReleaseHistoryCatalog {
   FiasReleaseCatalogClient({
     Uri? endpoint,
+    Uri? historyEndpoint,
     FiasCatalogJsonFetcher? fetchJson,
     this.timeout = const Duration(seconds: 30),
-  }) : endpoint =
-           endpoint ??
-           Uri.https(
-             'fias.nalog.ru',
-             '/WebServices/Public/GetLastDownloadFileInfo',
-           ),
+  }) : endpoint = endpoint ??
+           Uri.https('fias.nalog.ru', '/WebServices/Public/GetLastDownloadFileInfo'),
+       historyEndpoint = historyEndpoint ??
+           Uri.https('fias.nalog.ru', '/WebServices/Public/GetAllDownloadFileInfo'),
        _fetchJson = fetchJson ?? ((uri) => _fetchFromNetwork(uri, timeout));
 
   final Uri endpoint;
+  final Uri historyEndpoint;
   final Duration timeout;
   final FiasCatalogJsonFetcher _fetchJson;
 
   @override
   Future<FiasRelease?> findLatestRelease() async {
     final body = await _fetchJson(endpoint);
-    if (body.trim().isEmpty || body.trim() == 'null') {
-      return null;
-    }
-
-    Object? decoded;
-    try {
-      decoded = jsonDecode(body);
-    } on FormatException catch (error) {
-      throw FiasReleaseCatalogException(
-        'ФНС вернула некорректный JSON каталога выпусков: $error',
-      );
-    }
-
+    if (body.trim().isEmpty || body.trim() == 'null') return null;
+    final decoded = _decodeJson(body);
     if (decoded == null) return null;
     if (decoded is! Map) {
       throw const FiasReleaseCatalogException(
         'Неожиданный формат ответа каталога ФИАС: ожидался JSON-объект.',
       );
     }
+    return _parseRelease(decoded);
+  }
 
+  /// Возвращает опубликованные выпуски, отсортированные по VersionId.
+  /// Само наличие истории ещё не доказывает непрерывность цепочки дельт.
+  @override
+  Future<List<FiasRelease>> findReleaseHistory() async {
+    final body = await _fetchJson(historyEndpoint);
+    if (body.trim().isEmpty || body.trim() == 'null') return const [];
+    final decoded = _decodeJson(body);
+    if (decoded == null) return const [];
+    if (decoded is! List) {
+      throw const FiasReleaseCatalogException(
+        'Неожиданный формат истории ФИАС: ожидался JSON-массив выпусков.',
+      );
+    }
+
+    final releases = <FiasRelease>[];
+    for (var index = 0; index < decoded.length; index++) {
+      final item = decoded[index];
+      if (item is! Map) {
+        throw FiasReleaseCatalogException(
+          'Некорректная запись истории ФИАС с индексом $index.',
+        );
+      }
+      releases.add(_parseRelease(item));
+    }
+    releases.sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    for (var i = 1; i < releases.length; i++) {
+      if (releases[i - 1].id == releases[i].id) {
+        throw FiasReleaseCatalogException(
+          'История ФИАС содержит повторяющийся VersionId ${releases[i].id}.',
+        );
+      }
+    }
+    return List.unmodifiable(releases);
+  }
+
+  static Object? _decodeJson(String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException catch (error) {
+      throw FiasReleaseCatalogException(
+        'ФНС вернула некорректный JSON каталога выпусков: $error',
+      );
+    }
+  }
+
+  static FiasRelease _parseRelease(Map<dynamic, dynamic> decoded) {
     final values = <String, Object?>{
       for (final entry in decoded.entries)
         entry.key.toString().toLowerCase(): entry.value,
     };
-
     final id = _requiredString(values, 'versionid');
+    final numericId = BigInt.tryParse(id);
+    if (numericId == null || numericId.isNegative) {
+      throw FiasReleaseCatalogException('ФНС вернула некорректный VersionId: $id.');
+    }
+
     final version = _optionalString(values, 'textversion') ?? id;
     final deltaUrl = _optionalString(values, 'garxmldeltaurl');
     final fullUrl = _optionalString(values, 'garxmlfullurl');
-
     final deltaUri = deltaUrl == null ? null : _parseDownloadUri(deltaUrl);
     final fullUri = fullUrl == null ? null : _parseDownloadUri(fullUrl);
     final selectedUri = deltaUri ?? fullUri;
-
     if (selectedUri == null) {
       throw const FiasReleaseCatalogException(
         'В ответе ФНС отсутствуют ссылки на XML-выгрузки ГАР.',
       );
     }
 
-    final publishedAt = _parsePublishedAt(version, id);
-
     return FiasRelease(
       id: id,
       version: version,
-      publishedAt: publishedAt,
+      publishedAt: _parsePublishedAt(version, id),
       downloadUri: selectedUri,
       isDelta: deltaUri != null,
       fullDownloadUri: fullUri,
@@ -115,7 +148,6 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
     final uri = Uri.tryParse(value);
     final host = uri?.host.toLowerCase() ?? '';
     final isOfficialHost = host == 'nalog.ru' || host.endsWith('.nalog.ru');
-
     if (uri == null ||
         !uri.isAbsolute ||
         uri.scheme.toLowerCase() != 'https' ||
@@ -131,24 +163,23 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
 
   static DateTime _parsePublishedAt(String version, String id) {
     final text = '$version $id';
-
     final dayFirst = RegExp(r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})')
         .firstMatch(text);
     if (dayFirst != null) {
-      final day = int.parse(dayFirst.group(1)!);
-      final month = int.parse(dayFirst.group(2)!);
-      final year = int.parse(dayFirst.group(3)!);
-      return _validUtcDate(year, month, day);
+      return _validUtcDate(
+        int.parse(dayFirst.group(3)!),
+        int.parse(dayFirst.group(2)!),
+        int.parse(dayFirst.group(1)!),
+      );
     }
-
     final yearFirst = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
     if (yearFirst != null) {
-      final year = int.parse(yearFirst.group(1)!);
-      final month = int.parse(yearFirst.group(2)!);
-      final day = int.parse(yearFirst.group(3)!);
-      return _validUtcDate(year, month, day);
+      return _validUtcDate(
+        int.parse(yearFirst.group(1)!),
+        int.parse(yearFirst.group(2)!),
+        int.parse(yearFirst.group(3)!),
+      );
     }
-
     throw const FiasReleaseCatalogException(
       'Не удалось определить дату выпуска из TextVersion/VersionId.',
     );
@@ -173,7 +204,6 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
         HttpHeaders.userAgentHeader,
         'Medialog-FIAS-Loader/0.1',
       );
-
       final response = await request.close().timeout(timeout);
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
@@ -181,7 +211,6 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
           'Сервер ФНС вернул HTTP ${response.statusCode}.',
         );
       }
-
       return await response.transform(utf8.decoder).join().timeout(timeout);
     } on FiasReleaseCatalogException {
       rethrow;

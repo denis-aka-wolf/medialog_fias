@@ -104,7 +104,9 @@ void main() {
       expect(report.errors, isEmpty);
     });
 
-    test('диагностирует повторы OBJECTID без отказа и с внешней сортировкой', () async {
+    test(
+      'диагностирует повторы OBJECTID без отказа и с внешней сортировкой',
+      () async {
       final prepared = await prepare(
         objectId: '123',
         parentObjectId: '456',
@@ -127,8 +129,9 @@ void main() {
           (warning) => warning.contains('AS_ADM_HIERARCHY.XML'),
         ),
         isTrue,
-      );
-    });
+        );
+      },
+    );
 
     test('отклоняет идентификаторы за пределами SQL int', () async {
       final prepared = await prepare(

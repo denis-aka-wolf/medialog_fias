@@ -107,28 +107,30 @@ void main() {
     test(
       'диагностирует повторы OBJECTID без отказа и с внешней сортировкой',
       () async {
-      final prepared = await prepare(
-        objectId: '123',
-        parentObjectId: '456',
-        duplicateObjectId: true,
-      );
+        final prepared = await prepare(
+          objectId: '123',
+          parentObjectId: '456',
+          duplicateObjectId: true,
+        );
 
-      final report = await const GarPackageValidator(
-        duplicateSortChunkSize: 1,
-      ).validate(prepared);
+        final report = await const GarPackageValidator(
+          duplicateSortChunkSize: 1,
+        ).validate(prepared);
 
-      expect(report.isValid, isTrue);
-      expect(report.duplicateAddressObjectIds, 1);
-      expect(report.duplicateHierarchyObjectIds, 1);
-      expect(
-        report.warnings.any((warning) => warning.contains('AS_ADDR_OBJ.XML')),
-        isTrue,
-      );
-      expect(
-        report.warnings.any(
-          (warning) => warning.contains('AS_ADM_HIERARCHY.XML'),
-        ),
-        isTrue,
+        expect(report.isValid, isTrue);
+        expect(report.duplicateAddressObjectIds, 1);
+        expect(report.duplicateHierarchyObjectIds, 1);
+        expect(
+          report.warnings.any(
+            (warning) => warning.contains('AS_ADDR_OBJ.XML'),
+          ),
+          isTrue,
+        );
+        expect(
+          report.warnings.any(
+            (warning) => warning.contains('AS_ADM_HIERARCHY.XML'),
+          ),
+          isTrue,
         );
       },
     );

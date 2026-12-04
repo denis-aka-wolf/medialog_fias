@@ -11,7 +11,7 @@ void main() {
   }
   ''';
 
-  test('разбирает последний выпуск и выбирает дельта-выгрузку', () async {
+  test('разбирает выпуск и сохраняет обе ссылки на архивы', () async {
     final client = FiasReleaseCatalogClient(
       fetchJson: (_) async => response,
     );
@@ -24,6 +24,20 @@ void main() {
     expect(release.publishedAt, DateTime.utc(2026, 12, 4));
     expect(release.isDelta, isTrue);
     expect(release.downloadUri.path, contains('gar_delta_xml.zip'));
+    expect(release.fullDownloadUri!.path, contains('gar_xml.zip'));
+    expect(release.deltaDownloadUri!.path, contains('gar_delta_xml.zip'));
+  });
+
+  test('позволяет выбрать полную выгрузку для первой загрузки', () async {
+    final client = FiasReleaseCatalogClient(
+      fetchJson: (_) async => response,
+    );
+    final release = (await client.findLatestRelease())!;
+
+    final full = release.forFullDownload();
+
+    expect(full.isDelta, isFalse);
+    expect(full.downloadUri.path, contains('gar_xml.zip'));
   });
 
   test('использует полную выгрузку, если дельта-ссылка отсутствует', () async {
@@ -42,6 +56,7 @@ void main() {
     expect(release, isNotNull);
     expect(release!.isDelta, isFalse);
     expect(release.downloadUri.path, '/gar_xml.zip');
+    expect(release.forDeltaDownload().isDelta, isFalse);
   });
 
   test('возвращает null, если каталог не содержит выпуска', () async {

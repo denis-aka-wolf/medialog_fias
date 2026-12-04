@@ -91,6 +91,11 @@ abstract interface class FiasReleaseCatalog {
   Future<FiasRelease?> findLatestRelease();
 }
 
+/// Получение полного списка выпусков, опубликованных каталогом ФНС.
+abstract interface class FiasReleaseHistoryCatalog {
+  Future<List<FiasRelease>> findReleaseHistory();
+}
+
 /// Получение выпусков ФИАС/ГАР и загрузка архивов.
 abstract interface class FiasReleaseSource implements FiasReleaseCatalog {
   Future<DownloadedPackage> download(FiasRelease release);

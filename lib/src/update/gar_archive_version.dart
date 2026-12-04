@@ -64,7 +64,7 @@ class GarArchiveVersion {
 
     return GarArchiveVersion(
       asOfDate: date,
-      label: 'v.\${versionMatch.group(1)}',
+      label: 'v.' + versionMatch.group(1)!,
       sequence: sequence,
     );
   }

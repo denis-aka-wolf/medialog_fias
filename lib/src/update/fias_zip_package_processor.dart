@@ -54,8 +54,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     await stagingDirectory.create(recursive: true);
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final workDirectory =
-        await stagingDirectory.createTemp('release_${safeId}_');
+    final workDirectory = await stagingDirectory.createTemp(
+      'release_${safeId}_',
+    );
     final input = InputFileStream(archiveFile.path);
 
     try {
@@ -201,15 +202,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     final normalizedSeparators = rawPath.replaceAll('\\', '/');
     final segments = normalizedSeparators.split('/');
     final hasWindowsUnsafeSegment = segments.any((segment) {
-      final trimmedName =
-          segment.toUpperCase().replaceFirst(RegExp(r'[. ]+$'), '');
+      final trimmedName = segment.toUpperCase().replaceFirst(
+        RegExp(r'[. ]+$'),
+        '',
+      );
       final deviceName = trimmedName.split('.').first;
 
       return segment.contains(':') ||
           segment.endsWith('.') ||
           segment.endsWith(' ') ||
-          RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$')
-              .hasMatch(deviceName);
+          RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$').hasMatch(deviceName);
     });
 
     if (hasWindowsUnsafeSegment ||

@@ -10,7 +10,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  archive: ^4.7.1
+  crypto: ^3.0.8
   mssql_native: ^0.2.0
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:

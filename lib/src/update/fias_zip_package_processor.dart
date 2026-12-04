@@ -252,10 +252,11 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       var rootName = '';
       var recordCount = 0;
 
-      await for (final batch in entity
-          .openRead()
-          .transform(utf8.decoder)
-          .toXmlEvents(validateDocument: true, validateNesting: true)) {
+      await for (final batch
+          in entity
+              .openRead()
+              .transform(utf8.decoder)
+              .toXmlEvents(validateDocument: true, validateNesting: true)) {
         for (final event in batch) {
           if (event is XmlStartElementEvent) {
             if (depth == 0) {

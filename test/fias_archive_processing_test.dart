@@ -37,7 +37,8 @@ void main() {
 
     test('распаковывает XML и считает записи корневого уровня', () async {
       final package = await _writeZip(archiveDirectory, 'valid.zip', {
-        'GAR/AS_ADDR_OBJ.XML': '<ADDRESSOBJECTS><OBJECT/><OBJECT/></ADDRESSOBJECTS>',
+        'GAR/AS_ADDR_OBJ.XML':
+            '<ADDRESSOBJECTS><OBJECT/><OBJECT/></ADDRESSOBJECTS>',
         'readme.txt': 'test',
       });
       final processor = FiasZipPackageProcessor(
@@ -93,9 +94,8 @@ void main() {
         stagingDirectory: stagingDirectory,
       );
       final prepared = await processor.prepare(release, package);
-      await File('${prepared.directoryPath}/GAR/EXTRA.XML').writeAsString(
-        '<ROOT/>',
-      );
+      await File('${prepared.directoryPath}/GAR/EXTRA.XML')
+          .writeAsString('<ROOT/>');
 
       final validation = await processor.validate(prepared);
 
@@ -136,11 +136,14 @@ void main() {
     });
 
     test('отклоняет повторяющиеся пути без учёта регистра', () async {
-      final package =
-          await _writeZipEntries(archiveDirectory, 'duplicate.zip', [
-            const MapEntry('GAR/AS_ADDR_OBJ.XML', '<ROOT/>'),
-            const MapEntry('gar/as_addr_obj.xml', '<ROOT/>'),
-          ]);
+      final package = await _writeZipEntries(
+        archiveDirectory,
+        'duplicate.zip',
+        [
+          const MapEntry('GAR/AS_ADDR_OBJ.XML', '<ROOT/>'),
+          const MapEntry('gar/as_addr_obj.xml', '<ROOT/>'),
+        ],
+      );
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
       );

@@ -132,9 +132,8 @@ class FiasReleaseCatalogClient implements FiasReleaseCatalog {
   static DateTime _parsePublishedAt(String version, String id) {
     final text = '$version $id';
 
-    final dayFirst = RegExp(
-      r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})',
-    ).firstMatch(text);
+    final dayFirst = RegExp(r'(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})')
+        .firstMatch(text);
     if (dayFirst != null) {
       final day = int.parse(dayFirst.group(1)!);
       final month = int.parse(dayFirst.group(2)!);

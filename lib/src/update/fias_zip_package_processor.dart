@@ -9,7 +9,9 @@ import 'update_contracts.dart';
 /// Ошибка распаковки или подготовки архива ФИАС/ГАР.
 class FiasPackageProcessingException implements Exception {
   const FiasPackageProcessingException(this.message);
+
   final String message;
+
   @override
   String toString() => message;
 }
@@ -52,12 +54,13 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     await stagingDirectory.create(recursive: true);
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final workDirectory = await stagingDirectory.createTemp('release_${safeId}_');
+    final workDirectory =
+        await stagingDirectory.createTemp('release_\${safeId}_');
     final input = InputFileStream(archiveFile.path);
 
     try {
       final archive = ZipDecoder().decodeStream(input, verify: true);
-      if (archive.length == 0) {
+      if (archive.isEmpty) {
         throw const FiasPackageProcessingException(
           'ZIP-архив не содержит файлов.',
         );
@@ -78,24 +81,24 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         final destinationPath = p.normalize(p.join(root, relativePath));
         if (!p.isWithin(root, destinationPath)) {
           throw FiasPackageProcessingException(
-            'Элемент архива выходит за пределы staging-каталога: ${entry.name}',
+            'Элемент архива выходит за пределы staging-каталога: \${entry.name}',
           );
         }
         if (!seenPaths.add(destinationPath.toLowerCase())) {
           throw FiasPackageProcessingException(
-            'В архиве обнаружены повторяющиеся пути: ${entry.name}',
+            'В архиве обнаружены повторяющиеся пути: \${entry.name}',
           );
         }
         if (entry.isSymbolicLink) {
           throw FiasPackageProcessingException(
-            'Символические ссылки в архиве запрещены: ${entry.name}',
+            'Символические ссылки в архиве запрещены: \${entry.name}',
           );
         }
 
         if (entry.isFile) {
           if (entry.size < 0 || entry.size > maxFileBytes) {
             throw FiasPackageProcessingException(
-              'Недопустимый размер файла в архиве: ${entry.name}',
+              'Недопустимый размер файла в архиве: \${entry.name}',
             );
           }
           extractedBytes += entry.size;
@@ -116,7 +119,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           }
           if (await outputFile.length() != entry.size) {
             throw FiasPackageProcessingException(
-              'Фактический размер распакованного файла не совпадает с ZIP: ${entry.name}',
+              'Фактический размер распакованного файла не совпадает с ZIP: '
+              '\${entry.name}',
             );
           }
           if (p.extension(entry.name).toLowerCase() == '.xml') {
@@ -193,49 +197,28 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Недопустимый путь элемента ZIP: $rawPath',
       );
     }
+
     final normalizedSeparators = rawPath.replaceAll('\\', '/');
     final segments = normalizedSeparators.split('/');
     final hasWindowsUnsafeSegment = segments.any((segment) {
-      final name = segment.toUpperCase().replaceFirst(RegExp(r'[. ]+
-      throw FiasPackageProcessingException(
-        'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
-      );
-    }
-    final normalized = p.normalize(normalizedSeparators);
-    if (normalized == '.' || p.isAbsolute(normalized)) {
-      throw FiasPackageProcessingException(
-        'Недопустимый путь элемента ZIP: $rawPath',
-      );
-    }
-    return normalized;
-  }
-}
-), '');
+      final trimmedName =
+          segment.toUpperCase().replaceFirst(RegExp(r'[. ]+$'), '');
+      final deviceName = trimmedName.split('.').first;
+
       return segment.contains(':') ||
           segment.endsWith('.') ||
           segment.endsWith(' ') ||
-          RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])
-      throw FiasPackageProcessingException(
-        'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
-      );
-    }
-    final normalized = p.normalize(normalizedSeparators);
-    if (normalized == '.' || p.isAbsolute(normalized)) {
-      throw FiasPackageProcessingException(
-        'Недопустимый путь элемента ZIP: $rawPath',
-      );
-    }
-    return normalized;
-  }
-}
-).hasMatch(name);
+          RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$')
+              .hasMatch(deviceName);
     });
+
     if (hasWindowsUnsafeSegment ||
         segments.any((segment) => segment == '..' || segment == '.')) {
       throw FiasPackageProcessingException(
         'Путь элемента ZIP содержит запрещённый сегмент: $rawPath',
       );
     }
+
     final normalized = p.normalize(normalizedSeparators);
     if (normalized == '.' || p.isAbsolute(normalized)) {
       throw FiasPackageProcessingException(

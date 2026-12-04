@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive.dart' as zip;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -112,12 +112,12 @@ Future<DownloadedPackage> _writeZip(
   String name,
   Map<String, String> files,
 ) async {
-  final archive = Archive();
+  final archive = zip.Archive();
   for (final entry in files.entries) {
     final bytes = utf8.encode(entry.value);
-    archive.addFile(ArchiveFile(entry.key, bytes.length, bytes));
+    archive.addFile(zip.ArchiveFile(entry.key, bytes.length, bytes));
   }
-  final bytes = ZipEncoder().encodeBytes(archive);
+  final bytes = zip.ZipEncoder().encodeBytes(archive);
   final file = File('${directory.path}/$name');
   await file.writeAsBytes(bytes);
   return DownloadedPackage(

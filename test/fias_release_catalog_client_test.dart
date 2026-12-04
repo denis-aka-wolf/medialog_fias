@@ -103,4 +103,82 @@ void main() {
       throwsA(isA<FiasReleaseCatalogException>()),
     );
   });
+
+  test('получает историю выпусков и сортирует её по числовому VersionId', () async {
+    const history = '''
+      [
+        {
+          "VersionId": 100,
+          "TextVersion": "БД ГАР от 03.12.2026",
+          "GarXMLDeltaURL": "https://fias-file.nalog.ru/delta/100.zip",
+          "GarXMLFullURL": "https://fias-file.nalog.ru/full/100.zip"
+        },
+        {
+          "VersionId": 9,
+          "TextVersion": "БД ГАР от 02.12.2026",
+          "GarXMLDeltaURL": "https://fias-file.nalog.ru/delta/9.zip",
+          "GarXMLFullURL": "https://fias-file.nalog.ru/full/9.zip"
+        }
+      ]
+    ''';
+    final client = FiasReleaseCatalogClient(
+      fetchJson: (uri) async => history,
+    );
+
+    final releases = await client.findReleaseHistory();
+
+    expect(releases.map((release) => release.id), ['9', '100']);
+    expect(releases.first.isDelta, isTrue);
+    expect(releases.last.deltaDownloadUri!.path, '/delta/100.zip');
+  });
+
+  test('возвращает пустую историю для пустого ответа', () async {
+    final client = FiasReleaseCatalogClient(fetchJson: (_) async => 'null');
+
+    expect(await client.findReleaseHistory(), isEmpty);
+  });
+
+  test('отклоняет историю с повторяющимися VersionId', () async {
+    final client = FiasReleaseCatalogClient(
+      fetchJson: (_) async => '''
+        [
+          {
+            "VersionId": 10,
+            "TextVersion": "БД ГАР от 02.12.2026",
+            "GarXMLDeltaURL": "https://fias-file.nalog.ru/delta/10.zip"
+          },
+          {
+            "VersionId": 10,
+            "TextVersion": "БД ГАР от 03.12.2026",
+            "GarXMLDeltaURL": "https://fias-file.nalog.ru/delta/10b.zip"
+          }
+        ]
+      ''',
+    );
+
+    await expectLater(
+      client.findReleaseHistory(),
+      throwsA(isA<FiasReleaseCatalogException>()),
+    );
+  });
+
+  test('отклоняет нечисловой VersionId в истории', () async {
+    final client = FiasReleaseCatalogClient(
+      fetchJson: (_) async => '''
+        [
+          {
+            "VersionId": "release-11",
+            "TextVersion": "БД ГАР от 03.12.2026",
+            "GarXMLDeltaURL": "https://fias-file.nalog.ru/delta/11.zip"
+          }
+        ]
+      ''',
+    );
+
+    await expectLater(
+      client.findReleaseHistory(),
+      throwsA(isA<FiasReleaseCatalogException>()),
+    );
+  });
+
 }

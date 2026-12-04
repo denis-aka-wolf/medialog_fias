@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'update_contracts.dart';
 import 'gar_address_object_record.dart';
 import 'gar_administrative_hierarchy_record.dart';
+import 'update_contracts.dart';
 
 /// Потоковое чтение и типизация JSONL-записей подготовленного выпуска ГАР.
 ///

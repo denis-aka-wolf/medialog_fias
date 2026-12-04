@@ -250,7 +250,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     if (!prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
         prepared.recordFiles.length != inspectedXmlFiles.length ||
-        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles)) {
+        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles) ||
+        prepared.recordFileSha256.length != inspectedXmlFiles.length) {
       return const ImportValidation(
         isValid: false,
         errors: ['Набор подготовленных файлов записей неполон или изменён.'],
@@ -314,6 +315,12 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       final relativePath = _portableRelativePath(entity.path, directory.path);
       final recordRelativePath = '$relativePath.records.jsonl';
       final recordFile = File(p.join(directory.path, recordRelativePath));
+      if (await recordFile.exists()) {
+        throw FiasPackageProcessingException(
+          'Путь для служебного JSONL-файла уже занят в архиве: '
+          '$recordRelativePath',
+        );
+      }
       await recordFile.parent.create(recursive: true);
 
       var depth = 0;

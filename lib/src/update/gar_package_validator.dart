@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'gar_staging_reader.dart';
 import 'update_contracts.dart';
 
@@ -9,6 +11,8 @@ class GarPackageValidationReport {
     required this.administrativeHierarchyCount,
     required this.errors,
     required this.warnings,
+    this.duplicateAddressObjectIds = 0,
+    this.duplicateHierarchyObjectIds = 0,
   });
 
   final bool isValid;
@@ -16,62 +20,100 @@ class GarPackageValidationReport {
   final int administrativeHierarchyCount;
   final List<String> errors;
   final List<String> warnings;
+
+  /// Число повторных вхождений OBJECTID в AS_ADDR_OBJ.
+  ///
+  /// Пока является диагностикой, а не причиной отказа: историческая
+  /// семантика повторов должна быть подтверждена на реальных выпусках.
+  final int duplicateAddressObjectIds;
+
+  /// Число повторных вхождений OBJECTID в AS_ADM_HIERARCHY.
+  ///
+  /// Пока является диагностикой, а не причиной отказа.
+  final int duplicateHierarchyObjectIds;
 }
 
-/// Проверяет, помещаются ли идентификаторы-кандидаты в SQL Server int.
+/// Проверяет диапазон SQL Server int и диагностирует повторы OBJECTID.
 ///
-/// Проверка потоковая и не накапливает адресные объекты в памяти. Она не
-/// проверяет уникальность OBJECTID и связность PARENTOBJID: историческая
-/// семантика повторных записей и правила корневых объектов должны быть
-/// подтверждены на реальных выпусках ГАР до введения таких ограничений.
+/// Проверка потоковая. Для поиска повторов используется внешняя сортировка:
+/// в оперативной памяти находится только ограниченный блок идентификаторов,
+/// а промежуточные отсортированные серии записываются во временный каталог.
+/// Полный набор ГАР не загружается в память.
 class GarPackageValidator {
   const GarPackageValidator({
     this.maximumErrorSamples = 20,
-  }) : assert(maximumErrorSamples > 0);
+    this.duplicateSortChunkSize = 50000,
+  }) : assert(maximumErrorSamples > 0),
+       assert(duplicateSortChunkSize > 0);
 
   static final BigInt _sqlIntMaximum = BigInt.from(2147483647);
   final int maximumErrorSamples;
+  final int duplicateSortChunkSize;
 
   Future<GarPackageValidationReport> validate(PreparedImport prepared) async {
     const reader = GarStagingReader();
     final errors = <String>[];
+    final warnings = <String>[];
     var addressObjectCount = 0;
     var hierarchyCount = 0;
     var outOfRangeCount = 0;
+    var duplicateAddressObjectIds = 0;
+    var duplicateHierarchyObjectIds = 0;
 
-    await for (final record in reader.readAddressObjects(prepared)) {
-      addressObjectCount++;
-      if (!_fitsSqlInt(record.objectId)) {
-        outOfRangeCount++;
-        if (errors.length < maximumErrorSamples) {
-          errors.add(
-            'AS_ADDR_OBJ.XML: OBJECTID вне диапазона SQL int '
-            'в записи $addressObjectCount: ${record.objectId}.',
-          );
+    final analysisDirectory = await Directory.systemTemp.createTemp(
+      'gar_package_validation_',
+    );
+    try {
+      final addressAnalyzer = _ExternalDuplicateIdAnalyzer(
+        directory: Directory('${analysisDirectory.path}/address'),
+        chunkSize: duplicateSortChunkSize,
+      );
+      await for (final record in reader.readAddressObjects(prepared)) {
+        addressObjectCount++;
+        if (!_fitsSqlInt(record.objectId)) {
+          outOfRangeCount++;
+          if (errors.length < maximumErrorSamples) {
+            errors.add(
+              'AS_ADDR_OBJ.XML: OBJECTID вне диапазона SQL int '
+              'в записи $addressObjectCount: ${record.objectId}.',
+            );
+          }
         }
+        await addressAnalyzer.add(record.objectId);
       }
-    }
+      duplicateAddressObjectIds = await addressAnalyzer.finish();
 
-    await for (final record
-        in reader.readAdministrativeHierarchy(prepared)) {
-      hierarchyCount++;
-      if (!_fitsSqlInt(record.objectId)) {
-        outOfRangeCount++;
-        if (errors.length < maximumErrorSamples) {
-          errors.add(
-            'AS_ADM_HIERARCHY.XML: OBJECTID вне диапазона SQL int '
-            'в записи $hierarchyCount: ${record.objectId}.',
-          );
+      final hierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
+        directory: Directory('${analysisDirectory.path}/hierarchy'),
+        chunkSize: duplicateSortChunkSize,
+      );
+      await for (final record
+          in reader.readAdministrativeHierarchy(prepared)) {
+        hierarchyCount++;
+        if (!_fitsSqlInt(record.objectId)) {
+          outOfRangeCount++;
+          if (errors.length < maximumErrorSamples) {
+            errors.add(
+              'AS_ADM_HIERARCHY.XML: OBJECTID вне диапазона SQL int '
+              'в записи $hierarchyCount: ${record.objectId}.',
+            );
+          }
         }
+        if (!_fitsSqlInt(record.parentObjectId)) {
+          outOfRangeCount++;
+          if (errors.length < maximumErrorSamples) {
+            errors.add(
+              'AS_ADM_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
+              'в записи $hierarchyCount: ${record.parentObjectId}.',
+            );
+          }
+        }
+        await hierarchyAnalyzer.add(record.objectId);
       }
-      if (!_fitsSqlInt(record.parentObjectId)) {
-        outOfRangeCount++;
-        if (errors.length < maximumErrorSamples) {
-          errors.add(
-            'AS_ADM_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
-            'в записи $hierarchyCount: ${record.parentObjectId}.',
-          );
-        }
+      duplicateHierarchyObjectIds = await hierarchyAnalyzer.finish();
+    } finally {
+      if (await analysisDirectory.exists()) {
+        await analysisDirectory.delete(recursive: true);
       }
     }
 
@@ -82,18 +124,38 @@ class GarPackageValidator {
       );
     }
 
+    if (duplicateAddressObjectIds > 0) {
+      warnings.add(
+        'AS_ADDR_OBJ.XML: обнаружено ${duplicateAddressObjectIds} '
+        'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
+        'а не автоматический запрет импорта.',
+      );
+    }
+    if (duplicateHierarchyObjectIds > 0) {
+      warnings.add(
+        'AS_ADM_HIERARCHY.XML: обнаружено ${duplicateHierarchyObjectIds} '
+        'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
+        'а не автоматический запрет импорта.',
+      );
+    }
+
+    warnings.add(
+      'Проверены диапазоны SQL int для OBJECTID и PARENTOBJID. '
+      'Связность PARENTOBJID с адресными объектами пока не проверялась.',
+    );
+    warnings.add(
+      'Проверка не подтверждает полноту выпуска и не разрешает запись '
+      'в таблицы Medialog.',
+    );
+
     return GarPackageValidationReport(
       isValid: outOfRangeCount == 0,
       addressObjectCount: addressObjectCount,
       administrativeHierarchyCount: hierarchyCount,
+      duplicateAddressObjectIds: duplicateAddressObjectIds,
+      duplicateHierarchyObjectIds: duplicateHierarchyObjectIds,
       errors: List<String>.unmodifiable(errors),
-      warnings: const [
-        'Проверены диапазоны SQL int для OBJECTID и PARENTOBJID. '
-            'Уникальность идентификаторов и межфайловые ссылки пока '
-            'не проверялись.',
-        'Проверка не подтверждает полноту выпуска и не разрешает запись '
-            'в таблицы Medialog.',
-      ],
+      warnings: List<String>.unmodifiable(warnings),
     );
   }
 
@@ -103,4 +165,144 @@ class GarPackageValidator {
         parsed >= BigInt.zero &&
         parsed <= _sqlIntMaximum;
   }
+}
+
+/// Внешняя сортировка числовых идентификаторов с ограниченным потреблением RAM.
+class _ExternalDuplicateIdAnalyzer {
+  _ExternalDuplicateIdAnalyzer({
+    required this.directory,
+    required this.chunkSize,
+  });
+
+  final Directory directory;
+  final int chunkSize;
+  final List<BigInt> _buffer = [];
+  final List<File> _runs = [];
+
+  Future<void> add(String source) async {
+    final value = BigInt.parse(source);
+    _buffer.add(value);
+    if (_buffer.length >= chunkSize) {
+      await _flush();
+    }
+  }
+
+  Future<int> finish() async {
+    await _flush();
+    if (_runs.isEmpty) return 0;
+
+    final cursors = <_SortedRunCursor>[];
+    final heap = <_SortedRunCursor>[];
+    try {
+      for (final run in _runs) {
+        final cursor = _SortedRunCursor(run);
+        cursors.add(cursor);
+        if (await cursor.advance()) {
+          _heapPush(heap, cursor);
+        }
+      }
+
+      BigInt? previous;
+      var duplicates = 0;
+      while (heap.isNotEmpty) {
+        final cursor = _heapPop(heap);
+        final current = cursor.value!;
+        if (previous == current) {
+          duplicates++;
+        } else {
+          previous = current;
+        }
+        if (await cursor.advance()) {
+          _heapPush(heap, cursor);
+        }
+      }
+      return duplicates;
+    } finally {
+      for (final cursor in cursors) {
+        await cursor.close();
+      }
+    }
+  }
+
+  Future<void> _flush() async {
+    if (_buffer.isEmpty) return;
+    await directory.create(recursive: true);
+    _buffer.sort();
+    final file = File(
+      '${directory.path}/run_${_runs.length.toString().padLeft(6, '0')}.txt',
+    );
+    final sink = file.openWrite();
+    try {
+      for (final value in _buffer) {
+        sink.writeln(value.toString());
+      }
+    } finally {
+      await sink.close();
+    }
+    _runs.add(file);
+    _buffer.clear();
+  }
+
+  void _heapPush(List<_SortedRunCursor> heap, _SortedRunCursor cursor) {
+    heap.add(cursor);
+    var index = heap.length - 1;
+    while (index > 0) {
+      final parent = (index - 1) ~/ 2;
+      if (heap[parent].value! <= heap[index].value!) break;
+      final temporary = heap[parent];
+      heap[parent] = heap[index];
+      heap[index] = temporary;
+      index = parent;
+    }
+  }
+
+  _SortedRunCursor _heapPop(List<_SortedRunCursor> heap) {
+    final result = heap.first;
+    final last = heap.removeLast();
+    if (heap.isEmpty) return result;
+    heap[0] = last;
+    var index = 0;
+    while (true) {
+      final left = index * 2 + 1;
+      final right = left + 1;
+      var smallest = index;
+      if (left < heap.length &&
+          heap[left].value! < heap[smallest].value!) {
+        smallest = left;
+      }
+      if (right < heap.length &&
+          heap[right].value! < heap[smallest].value!) {
+        smallest = right;
+      }
+      if (smallest == index) break;
+      final temporary = heap[index];
+      heap[index] = heap[smallest];
+      heap[smallest] = temporary;
+      index = smallest;
+    }
+    return result;
+  }
+}
+
+class _SortedRunCursor {
+  _SortedRunCursor(File file)
+    : _iterator = StreamIterator<String>(
+        file.openRead().transform(systemEncoding.decoder).transform(
+          const LineSplitter(),
+        ),
+      );
+
+  final StreamIterator<String> _iterator;
+  BigInt? value;
+
+  Future<bool> advance() async {
+    if (!await _iterator.moveNext()) {
+      value = null;
+      return false;
+    }
+    value = BigInt.parse(_iterator.current);
+    return true;
+  }
+
+  Future<void> close() => _iterator.cancel();
 }

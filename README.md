@@ -49,6 +49,7 @@ flutter run -d windows
 ## Документация
 
 - [План реализации](docs/implementation-plan.md)
+- [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
 - [Структура базы Medialog](docs/addr.sql)
 
 Вся документация проекта ведётся на русском языке.

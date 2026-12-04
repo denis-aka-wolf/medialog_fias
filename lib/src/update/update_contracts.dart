@@ -1,4 +1,5 @@
 import '../domain/fias_release.dart';
+import 'gar_archive_version.dart';
 import 'gar_package_manifest.dart';
 
 /// Temporary downloaded package, already closed and ready for inspection.
@@ -25,6 +26,7 @@ class PreparedImport {
     this.rootElementNames = const {},
     this.recordElementNames = const {},
     this.manifest,
+    this.archiveVersion,
   });
 
   final String directoryPath;
@@ -43,6 +45,9 @@ class PreparedImport {
 
   /// Инвентаризация состава XML-архива и проверки комплектности.
   final GarPackageManifest? manifest;
+
+  /// Версия, прочитанная из корневого version.txt архива.
+  final GarArchiveVersion? archiveVersion;
 }
 
 class ImportValidation {

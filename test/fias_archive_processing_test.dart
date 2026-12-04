@@ -79,6 +79,28 @@ void main() {
       });
     });
 
+    test('отклоняет полный пакет без административной иерархии', () async {
+      final package = await _writeZip(archiveDirectory, 'missing_hierarchy.zip', {
+        '01/AS_ADDR_OBJ_20261204_1.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="123"/></ADDRESSOBJECTS>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+      );
+      final prepared = await processor.prepare(release, package);
+
+      final validation = await processor.validate(prepared);
+
+      expect(validation.isValid, isFalse);
+      expect(
+        validation.errors,
+        contains(
+          'Полный выпуск не содержит административную иерархию '
+          'AS_ADM.HIERARCHY.',
+        ),
+      );
+    });
+
     test('отклоняет повреждённый XML и очищает staging', () async {
       final package = await _writeZip(archiveDirectory, 'malformed.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT></ROOT>',

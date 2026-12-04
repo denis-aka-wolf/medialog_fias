@@ -122,9 +122,7 @@ void main() {
         expect(report.duplicateAddressObjectIds, 64);
         expect(report.duplicateHierarchyObjectIds, 64);
         expect(
-          report.warnings.any(
-            (warning) => warning.contains('AS_ADDR_OBJ.XML'),
-          ),
+          report.warnings.any((warning) => warning.contains('AS_ADDR_OBJ.XML')),
           isTrue,
         );
         expect(

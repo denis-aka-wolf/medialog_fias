@@ -89,8 +89,7 @@ class GarPackageValidator {
         directory: Directory('${analysisDirectory.path}/hierarchy'),
         chunkSize: duplicateSortChunkSize,
       );
-      await for (final record
-          in reader.readAdministrativeHierarchy(prepared)) {
+      await for (final record in reader.readAdministrativeHierarchy(prepared)) {
         hierarchyCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;
@@ -163,9 +162,7 @@ class GarPackageValidator {
 
   bool _fitsSqlInt(String value) {
     final parsed = BigInt.tryParse(value);
-    return parsed != null &&
-        parsed >= BigInt.zero &&
-        parsed <= _sqlIntMaximum;
+    return parsed != null && parsed >= BigInt.zero && parsed <= _sqlIntMaximum;
   }
 }
 
@@ -237,8 +234,11 @@ class _ExternalDuplicateIdAnalyzer {
     while (_runs.length > maximumOpenRuns) {
       final currentRuns = List<File>.from(_runs);
       final nextRuns = <File>[];
-      for (var offset = 0; offset < currentRuns.length;
-          offset += maximumOpenRuns) {
+      for (
+        var offset = 0;
+        offset < currentRuns.length;
+        offset += maximumOpenRuns
+      ) {
         final end = (offset + maximumOpenRuns < currentRuns.length)
             ? offset + maximumOpenRuns
             : currentRuns.length;
@@ -336,12 +336,10 @@ class _ExternalDuplicateIdAnalyzer {
       final left = index * 2 + 1;
       final right = left + 1;
       var smallest = index;
-      if (left < heap.length &&
-          heap[left].value! < heap[smallest].value!) {
+      if (left < heap.length && heap[left].value! < heap[smallest].value!) {
         smallest = left;
       }
-      if (right < heap.length &&
-          heap[right].value! < heap[smallest].value!) {
+      if (right < heap.length && heap[right].value! < heap[smallest].value!) {
         smallest = right;
       }
       if (smallest == index) break;
@@ -357,9 +355,7 @@ class _ExternalDuplicateIdAnalyzer {
 class _SortedRunCursor {
   _SortedRunCursor(File file)
     : _iterator = StreamIterator<String>(
-        file.openRead().transform(utf8.decoder).transform(
-          const LineSplitter(),
-        ),
+        file.openRead().transform(utf8.decoder).transform(const LineSplitter()),
       );
 
   final StreamIterator<String> _iterator;

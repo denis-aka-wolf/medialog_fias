@@ -1,0 +1,93 @@
+# Dart и Flutter: зависимости и сгенерированные файлы
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pubignore
+build/
+coverage/
+**/doc/api/
+*.dart.js
+*.js_
+*.js.deps
+*.js.map
+*.mjs
+*.wasm
+.flutter-plugins-dependencies
+
+# Временные файлы Flutter для настольных платформ
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+macos/Flutter/ephemeral/
+**/GeneratedPluginRegistrant.*
+
+# IDE и редакторы
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.history/
+*.swp
+*.swo
+*~
+
+# Операционная система
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+!.env.sample
+*.local
+local.properties
+key.properties
+secrets/
+credentials/
+certificates/private/
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Журналы и диагностические файлы
+*.log
+logs/
+*.trace
+*.dmp
+
+# Локальные выгрузки, архивы и временные данные загрузчика ФИАС/ГАР
+downloads/
+staging/
+temp/
+tmp/
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.xml.tmp
+*.csv.tmp
+
+# Резервные копии локальной базы и таблиц
+*.bak
+*.bkp
+*.trn
+*.mdf
+*.ldf
+*.ndf
+*_BACKUP_*/
+FIAS_BAK_*/
+
+# Локальные файлы тестирования и профилирования
+*.prof
+*.info
+*.gcda
+*.gcno
+test-results/

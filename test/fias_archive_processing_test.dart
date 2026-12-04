@@ -107,6 +107,39 @@ void main() {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
+    test('отклоняет превышение лимита количества элементов', () async {
+      final package = await _writeZip(archiveDirectory, 'too_many.zip', {
+        'one.xml': '<A/>',
+        'two.xml': '<B/>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        maxEntries: 1,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
+    test('отклоняет превышение суммарного размера распаковки', () async {
+      final package = await _writeZip(archiveDirectory, 'too_large.zip', {
+        'one.xml': '<ROOT/>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        maxExtractedBytes: 2,
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+      expect(await stagingDirectory.list().isEmpty, isTrue);
+    });
+
     test('отклоняет зарезервированное имя Windows', () async {
       final package = await _writeZip(archiveDirectory, 'reserved.zip', {
         'GAR/CON.txt': '<ROOT/>',

@@ -1,4 +1,3 @@
-import '../domain/fias_release.dart';
 import 'update_contracts.dart';
 
 enum UpdateOutcome {

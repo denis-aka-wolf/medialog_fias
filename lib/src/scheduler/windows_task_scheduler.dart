@@ -118,6 +118,9 @@ if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' 
 \$ErrorActionPreference = 'Stop'
 \$taskName = ${_psQuote(config.taskName)}
 \$taskPath = ${_psQuote(config.taskPath)}
+\$service = New-Object -ComObject 'Schedule.Service'
+\$service.Connect()
+try { \$null = \$service.GetFolder(\$taskPath) } catch { \$rootFolder = \$service.GetFolder('\\'); \$null = \$rootFolder.CreateFolder(\$taskPath.Trim('\\')) }
 \$userId = $identity
 \$action = New-ScheduledTaskAction -Execute ${_psQuote(config.executablePath)} -Argument ${_psQuote(arguments)} -WorkingDirectory ${_psQuote(config.workingDirectory)}
 \$trigger = New-ScheduledTaskTrigger -Daily -At (Get-Date -Hour ${config.hour} -Minute ${config.minute} -Second 0)

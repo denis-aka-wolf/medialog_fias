@@ -22,3 +22,4 @@ export 'src/update/gar_package_manifest.dart';
 export 'src/update/gar_archive_version.dart';
 export 'src/scheduler/task_scheduler_config.dart';
 export 'src/scheduler/windows_task_scheduler.dart';
+export 'src/worker/worker_options.dart';

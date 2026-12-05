@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:medialog_fias/src/worker/worker_options.dart';
+import 'package:medialog_fias/medialog_fias.dart';
 
 void main() {
   group('WorkerOptions', () {

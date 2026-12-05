@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:medialog_fias/medialog_fias.dart';
-import 'package:medialog_fias/src/worker/worker_options.dart';
 
 const workerVersion = '0.1.0';
 

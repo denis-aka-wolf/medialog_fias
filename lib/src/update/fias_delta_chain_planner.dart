@@ -21,11 +21,25 @@ class FiasDeltaChainPlanner {
   const FiasDeltaChainPlanner();
 
   FiasDeltaChainPlan plan({
-    required String appliedReleaseId,
+    required AppliedFiasVersion appliedVersion,
     required String latestReleaseId,
     required List<FiasRelease> history,
   }) {
+    final appliedReleaseId = appliedVersion.releaseId;
+    final baseReleaseId = appliedVersion.baseReleaseId;
+    if (!appliedVersion.canApplyDeltas || baseReleaseId == null) {
+      throw const FiasDeltaChainException(
+        'Для базы не подтверждена исходная полная выгрузка. '
+        'Сначала необходимо выполнить полную загрузку ГАР.',
+      );
+    }
     final appliedId = _parseId(appliedReleaseId);
+    final baseId = _parseId(baseReleaseId);
+    if (baseId > appliedId) {
+      throw const FiasDeltaChainException(
+        'Базовая полная версия новее текущей применённой версии.',
+      );
+    }
     final latestId = _parseId(latestReleaseId);
     if (latestId < appliedId) {
       throw const FiasDeltaChainException(
@@ -42,6 +56,13 @@ class FiasDeltaChainPlanner {
           'История ФНС содержит повторяющийся VersionId ${ordered[index].id}.',
         );
       }
+    }
+
+    final baseIndex = ordered.indexWhere((item) => item.id == baseReleaseId);
+    if (baseIndex < 0) {
+      throw const FiasDeltaChainException(
+        'Исходная полная версия базы отсутствует в истории ФНС.',
+      );
     }
 
     final appliedIndex = ordered.indexWhere(
@@ -72,6 +93,7 @@ class FiasDeltaChainPlanner {
 
     return FiasDeltaChainPlan(
       appliedReleaseId: appliedReleaseId,
+      baseReleaseId: baseReleaseId,
       latestReleaseId: latestReleaseId,
       releases: List.unmodifiable(
         nextReleases.map((release) => release.forDeltaDownload()),
@@ -94,11 +116,13 @@ class FiasDeltaChainPlanner {
 class FiasDeltaChainPlan {
   const FiasDeltaChainPlan({
     required this.appliedReleaseId,
+    required this.baseReleaseId,
     required this.latestReleaseId,
     required this.releases,
   });
 
   final String appliedReleaseId;
+  final String baseReleaseId;
   final String latestReleaseId;
   final List<FiasRelease> releases;
 

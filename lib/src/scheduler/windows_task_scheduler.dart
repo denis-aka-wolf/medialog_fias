@@ -74,7 +74,7 @@ class WindowsTaskScheduler {
     }
     final script = '''
 \$ErrorActionPreference = 'Stop'
-Unregister-ScheduledTask -TaskName \${_psQuote(taskName)} -TaskPath \${_psQuote(taskPath)} -Confirm:\$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName ${_psQuote(taskName)} -TaskPath ${_psQuote(taskPath)} -Confirm:\$false -ErrorAction SilentlyContinue
 ''';
     final result = await _runScript(script);
     _throwOnFailure('remove the scheduled task', result);
@@ -88,7 +88,7 @@ Unregister-ScheduledTask -TaskName \${_psQuote(taskName)} -TaskPath \${_psQuote(
       throw ArgumentError.value(taskName, 'taskName');
     }
     final script = '''
-\$task = Get-ScheduledTask -TaskName \${_psQuote(taskName)} -TaskPath \${_psQuote(taskPath)} -ErrorAction SilentlyContinue
+\$task = Get-ScheduledTask -TaskName ${_psQuote(taskName)} -TaskPath ${_psQuote(taskPath)} -ErrorAction SilentlyContinue
 if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' }
 ''';
     final result = await _runScript(script);
@@ -116,11 +116,11 @@ if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' 
     final arguments = config.arguments.map(_quoteWindowsArgument).join(' ');
     return '''
 \$ErrorActionPreference = 'Stop'
-\$taskName = \${_psQuote(config.taskName)}
-\$taskPath = \${_psQuote(config.taskPath)}
+\$taskName = ${_psQuote(config.taskName)}
+\$taskPath = ${_psQuote(config.taskPath)}
 \$userId = $identity
-\$action = New-ScheduledTaskAction -Execute \${_psQuote(config.executablePath)} -Argument \${_psQuote(arguments)} -WorkingDirectory \${_psQuote(config.workingDirectory)}
-\$trigger = New-ScheduledTaskTrigger -Daily -At '\${config.scheduledTime}'
+\$action = New-ScheduledTaskAction -Execute ${_psQuote(config.executablePath)} -Argument ${_psQuote(arguments)} -WorkingDirectory ${_psQuote(config.workingDirectory)}
+\$trigger = New-ScheduledTaskTrigger -Daily -At (Get-Date -Hour ${config.hour} -Minute ${config.minute} -Second 0)
 \$principal = New-ScheduledTaskPrincipal -UserId \$userId -LogonType Interactive -RunLevel Limited
 \$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 4)
 Register-ScheduledTask -TaskName \$taskName -TaskPath \$taskPath -Action \$action -Trigger \$trigger -Principal \$principal -Settings \$settings -Force | Out-Null

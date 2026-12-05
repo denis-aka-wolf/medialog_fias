@@ -7,6 +7,7 @@ class SchemaCheckResult {
     required this.compatibilityLevel,
     required this.presentTables,
     required this.missingTables,
+    required this.missingColumns,
   });
 
   final String databaseName;
@@ -15,7 +16,14 @@ class SchemaCheckResult {
   final List<String> presentTables;
   final List<String> missingTables;
 
-  bool get isCompatible => missingTables.isEmpty && compatibilityLevel <= 100;
+  /// Таблицы и столбцы, необходимые для проверяемого контура загрузчика.
+  /// Это минимальный контракт схемы, а не полный снимок всех столбцов.
+  final Map<String, List<String>> missingColumns;
+
+  bool get isCompatible =>
+      missingTables.isEmpty &&
+      missingColumns.isEmpty &&
+      compatibilityLevel <= 100;
 }
 
 class MedialogSchemaInspector {
@@ -40,6 +48,113 @@ class MedialogSchemaInspector {
     'OMI_COUNTRY',
   ];
 
+  /// Минимальные поля, на наличие которых опираются анализ схемы и
+  /// последующий импорт. Неизвестные и пользовательские поля не проверяются.
+  static const requiredColumns = <String, Set<String>>{
+    'ADR_OBLAST': {
+      'ADR_OBLAST_ID',
+      'NAME',
+      'SOCR',
+      'CODE',
+      'AOGUID',
+      'OBJECTID',
+      'ARCHIVE',
+      'KRN_GUID',
+    },
+    'ADR_REGION': {
+      'ADR_REGION_ID',
+      'NAME',
+      'SOCR',
+      'CODE',
+      'ADR_OBLAST_ID',
+      'AOGUID',
+      'OBJECTID',
+      'ARCHIVE',
+      'KRN_GUID',
+    },
+    'ADR_GOROD': {
+      'ADR_GOROD_ID',
+      'PARENT_GOROD_ID',
+      'NAME',
+      'SOCR',
+      'ADR_OBLAST_ID',
+      'ADR_REGION_ID',
+      'AOGUID',
+      'OBJECTID',
+      'ARCHIVE',
+      'KRN_GUID',
+    },
+    'ADR_PLAN_ELEMENT': {
+      'ADR_PLAN_ELEMENT_ID',
+      'NAME',
+      'SOCR',
+      'ADR_GOROD_ID',
+      'AOGUID',
+      'OBJECTID',
+      'ARCHIVE',
+      'KRN_GUID',
+    },
+    'ADR_STREET': {
+      'ADR_STREET_ID',
+      'NAME',
+      'SOCR',
+      'ADR_GOROD_ID',
+      'ADR_PLAN_ELEMENT_ID',
+      'AOGUID',
+      'OBJECTID',
+      'ARCHIVE',
+      'KRN_GUID',
+    },
+    'FIAC_ADDROBJ': {
+      'FIAC_ADDROBJ_ID',
+      'AOGUID',
+      'AOID',
+      'AOLEVEL',
+      'ACTSTATUS',
+      'CURRSTATUS',
+      'OPERSTATUS',
+      'PARENTGUID',
+      'OBJECTID',
+      'PARENTOBJID',
+    },
+    'FIAC_DADDROBJ': {'FIAC_DADDROBJ_ID', 'AOID', 'AOGUID'},
+    'FIAC_CENTERST': {'FIAC_CENTERST_ID', 'CENTERSTID'},
+    'FIAC_CURENTST': {'FIAC_CURENTST_ID', 'CURENTSTID'},
+    'FIAC_OPERSTAT': {'FIAC_OPERSTAT_ID', 'OPERSTATID'},
+    'FIAC_PARAMTYPES': {'FIAC_PARAMTYPES_ID', 'PARAM_ID'},
+    'FIAC_SOCRBASE': {'FIAC_SOCRBASE_ID', 'LEVEL_', 'SCNAME', 'SOCRNAME'},
+    // FM_ADR проверяется только на наличие таблицы. Загрузчик не меняет её.
+    'OMI_COUNTRY': {'OMS_COUNTRY_ID', 'CODE', 'NAME'},
+  };
+
+  /// Возвращает недостающие столбцы без обращения к SQL Server.
+  ///
+  /// Имена сравниваются без учёта регистра, как в обычной конфигурации
+  /// SQL Server. Метод также используется модульными тестами.
+  static Map<String, List<String>> findMissingColumns(
+    Map<String, Set<String>> actualColumns,
+  ) {
+    final actualByTable = <String, Set<String>>{
+      for (final entry in actualColumns.entries)
+        entry.key.toUpperCase(): {
+          for (final column in entry.value) column.toUpperCase(),
+        },
+    };
+
+    final missing = <String, List<String>>{};
+    for (final entry in requiredColumns.entries) {
+      final actual = actualByTable[entry.key] ?? const <String>{};
+      final absent = entry.value
+          .where((column) => !actual.contains(column))
+          .toList()
+        ..sort();
+      if (absent.isNotEmpty) {
+        missing[entry.key] = absent;
+      }
+    }
+    return missing;
+  }
+
   Future<SchemaCheckResult> inspect() async {
     final rows = await database.connection.queryRows('''
       SELECT
@@ -51,7 +166,7 @@ class MedialogSchemaInspector {
     ''');
 
     if (rows.length != 1) {
-      throw StateError('Could not read SQL Server database metadata.');
+      throw StateError('Не удалось прочитать параметры базы SQL Server.');
     }
 
     final tableRows = await database.connection.queryRows('''
@@ -60,14 +175,33 @@ class MedialogSchemaInspector {
       WHERE schema_id = SCHEMA_ID('dbo')
     ''');
 
-    final actual = tableRows
+    final actualTables = tableRows
         .map((row) => row['name']?.toString())
         .whereType<String>()
         .toSet();
 
-    final present = requiredTables.where(actual.contains).toList()..sort();
+    final present = requiredTables
+        .where((name) => actualTables.contains(name))
+        .toList()
+      ..sort();
     final missing =
-        requiredTables.where((name) => !actual.contains(name)).toList()..sort();
+        requiredTables.where((name) => !actualTables.contains(name)).toList()
+          ..sort();
+
+    final columnRows = await database.connection.queryRows('''
+      SELECT t.name AS table_name, c.name AS column_name
+      FROM sys.tables AS t
+      INNER JOIN sys.columns AS c ON c.object_id = t.object_id
+      WHERE t.schema_id = SCHEMA_ID('dbo')
+    ''');
+
+    final actualColumns = <String, Set<String>>{};
+    for (final row in columnRows) {
+      final table = row['table_name']?.toString();
+      final column = row['column_name']?.toString();
+      if (table == null || column == null) continue;
+      actualColumns.putIfAbsent(table, () => <String>{}).add(column);
+    }
 
     final row = rows.single;
     return SchemaCheckResult(
@@ -76,6 +210,7 @@ class MedialogSchemaInspector {
       compatibilityLevel: (row['compatibility_level'] as num).toInt(),
       presentTables: present,
       missingTables: missing,
+      missingColumns: findMissingColumns(actualColumns),
     );
   }
 }

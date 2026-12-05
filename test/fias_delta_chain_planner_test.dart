@@ -18,12 +18,20 @@ FiasRelease _release(String id, {bool hasDelta = true}) {
   );
 }
 
+AppliedFiasVersion _applied(String id, {String? baseReleaseId}) =>
+    AppliedFiasVersion(
+      releaseId: id,
+      version: 'test-$id',
+      appliedAt: DateTime.utc(2026, 12, 4),
+      baseReleaseId: baseReleaseId ?? id,
+    );
+
 void main() {
   const planner = FiasDeltaChainPlanner();
 
   test('строит последовательность всех выпусков после применённого', () {
     final plan = planner.plan(
-      appliedReleaseId: '10',
+      appliedVersion: _applied('10'),
       latestReleaseId: '13',
       history: [_release('13'), _release('10'), _release('12'), _release('11')],
     );
@@ -35,7 +43,7 @@ void main() {
 
   test('возвращает пустую цепочку, если база уже на последней версии', () {
     final plan = planner.plan(
-      appliedReleaseId: '13',
+      appliedVersion: _applied('13', baseReleaseId: '10'),
       latestReleaseId: '13',
       history: [_release('12'), _release('13')],
     );
@@ -47,7 +55,7 @@ void main() {
   test('отказывает, если версия базы отсутствует в истории ФНС', () {
     expect(
       () => planner.plan(
-        appliedReleaseId: '9',
+        appliedVersion: _applied('9'),
         latestReleaseId: '12',
         history: [_release('10'), _release('11'), _release('12')],
       ),
@@ -58,7 +66,7 @@ void main() {
   test('отказывает, если история не заканчивается последним выпуском', () {
     expect(
       () => planner.plan(
-        appliedReleaseId: '10',
+        appliedVersion: _applied('10'),
         latestReleaseId: '12',
         history: [_release('10'), _release('11')],
       ),
@@ -69,7 +77,7 @@ void main() {
   test('отказывает, если для промежуточного выпуска нет дельты', () {
     expect(
       () => planner.plan(
-        appliedReleaseId: '10',
+        appliedVersion: _applied('10'),
         latestReleaseId: '12',
         history: [
           _release('10'),
@@ -81,10 +89,32 @@ void main() {
     );
   });
 
+  test('отказывает, если у установленной базы не подтверждена полная основа', () {
+    expect(
+      () => planner.plan(
+        appliedVersion: _applied('10', baseReleaseId: null),
+        latestReleaseId: '12',
+        history: [_release('10'), _release('11'), _release('12')],
+      ),
+      throwsA(isA<FiasDeltaChainException>()),
+    );
+  });
+
+  test('отказывает, если базовая полная версия отсутствует в истории', () {
+    expect(
+      () => planner.plan(
+        appliedVersion: _applied('11', baseReleaseId: '9'),
+        latestReleaseId: '12',
+        history: [_release('10'), _release('11'), _release('12')],
+      ),
+      throwsA(isA<FiasDeltaChainException>()),
+    );
+  });
+
   test('отказывает, если VersionId базы больше последнего выпуска', () {
     expect(
       () => planner.plan(
-        appliedReleaseId: '20',
+        appliedVersion: _applied('20', baseReleaseId: '10'),
         latestReleaseId: '12',
         history: [_release('12'), _release('20')],
       ),

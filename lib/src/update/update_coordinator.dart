@@ -99,10 +99,7 @@ class UpdateCoordinator {
       // Сейчас координатор загружает только полные архивы. Поэтому новый
       // базовый идентификатор равен ID применяемого выпуска. При переходе на
       // дельты сюда будет передаваться сохранённый baseReleaseId.
-      final result = await _database.apply(
-        prepared,
-        baseReleaseId: release.id,
-      );
+      final result = await _database.apply(prepared, baseReleaseId: release.id);
       final postValidation = await _database.verifyApplied(prepared);
       if (!postValidation.isValid) {
         throw StateError(

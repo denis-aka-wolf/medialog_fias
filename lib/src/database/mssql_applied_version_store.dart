@@ -36,9 +36,7 @@ class MssqlAppliedVersionStore {
   ///
   /// Если callback выбрасывает исключение, драйвер откатывает транзакцию.
   /// Запись версии следует выполнять через [recordApplied] с переданным tx.
-  Future<T> transaction<T>(
-    Future<T> Function(MssqlSession tx) action,
-  ) {
+  Future<T> transaction<T>(Future<T> Function(MssqlSession tx) action) {
     return database.connection.transaction<T>(action);
   }
 

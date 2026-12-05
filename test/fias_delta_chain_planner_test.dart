@@ -22,13 +22,12 @@ AppliedFiasVersion _applied(
   String id, {
   String? baseReleaseId,
   bool unknownBase = false,
-}) =>
-    AppliedFiasVersion(
-      releaseId: id,
-      version: 'test-$id',
-      appliedAt: DateTime.utc(2026, 12, 4),
-      baseReleaseId: unknownBase ? null : baseReleaseId ?? id,
-    );
+}) => AppliedFiasVersion(
+  releaseId: id,
+  version: 'test-$id',
+  appliedAt: DateTime.utc(2026, 12, 4),
+  baseReleaseId: unknownBase ? null : baseReleaseId ?? id,
+);
 
 void main() {
   const planner = FiasDeltaChainPlanner();
@@ -93,16 +92,19 @@ void main() {
     );
   });
 
-  test('отказывает, если у установленной базы не подтверждена полная основа', () {
-    expect(
-      () => planner.plan(
-        appliedVersion: _applied('10', unknownBase: true),
-        latestReleaseId: '12',
-        history: [_release('10'), _release('11'), _release('12')],
-      ),
-      throwsA(isA<FiasDeltaChainException>()),
-    );
-  });
+  test(
+    'отказывает, если у установленной базы не подтверждена полная основа',
+    () {
+      expect(
+        () => planner.plan(
+          appliedVersion: _applied('10', unknownBase: true),
+          latestReleaseId: '12',
+          history: [_release('10'), _release('11'), _release('12')],
+        ),
+        throwsA(isA<FiasDeltaChainException>()),
+      );
+    },
+  );
 
   test('отказывает, если базовая полная версия отсутствует в истории', () {
     expect(

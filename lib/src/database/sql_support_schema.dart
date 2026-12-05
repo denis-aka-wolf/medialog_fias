@@ -58,8 +58,17 @@ class SqlSupportSchema {
       VERSION_ID int IDENTITY(1,1) NOT NULL PRIMARY KEY,
       RELEASE_ID varchar(100) NOT NULL,
       RELEASE_VERSION varchar(100) NOT NULL,
+      BASE_RELEASE_ID varchar(100) NULL,
       APPLIED_AT datetime NOT NULL
     )
+    ''',
+    // Безопасная миграция уже существующей таблицы на SQL Server 2012.
+    // Для старых записей BASE_RELEASE_ID остаётся NULL: их происхождение
+    // неизвестно, поэтому дельта-обновления для них запрещены.
+    '''
+    IF COL_LENGTH('dbo.FIAS_APPLIED_VERSION', 'BASE_RELEASE_ID') IS NULL
+    ALTER TABLE dbo.FIAS_APPLIED_VERSION
+      ADD BASE_RELEASE_ID varchar(100) NULL
     ''',
   ];
 

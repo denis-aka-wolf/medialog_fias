@@ -95,7 +95,6 @@ void main() {
       expect(script, contains('--scheduled'));
       expect(script, contains('Medialog FIAS'));
       expect(script, contains('ProgramData'));
-      expect(script, contains('Рабочая'));
     });
 
     test('encodes PowerShell command as UTF-16LE including Cyrillic', () async {

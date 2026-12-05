@@ -119,7 +119,13 @@ abstract interface class FiasDatabaseGateway {
   /// If any table cannot be backed up, this method must throw.
   Future<BackupReceipt> createBackup(String runId);
 
-  Future<ApplyResult> apply(PreparedImport prepared);
+  /// Применяет данные и записывает RELEASE_ID вместе с BASE_RELEASE_ID
+  /// в той же транзакции. Для полной выгрузки baseReleaseId равен её ID;
+  /// при дельте сохраняется ID исходной полной выгрузки.
+  Future<ApplyResult> apply(
+    PreparedImport prepared, {
+    required String baseReleaseId,
+  });
 
   Future<ImportValidation> verifyApplied(PreparedImport prepared);
 }

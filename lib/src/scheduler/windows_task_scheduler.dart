@@ -97,7 +97,14 @@ if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' 
   }
 
   Future<TaskSchedulerCommandResult> _runScript(String script) {
-    final encoded = base64.encode(utf16.encode(script));
+    final codeUnits = script.codeUnits;
+    final utf16LeBytes = <int>[];
+    for (final unit in codeUnits) {
+      utf16LeBytes
+        ..add(unit & 0xff)
+        ..add((unit >> 8) & 0xff);
+    }
+    final encoded = base64.encode(utf16LeBytes);
     return _commandRunner.run(powerShellExecutable, [
       '-NoLogo',
       '-NoProfile',

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -20,7 +21,14 @@ class _FakeCommandRunner implements TaskSchedulerCommandRunner {
     return nextResult;
   }
 
-  String get lastScript => utf16.decode(base64.decode(calls.last.arguments.last));
+  String get lastScript {
+    final bytes = base64.decode(calls.last.arguments.last);
+    final codeUnits = <int>[];
+    for (var i = 0; i < bytes.length; i += 2) {
+      codeUnits.add(bytes[i] | (bytes[i + 1] << 8));
+    }
+    return String.fromCharCodes(codeUnits);
+  }
 }
 
 void main() {
@@ -85,6 +93,19 @@ void main() {
       expect(script, contains(r'[System.Security.Principal.WindowsIdentity]::GetCurrent().Name'));
       expect(script, contains(r'C:\Program Files\Medialog FIAS\worker.exe'));
       expect(script, contains('--scheduled'));
+      expect(script, contains('Medialog FIAS'));
+      expect(script, contains('ProgramData'));
+      expect(script, contains('Рабочая'));
+    });
+
+    test('encodes PowerShell command as UTF-16LE including Cyrillic', () async {
+      const config = WindowsTaskScheduleConfig(
+        executablePath: r'C:\worker.exe',
+        workingDirectory: r'C:\',
+        arguments: ['--name', 'Рабочая база'],
+      );
+      await scheduler.register(config);
+      expect(runner.lastScript, contains('Рабочая база'));
     });
 
     test('registers for a selected user without storing a password', () async {

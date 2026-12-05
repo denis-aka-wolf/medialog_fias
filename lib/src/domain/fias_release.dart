@@ -80,9 +80,16 @@ class AppliedFiasVersion {
     required this.releaseId,
     required this.version,
     required this.appliedAt,
+    this.baseReleaseId,
   });
 
   final String releaseId;
   final String version;
   final DateTime appliedAt;
+
+  /// Идентификатор полной выгрузки, от которой построено текущее состояние.
+  /// Null означает, что происхождение базы не подтверждено и дельты запрещены.
+  final String? baseReleaseId;
+
+  bool get canApplyDeltas => baseReleaseId != null && baseReleaseId!.isNotEmpty;
 }

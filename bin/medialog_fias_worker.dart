@@ -19,16 +19,20 @@ Future<void> main(List<String> arguments) async {
   switch (options.command) {
     case WorkerCommand.help:
       stdout.write(WorkerOptions.usage);
+      break;
     case WorkerCommand.version:
       stdout.writeln('Medialog FIAS Worker $workerVersion');
+      break;
     case WorkerCommand.checkCatalog:
       await _checkCatalog();
+      break;
     case WorkerCommand.runOnce:
       stderr.writeln(
         'Запуск обновления пока недоступен: SQL-адаптер транзакционного '
         'импорта адресных данных ещё не реализован. База данных не изменялась.',
       );
       exitCode = 78;
+      break;
   }
 }
 

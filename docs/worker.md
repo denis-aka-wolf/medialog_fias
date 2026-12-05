@@ -18,16 +18,28 @@ Worker собирается как отдельный Windows executable из
 одной SQL-транзакции. Подменять этот этап заглушкой, которая создаёт видимость
 успешной загрузки, небезопасно.
 
-## Локальная сборка Windows x64
+## Сборка и деплой Windows x64
 
-Из корня репозитория:
+Из корня репозитория запусти PowerShell-скрипт:
+
+```powershell
+.\\deploy.ps1
+```
+
+Скрипт получает зависимости, проверяет форматирование, выполняет `flutter analyze`
+и `flutter test`, собирает автономный EXE, проверяет команды `--help` и
+`--version`, а затем помещает результат в каталог `out/` вместе с этой
+инструкцией (`README-worker.md`). При любой ошибке скрипт останавливается.
+Каталог `out/` исключён из Git.
+
+Если требуется выполнить отдельные шаги вручную:
 
 ```powershell
 flutter pub get
-dart format bin lib test
+dart format --output=none --set-exit-if-changed bin lib test
 flutter analyze
 flutter test
-dart compile exe bin/medialog_fias_worker.dart -o build/medialog_fias_worker.exe
+dart compile exe bin/medialog_fias_worker.dart -o out/medialog_fias_worker.exe
 ```
 
 Проверка собранного файла:

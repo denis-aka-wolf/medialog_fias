@@ -109,6 +109,7 @@ void main() {
       expect(database.events, ['backup', 'apply', 'verify']);
       expect(source.downloadedRelease?.isDelta, isFalse);
       expect(source.downloadedRelease?.downloadUri.path, '/gar_xml.zip');
+      expect(database.appliedBaseReleaseId, release.id);
     },
   );
 }
@@ -161,6 +162,7 @@ class _FakeDatabase implements FiasDatabaseGateway {
   final events = <String>[];
   bool backupCalled = false;
   bool applyCalled = false;
+  String? appliedBaseReleaseId;
 
   @override
   Future<AppliedFiasVersion?> readAppliedVersion() async => current;
@@ -178,7 +180,11 @@ class _FakeDatabase implements FiasDatabaseGateway {
   }
 
   @override
-  Future<ApplyResult> apply(PreparedImport prepared) async {
+  Future<ApplyResult> apply(
+    PreparedImport prepared, {
+    required String baseReleaseId,
+  }) async {
+    appliedBaseReleaseId = baseReleaseId;
     applyCalled = true;
     events.add('apply');
     return const ApplyResult(inserted: {}, updated: {}, archived: {});

@@ -91,5 +91,5 @@ class AppliedFiasVersion {
   /// Null означает, что происхождение базы не подтверждено и дельты запрещены.
   final String? baseReleaseId;
 
-  bool get canApplyDeltas => baseReleaseId != null && baseReleaseId!.isNotEmpty;
+  bool get canApplyDeltas => baseReleaseId?.isNotEmpty ?? false;
 }

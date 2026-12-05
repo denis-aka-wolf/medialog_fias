@@ -104,8 +104,10 @@ void main() {
     );
   });
 
-  test('получает историю выпусков и сортирует её по числовому VersionId', () async {
-    const history = '''
+  test(
+    'получает историю выпусков и сортирует её по числовому VersionId',
+    () async {
+      const history = '''
       [
         {
           "VersionId": 100,
@@ -121,16 +123,17 @@ void main() {
         }
       ]
     ''';
-    final client = FiasReleaseCatalogClient(
-      fetchJson: (uri) async => history,
-    );
+      final client = FiasReleaseCatalogClient(
+        fetchJson: (uri) async => history,
+      );
 
-    final releases = await client.findReleaseHistory();
+      final releases = await client.findReleaseHistory();
 
-    expect(releases.map((release) => release.id), ['9', '100']);
-    expect(releases.first.isDelta, isTrue);
-    expect(releases.last.deltaDownloadUri!.path, '/delta/100.zip');
-  });
+      expect(releases.map((release) => release.id), ['9', '100']);
+      expect(releases.first.isDelta, isTrue);
+      expect(releases.last.deltaDownloadUri!.path, '/delta/100.zip');
+    },
+  );
 
   test('возвращает пустую историю для пустого ответа', () async {
     final client = FiasReleaseCatalogClient(fetchJson: (_) async => 'null');
@@ -180,5 +183,4 @@ void main() {
       throwsA(isA<FiasReleaseCatalogException>()),
     );
   });
-
 }

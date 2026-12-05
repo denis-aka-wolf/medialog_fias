@@ -23,10 +23,18 @@ class FiasReleaseCatalogClient
     Uri? historyEndpoint,
     FiasCatalogJsonFetcher? fetchJson,
     this.timeout = const Duration(seconds: 30),
-  }) : endpoint = endpoint ??
-           Uri.https('fias.nalog.ru', '/WebServices/Public/GetLastDownloadFileInfo'),
-       historyEndpoint = historyEndpoint ??
-           Uri.https('fias.nalog.ru', '/WebServices/Public/GetAllDownloadFileInfo'),
+  }) : endpoint =
+           endpoint ??
+           Uri.https(
+             'fias.nalog.ru',
+             '/WebServices/Public/GetLastDownloadFileInfo',
+           ),
+       historyEndpoint =
+           historyEndpoint ??
+           Uri.https(
+             'fias.nalog.ru',
+             '/WebServices/Public/GetAllDownloadFileInfo',
+           ),
        _fetchJson = fetchJson ?? ((uri) => _fetchFromNetwork(uri, timeout));
 
   final Uri endpoint;
@@ -101,7 +109,9 @@ class FiasReleaseCatalogClient
     final id = _requiredString(values, 'versionid');
     final numericId = BigInt.tryParse(id);
     if (numericId == null || numericId.isNegative) {
-      throw FiasReleaseCatalogException('ФНС вернула некорректный VersionId: $id.');
+      throw FiasReleaseCatalogException(
+        'ФНС вернула некорректный VersionId: $id.',
+      );
     }
 
     final version = _optionalString(values, 'textversion') ?? id;

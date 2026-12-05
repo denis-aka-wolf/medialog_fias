@@ -44,7 +44,9 @@ class FiasDeltaChainPlanner {
       }
     }
 
-    final appliedIndex = ordered.indexWhere((item) => item.id == appliedReleaseId);
+    final appliedIndex = ordered.indexWhere(
+      (item) => item.id == appliedReleaseId,
+    );
     if (appliedIndex < 0) {
       throw const FiasDeltaChainException(
         'Версия, применённая в базе, отсутствует в истории ФНС. '

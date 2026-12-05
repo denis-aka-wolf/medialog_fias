@@ -25,12 +25,7 @@ void main() {
     final plan = planner.plan(
       appliedReleaseId: '10',
       latestReleaseId: '13',
-      history: [
-        _release('13'),
-        _release('10'),
-        _release('12'),
-        _release('11'),
-      ],
+      history: [_release('13'), _release('10'), _release('12'), _release('11')],
     );
 
     expect(plan.releases.map((release) => release.id), ['11', '12', '13']);

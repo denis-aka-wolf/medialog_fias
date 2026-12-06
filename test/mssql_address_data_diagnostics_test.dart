@@ -1,0 +1,74 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medialog_fias/medialog_fias.dart';
+
+void main() {
+  group('Address database diagnostics models', () {
+    test('список диагностируемых таблиц содержит пять классификаторов', () {
+      expect(
+        addressClassifierTables.map((table) => table.name),
+        [
+          'ADR_OBLAST',
+          'ADR_REGION',
+          'ADR_GOROD',
+          'ADR_PLAN_ELEMENT',
+          'ADR_STREET',
+        ],
+      );
+    });
+
+    test('считает повторные вхождения только среди заполненных GUID', () {
+      const summary = AddressTableDiagnosticSummary(
+        tableName: 'ADR_GOROD',
+        totalRows: 406415,
+        rowsWithAoguid: 334735,
+        rowsWithObjectId: 206944,
+        distinctAoguid: 334008,
+        distinctObjectId: 206217,
+      );
+
+      expect(summary.duplicateAoguidOccurrences, 727);
+      expect(summary.duplicateObjectIdOccurrences, 727);
+    });
+
+    test('кандидат не считается найденным без OBJECTID', () {
+      const unmatched = AddressUnmatchedRecord(
+        tableName: 'ADR_GOROD',
+        recordId: 8,
+        name: 'Уфа',
+        socr: 'г',
+        aoguid: null,
+        objectId: null,
+        candidateObjectId: null,
+        candidateAoguid: '8cfbe842-e803-49ca-9347-1ef90481dd98',
+        candidateName: 'Уфа',
+        candidateShortName: 'г',
+        candidateParentObjectId: 1,
+        matchScore: 100,
+        matchReason: 'Совпало название и сокращённый тип',
+      );
+
+      expect(unmatched.hasCandidate, isFalse);
+      expect(unmatched.candidateName, 'Уфа');
+    });
+
+    test('распознаёт кандидата с OBJECTID', () {
+      const unmatched = AddressUnmatchedRecord(
+        tableName: 'ADR_GOROD',
+        recordId: 8,
+        name: 'Уфа',
+        socr: 'г',
+        aoguid: null,
+        objectId: null,
+        candidateObjectId: 123,
+        candidateAoguid: '8cfbe842-e803-49ca-9347-1ef90481dd98',
+        candidateName: 'Уфа',
+        candidateShortName: 'г',
+        candidateParentObjectId: 1,
+        matchScore: 100,
+        matchReason: 'Совпало название и сокращённый тип',
+      );
+
+      expect(unmatched.hasCandidate, isTrue);
+    });
+  });
+}

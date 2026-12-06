@@ -60,42 +60,21 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _connectDialog() async {
-    String? savedPassword;
-    try {
-      savedPassword = await const FlutterSecureStorage().read(
-        key: _passwordStorageKey,
-      );
-    } catch (_) {
-      // Password persistence may be unavailable in tests or on unsupported hosts.
-    }
-    var server = 'localhost';
-    var port = '';
-    var database = 'Medialog';
-    var integrated = true;
-    var username = '';
-    try {
-      final preferences = SharedPreferencesAsync();
-      server = await preferences.getString('sql.server') ?? server;
-      port = await preferences.getString('sql.port') ?? port;
-      database = await preferences.getString('sql.database') ?? database;
-      integrated = await preferences.getBool('sql.integrated') ?? integrated;
-      username = await preferences.getString('sql.username') ?? username;
-    } catch (_) {
-      // Defaults keep the dialog usable when the platform store is unavailable.
-    }
-    final initial = _SavedConnection(
-      server: server,
-      port: port,
-      database: database,
-      integrated: integrated,
-      username: username,
-      rememberPassword: savedPassword != null,
+    // Показываем диалог немедленно: платформенные хранилища могут быть
+    // недоступны или медленно отвечать, но это не должно блокировать UI.
+    const initial = _SavedConnection(
+      server: 'localhost',
+      port: '',
+      database: 'Medialog',
+      integrated: true,
+      username: '',
+      rememberPassword: false,
     );
     final result = await showDialog<_ConnectionFormResult>(
       context: context,
       builder: (ctx) => _ConnectionDialog(
         initial: initial,
-        initialPassword: savedPassword ?? '',
+        initialPassword: '',
       ),
     );
     if (result != null) await _connect(result);
@@ -671,6 +650,53 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _password = TextEditingController(text: widget.initialPassword);
     _integrated = widget.initial.integrated;
     _rememberPassword = widget.initial.rememberPassword;
+    // Restore settings after the dialog is already on screen.
+    Future<void>.microtask(_restoreConnection);
+  }
+
+  Future<void> _restoreConnection() async {
+    String? savedPassword;
+    try {
+      savedPassword = await const FlutterSecureStorage().read(
+        key: _passwordStorageKey,
+      );
+    } catch (_) {
+      // Secure storage may be unavailable in widget tests or unsupported hosts.
+    }
+
+    var server = widget.initial.server;
+    var port = widget.initial.port;
+    var database = widget.initial.database;
+    var integrated = widget.initial.integrated;
+    var username = widget.initial.username;
+    try {
+      final preferences = SharedPreferencesAsync();
+      server = await preferences.getString('sql.server') ?? server;
+      port = await preferences.getString('sql.port') ?? port;
+      database = await preferences.getString('sql.database') ?? database;
+      integrated = await preferences.getBool('sql.integrated') ?? integrated;
+      username = await preferences.getString('sql.username') ?? username;
+    } catch (_) {
+      // Defaults keep the dialog usable when the platform store is unavailable.
+    }
+
+    if (!mounted) return;
+    setState(() {
+      // Do not overwrite values the user may already have started editing.
+      if (_server.text == widget.initial.server) _server.text = server;
+      if (_port.text == widget.initial.port) _port.text = port;
+      if (_database.text == widget.initial.database) {
+        _database.text = database;
+      }
+      if (_username.text == widget.initial.username) {
+        _username.text = username;
+      }
+      _integrated = integrated;
+      _rememberPassword = savedPassword != null;
+      if (savedPassword != null && _password.text.isEmpty) {
+        _password.text = savedPassword;
+      }
+    });
   }
 
   @override

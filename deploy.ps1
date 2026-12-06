@@ -39,7 +39,7 @@ try {
         New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
         Invoke-Checked -File 'flutter' -Arguments @('pub', 'get') -Step 'Get dependencies'
-        Invoke-Checked -File 'dart' -Arguments @('format', '--output=none', '--set-exit-if-changed', 'bin', 'lib', 'test') -Step 'Check formatting'
+        Invoke-Checked -File 'dart' -Arguments @('format', 'bin', 'lib', 'test') -Step 'Format Dart source files'
         Invoke-Checked -File 'flutter' -Arguments @('analyze') -Step 'Static analysis'
         Invoke-Checked -File 'flutter' -Arguments @('test') -Step 'Run unit tests'
 

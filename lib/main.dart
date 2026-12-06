@@ -58,40 +58,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _connectDialog() async {
-    final input = TextEditingController();
-    final accepted = await showDialog<bool>(
+    final connectionString = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Подключение к SQL Server'),
-        content: SizedBox(
-          width: 520,
-          child: TextField(
-            controller: input,
-            obscureText: true,
-            maxLines: 1,
-            decoration: const InputDecoration(
-              labelText: 'Строка подключения mssql_native',
-              hintText: 'Server=...;Database=medialog;User Id=...;Password=...',
-              border: OutlineInputBorder(),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Подключиться'),
-          ),
-        ],
-      ),
+      builder: (ctx) => const _ConnectionDialog(),
     );
-    if (accepted == true && input.text.trim().isNotEmpty) {
-      await _connect(input.text.trim());
+    if (connectionString != null && connectionString.trim().isNotEmpty) {
+      await _connect(connectionString.trim());
     }
-    input.dispose();
   }
 
   Future<void> _connect(String connectionString) async {
@@ -554,5 +527,59 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ),
       ),
     ),
+  );
+}
+
+
+/// Диалог владеет контроллером и освобождает его только после удаления
+/// самого виджета, то есть после завершения анимации закрытия.
+class _ConnectionDialog extends StatefulWidget {
+  const _ConnectionDialog();
+
+  @override
+  State<_ConnectionDialog> createState() => _ConnectionDialogState();
+}
+
+class _ConnectionDialogState extends State<_ConnectionDialog> {
+  late final TextEditingController _input;
+
+  @override
+  void initState() {
+    super.initState();
+    _input = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Подключение к SQL Server'),
+    content: SizedBox(
+      width: 520,
+      child: TextField(
+        controller: _input,
+        obscureText: true,
+        maxLines: 1,
+        decoration: const InputDecoration(
+          labelText: 'Строка подключения mssql_native',
+          hintText: 'Server=...;Database=medialog;User Id=...;Password=...',
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _input.text),
+        child: const Text('Подключиться'),
+      ),
+    ],
   );
 }

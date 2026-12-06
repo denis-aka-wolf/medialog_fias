@@ -1,7 +1,5 @@
-# Каталог готовой сборки и деплоя
 /out/
-
-# Dart и Flutter: зависимости и сгенерированные файлы
+/.version
 .dart_tool/
 .packages
 .pub/
@@ -18,15 +16,10 @@ coverage/
 *.js.map
 *.mjs
 *.wasm
-.flutter-plugins-dependencies
-
-# Временные файлы Flutter для настольных платформ
 windows/flutter/ephemeral/
 linux/flutter/ephemeral/
 macos/Flutter/ephemeral/
 **/GeneratedPluginRegistrant.*
-
-# IDE и редакторы
 .idea/
 *.iml
 *.ipr
@@ -36,14 +29,10 @@ macos/Flutter/ephemeral/
 *.swp
 *.swo
 *~
-
-# Операционная система
 .DS_Store
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
-
-# Локальные настройки и секреты
 .env
 .env.*
 !.env.example
@@ -58,14 +47,10 @@ certificates/private/
 *.pfx
 *.jks
 *.keystore
-
-# Журналы и диагностические файлы
 *.log
 logs/
 *.trace
 *.dmp
-
-# Локальные выгрузки, архивы и временные данные загрузчика ФИАС/ГАР
 downloads/
 staging/
 temp/
@@ -77,8 +62,6 @@ tmp/
 *.gz
 *.xml.tmp
 *.csv.tmp
-
-# Резервные копии локальной базы и таблиц
 *.bak
 *.bkp
 *.trn
@@ -87,8 +70,6 @@ tmp/
 *.ndf
 *_BACKUP_*/
 FIAS_BAK_*/
-
-# Локальные файлы тестирования и профилирования
 *.prof
 *.info
 *.gcda

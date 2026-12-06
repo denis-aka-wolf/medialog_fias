@@ -1,8 +1,7 @@
 import 'dart:io';
 
 import 'package:medialog_fias/medialog_fias.dart';
-
-const workerVersion = '0.1.0';
+import 'package:medialog_fias/src/worker_version.dart';
 
 Future<void> main(List<String> arguments) async {
   late final WorkerOptions options;

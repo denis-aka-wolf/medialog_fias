@@ -4,10 +4,7 @@ import 'package:medialog_fias/medialog_fias.dart';
 void main() {
   group('WorkerOptions', () {
     test('без аргументов показывает справку', () {
-      expect(
-        WorkerOptions.parse(const []).command,
-        WorkerCommand.help,
-      );
+      expect(WorkerOptions.parse(const []).command, WorkerCommand.help);
     });
 
     test('распознаёт проверку каталога', () {

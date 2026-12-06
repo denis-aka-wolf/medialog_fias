@@ -90,7 +90,12 @@ void main() {
       expect(script, contains('-LogonType Interactive'));
       expect(script, contains('-StartWhenAvailable'));
       expect(script, contains('-MultipleInstances IgnoreNew'));
-      expect(script, contains(r'[System.Security.Principal.WindowsIdentity]::GetCurrent().Name'));
+      expect(
+        script,
+        contains(
+          r'[System.Security.Principal.WindowsIdentity]::GetCurrent().Name',
+        ),
+      );
       expect(script, contains(r'C:\Program Files\Medialog FIAS\worker.exe'));
       expect(script, contains('--scheduled'));
       expect(script, contains('Medialog FIAS'));

@@ -72,7 +72,8 @@ class WindowsTaskScheduler {
     if (!taskPath.startsWith(r'\') || !taskPath.endsWith(r'\')) {
       throw ArgumentError.value(taskPath, 'taskPath');
     }
-    final script = '''
+    final script =
+        '''
 \$ErrorActionPreference = 'Stop'
 Unregister-ScheduledTask -TaskName ${_psQuote(taskName)} -TaskPath ${_psQuote(taskPath)} -Confirm:\$false -ErrorAction SilentlyContinue
 ''';
@@ -87,7 +88,8 @@ Unregister-ScheduledTask -TaskName ${_psQuote(taskName)} -TaskPath ${_psQuote(ta
     if (taskName.trim().isEmpty) {
       throw ArgumentError.value(taskName, 'taskName');
     }
-    final script = '''
+    final script =
+        '''
 \$task = Get-ScheduledTask -TaskName ${_psQuote(taskName)} -TaskPath ${_psQuote(taskPath)} -ErrorAction SilentlyContinue
 if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' }
 ''';
@@ -175,7 +177,12 @@ Register-ScheduledTask -TaskName \$taskName -TaskPath \$taskPath -Action \$actio
     throw ProcessException(
       'powershell.exe',
       const [],
-      'Failed to ' + operation + ' (exit ' + result.exitCode.toString() + '): ' + details,
+      'Failed to ' +
+          operation +
+          ' (exit ' +
+          result.exitCode.toString() +
+          '): ' +
+          details,
       result.exitCode,
     );
   }

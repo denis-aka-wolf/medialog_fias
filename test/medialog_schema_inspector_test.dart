@@ -9,10 +9,7 @@ void main() {
           entry.key: entry.value,
       };
 
-      expect(
-        MedialogSchemaInspector.findMissingColumns(actual),
-        isEmpty,
-      );
+      expect(MedialogSchemaInspector.findMissingColumns(actual), isEmpty);
     });
 
     test('находит отсутствующие столбцы по каждой таблице', () {
@@ -48,10 +45,7 @@ void main() {
           },
       };
 
-      expect(
-        MedialogSchemaInspector.findMissingColumns(actual),
-        isEmpty,
-      );
+      expect(MedialogSchemaInspector.findMissingColumns(actual), isEmpty);
     });
 
     test('FM_ADR не требует столбцов, так как таблица не изменяется', () {

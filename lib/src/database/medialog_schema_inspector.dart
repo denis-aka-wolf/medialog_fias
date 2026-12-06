@@ -144,10 +144,9 @@ class MedialogSchemaInspector {
     final missing = <String, List<String>>{};
     for (final entry in requiredColumns.entries) {
       final actual = actualByTable[entry.key] ?? const <String>{};
-      final absent = entry.value
-          .where((column) => !actual.contains(column))
-          .toList()
-        ..sort();
+      final absent =
+          entry.value.where((column) => !actual.contains(column)).toList()
+            ..sort();
       if (absent.isNotEmpty) {
         missing[entry.key] = absent;
       }
@@ -180,10 +179,9 @@ class MedialogSchemaInspector {
         .whereType<String>()
         .toSet();
 
-    final present = requiredTables
-        .where((name) => actualTables.contains(name))
-        .toList()
-      ..sort();
+    final present =
+        requiredTables.where((name) => actualTables.contains(name)).toList()
+          ..sort();
     final missing =
         requiredTables.where((name) => !actualTables.contains(name)).toList()
           ..sort();

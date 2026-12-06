@@ -128,7 +128,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
       if (old != null) await old.close();
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _busy = false);
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {

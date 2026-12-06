@@ -80,6 +80,8 @@ class AddressUnmatchedRecord {
     required this.candidateName,
     required this.candidateShortName,
     required this.candidateParentObjectId,
+    this.contextObjectId,
+    this.contextName,
     required this.matchScore,
     required this.matchReason,
   });
@@ -97,6 +99,10 @@ class AddressUnmatchedRecord {
   final String? candidateName;
   final String? candidateShortName;
   final int? candidateParentObjectId;
+  /// OBJECTID родительской записи Medialog, если он известен.
+  final int? contextObjectId;
+  /// Название родительской записи Medialog, если оно известно.
+  final String? contextName;
   final int? matchScore;
   final String? matchReason;
 
@@ -294,26 +300,99 @@ class MssqlAddressDataDiagnostics {
     int limit = 200,
   }) async {
     _validatePage(offset, limit);
-    final branches = addressClassifierTables
-        .map((table) {
-          return '''
-        SELECT
-          '${table.name}' AS table_name,
-          CAST(a.${table.idColumn} AS bigint) AS record_id,
+    // Поднимаем ближайший доступный контекст Medialog для ранжирования.
+    final branches = <String>[
+      '''
+        SELECT 'ADR_OBLAST' AS table_name,
+          CAST(a.ADR_OBLAST_ID AS bigint) AS record_id,
           CAST(a.NAME AS nvarchar(255)) AS record_name,
           CAST(a.SOCR AS nvarchar(50)) AS socr,
           CAST(a.AOGUID AS varchar(36)) AS aoguid,
-          CAST(a.OBJECTID AS int) AS objectid
-        FROM dbo.${table.name} AS a
+          CAST(a.OBJECTID AS int) AS objectid,
+          CAST(NULL AS int) AS context_objectid,
+          CAST(NULL AS nvarchar(255)) AS context_name
+        FROM dbo.ADR_OBLAST AS a
         WHERE NOT EXISTS (
-          SELECT 1
-          FROM dbo.FIAC_ADDROBJ AS exact_match
-          WHERE (a.AOGUID IS NOT NULL AND exact_match.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND exact_match.OBJECTID = a.OBJECTID)
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
+             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
         )
-      ''';
-        })
-        .join('\nUNION ALL\n');
+      ''',
+      '''
+        SELECT 'ADR_REGION',
+          CAST(a.ADR_REGION_ID AS bigint),
+          CAST(a.NAME AS nvarchar(255)),
+          CAST(a.SOCR AS nvarchar(50)),
+          CAST(a.AOGUID AS varchar(36)),
+          CAST(a.OBJECTID AS int),
+          CAST(parent.OBJECTID AS int),
+          CAST(parent.NAME AS nvarchar(255))
+        FROM dbo.ADR_REGION AS a
+        LEFT JOIN dbo.ADR_OBLAST AS parent
+          ON parent.ADR_OBLAST_ID = a.ADR_OBLAST_ID
+        WHERE NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
+             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+        )
+      ''',
+      '''
+        SELECT 'ADR_GOROD',
+          CAST(a.ADR_GOROD_ID AS bigint),
+          CAST(a.NAME AS nvarchar(255)),
+          CAST(a.SOCR AS nvarchar(50)),
+          CAST(a.AOGUID AS varchar(36)),
+          CAST(a.OBJECTID AS int),
+          CAST(COALESCE(region.OBJECTID, oblast.OBJECTID) AS int),
+          CAST(COALESCE(region.NAME, oblast.NAME) AS nvarchar(255))
+        FROM dbo.ADR_GOROD AS a
+        LEFT JOIN dbo.ADR_REGION AS region
+          ON region.ADR_REGION_ID = a.ADR_REGION_ID
+        LEFT JOIN dbo.ADR_OBLAST AS oblast
+          ON oblast.ADR_OBLAST_ID = a.ADR_OBLAST_ID
+        WHERE NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
+             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+        )
+      ''',
+      '''
+        SELECT 'ADR_PLAN_ELEMENT',
+          CAST(a.ADR_PLAN_ELEMENT_ID AS bigint),
+          CAST(a.NAME AS nvarchar(255)),
+          CAST(a.SOCR AS nvarchar(50)),
+          CAST(a.AOGUID AS varchar(36)),
+          CAST(a.OBJECTID AS int),
+          CAST(city.OBJECTID AS int),
+          CAST(city.NAME AS nvarchar(255))
+        FROM dbo.ADR_PLAN_ELEMENT AS a
+        LEFT JOIN dbo.ADR_GOROD AS city
+          ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
+        WHERE NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
+             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+        )
+      ''',
+      '''
+        SELECT 'ADR_STREET',
+          CAST(a.ADR_STREET_ID AS bigint),
+          CAST(a.NAME AS nvarchar(255)),
+          CAST(a.SOCR AS nvarchar(50)),
+          CAST(a.AOGUID AS varchar(36)),
+          CAST(a.OBJECTID AS int),
+          CAST(city.OBJECTID AS int),
+          CAST(city.NAME AS nvarchar(255))
+        FROM dbo.ADR_STREET AS a
+        LEFT JOIN dbo.ADR_GOROD AS city
+          ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
+        WHERE NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
+             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+        )
+      '''
+    ];
 
     final sql =
         '''
@@ -332,6 +411,7 @@ class MssqlAddressDataDiagnostics {
       )
       SELECT
         p.table_name, p.record_id, p.record_name, p.socr, p.aoguid, p.objectid,
+        p.context_objectid, p.context_name,
         candidate.OBJECTID AS candidate_objectid,
         candidate.AOGUID AS candidate_aoguid,
         candidate.FORMALNAME AS candidate_name,
@@ -353,6 +433,10 @@ class MssqlAddressDataDiagnostics {
                  AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
               THEN 100
             ELSE 80
+          END + CASE
+            WHEN p.context_objectid IS NOT NULL
+             AND f.PARENTOBJID = p.context_objectid THEN 20
+            ELSE 0
           END AS match_score,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
@@ -360,6 +444,11 @@ class MssqlAddressDataDiagnostics {
                  AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
               THEN N'Совпало название и сокращённый тип'
             ELSE N'Совпало только название'
+          END + CASE
+            WHEN p.context_objectid IS NOT NULL
+             AND f.PARENTOBJID = p.context_objectid
+              THEN N'; совпал родительский объект'
+            ELSE N''
           END AS match_reason
         FROM dbo.FIAC_ADDROBJ AS f
         WHERE NULLIF(LTRIM(RTRIM(p.record_name)), '') IS NOT NULL
@@ -373,6 +462,9 @@ class MssqlAddressDataDiagnostics {
               THEN 0
             ELSE 1
           END,
+          CASE WHEN p.context_objectid IS NOT NULL
+                    AND f.PARENTOBJID = p.context_objectid
+               THEN 0 ELSE 1 END,
           f.OBJECTID
       ) AS candidate
       ORDER BY p.row_number, candidate.match_score DESC, candidate.OBJECTID
@@ -395,6 +487,8 @@ class MssqlAddressDataDiagnostics {
             candidateParentObjectId: _nullableInt(
               row['candidate_parent_objectid'],
             ),
+            contextObjectId: _nullableInt(row['context_objectid']),
+            contextName: _nullableString(row['context_name']),
             matchScore: _nullableInt(row['match_score']),
             matchReason: _nullableString(row['match_reason']),
           );

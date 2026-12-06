@@ -116,6 +116,18 @@ try {
             Copy-Item -LiteralPath $readme -Destination (Join-Path $stagingDir 'README-worker.md') -Force
         }
 
+        # Бренд-материалы включаем в релиз, если они присутствуют в рабочем дереве.
+        $brandingDir = Join-Path $RepoRoot 'assets/branding'
+        if (Test-Path -LiteralPath $brandingDir -PathType Container) {
+            $releaseBrandingDir = Join-Path $stagingDir 'assets/branding'
+            New-Item -ItemType Directory -Path $releaseBrandingDir -Force | Out-Null
+            Copy-Item -Path (Join-Path $brandingDir '*') -Destination $releaseBrandingDir -Recurse -Force
+        }
+        $iconGuide = Join-Path $RepoRoot 'docs/app-icon.md'
+        if (Test-Path -LiteralPath $iconGuide -PathType Leaf) {
+            Copy-Item -LiteralPath $iconGuide -Destination (Join-Path $stagingDir 'README-icon.md') -Force
+        }
+
         $files = @(
             Get-ChildItem -LiteralPath $stagingDir -File -Recurse |
             Sort-Object FullName |

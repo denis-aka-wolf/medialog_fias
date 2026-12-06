@@ -77,5 +77,6 @@ flutter run -d windows
 - [Сопоставление ГАР и Medialog](docs/gar-to-medialog-mapping.md)
 - [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
 - [Структура базы Medialog](docs/addr.sql)
+- [Фирменная иконка приложения](docs/app-icon.md)
 
 Вся документация проекта ведётся на русском языке.

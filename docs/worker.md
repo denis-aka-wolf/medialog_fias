@@ -1,6 +1,6 @@
 # Автономный worker
 
-Worker собирается как отдельный Windows executable из
+Worker собирается как отдельное Windows CLI-приложение из
 `bin/medialog_fias_worker.dart`. Он использует то же Dart-ядро, что и Flutter
 приложение, но не запускает Flutter UI.
 
@@ -26,28 +26,38 @@ Worker собирается как отдельный Windows executable из
 .\\deploy.ps1
 ```
 
-Скрипт получает зависимости, проверяет форматирование, выполняет `flutter analyze`
-и `flutter test`, собирает автономный EXE, проверяет команды `--help` и
-`--version`, а затем помещает результат в каталог `out/` вместе с этой
-инструкцией (`README-worker.md`). При любой ошибке скрипт останавливается.
-Каталог `out/` исключён из Git.
+Скрипт получает зависимости, форматирует Dart-код, выполняет `flutter analyze`
+и `flutter test`, затем собирает CLI bundle командой `dart build cli`.
+Эта команда необходима, поскольку зависимость `mssql_native` использует Dart
+build hooks и нативные библиотеки. После сборки скрипт проверяет команды
+`--help` и `--version` и копирует эту инструкцию в bundle.
+
+Результат находится в `out/bundle/`:
+
+- `bin/medialog_fias_worker.exe` — исполняемый файл.
+- `lib/` — нативные библиотеки, необходимые приложению.
+- `README-worker.md` — эта инструкция.
+
+**Для переноса на другой компьютер копируй весь каталог `bundle`, а не один
+EXE.** Исполняемый файл загружает нативные библиотеки из соседнего каталога
+`lib`. Каталог `out/` исключён из Git.
 
 Если требуется выполнить отдельные шаги вручную:
 
 ```powershell
 flutter pub get
-dart format --output=none --set-exit-if-changed bin lib test
+dart format bin lib test
 flutter analyze
 flutter test
-dart compile exe bin/medialog_fias_worker.dart -o out/medialog_fias_worker.exe
+dart build cli --target=bin/medialog_fias_worker.dart --output=out
 ```
 
 Проверка собранного файла:
 
 ```powershell
-.\build\medialog_fias_worker.exe --help
-.\build\medialog_fias_worker.exe --version
-.\build\medialog_fias_worker.exe --check-catalog
+.\\out\\bundle\\bin\\medialog_fias_worker.exe --help
+.\\out\\bundle\\bin\\medialog_fias_worker.exe --version
+.\\out\\bundle\\bin\\medialog_fias_worker.exe --check-catalog
 ```
 
 Пока не регистрируй задачу планировщика на регулярное применение обновлений:

@@ -14,6 +14,8 @@ $PubspecFile = Join-Path $RepoRoot 'pubspec.yaml'
 $WorkerSource = Join-Path $RepoRoot 'bin/medialog_fias_worker.dart'
 $WorkerVersionSource = Join-Path $RepoRoot 'lib/src/worker_version.dart'
 $WorkerRelativePath = 'bin/medialog_fias_worker.exe'
+$DeploymentReadyForCleanup = $false
+$CommitCreated = $false
 
 function Invoke-Checked {
     param([string]$File, [string[]]$Arguments, [string]$Step)
@@ -68,6 +70,7 @@ try {
         if ($LASTEXITCODE -ne 0 -or $currentBranch -ne $Branch) { throw "Expected branch '$Branch', current branch is '$currentBranch'." }
         $status = & git status --porcelain --untracked-files=all
         if ($LASTEXITCODE -ne 0 -or $status) { throw 'Working tree must be clean after pull.' }
+        $DeploymentReadyForCleanup = $true
 
         $pubspec = Get-Content -LiteralPath $PubspecFile -Raw
         $matches = [regex]::Matches($pubspec, '(?m)^version:\s*(\d+\.\d+\.\d+)\s*$')
@@ -152,6 +155,7 @@ try {
 
         Invoke-Checked 'git' @('add', '--', 'pubspec.yaml', 'bin/medialog_fias_worker.dart', 'lib/src/worker_version.dart', 'deploy.ps1', '.gitignore') 'Stage release metadata'
         Invoke-Checked 'git' @('commit', '-m', "Release worker v$buildVersion") 'Commit successful build version'
+        $CommitCreated = $true
         Invoke-Checked 'git' @('push', 'origin', $Branch) 'Push release commit to GitHub'
 
         Write-Host ''
@@ -165,6 +169,11 @@ try {
     finally { Pop-Location }
 }
 catch {
+    if ($DeploymentReadyForCleanup -and -not $CommitCreated) {
+        Write-Warning 'Build did not complete as a committed release. Restoring tracked version files; .version is retained for retry.'
+        & git reset -- pubspec.yaml lib/src/worker_version.dart 2>$null | Out-Null
+        & git checkout -- pubspec.yaml lib/src/worker_version.dart 2>$null | Out-Null
+    }
     Write-Error $_
     exit 1
 }

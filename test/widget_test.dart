@@ -10,4 +10,21 @@ void main() {
     expect(find.text('Дубли'), findsOneWidget);
     expect(find.text('Отсутствующие связи'), findsOneWidget);
   });
+
+  testWidgets('закрывает диалог подключения без ошибки контроллера', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MedialogFiasApp());
+
+    await tester.tap(find.text('Подключить SQL Server'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Подключение к SQL Server'), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Подключение к SQL Server'), findsNothing);
+    expect(find.text('Подключить SQL Server'), findsOneWidget);
+  });
 }

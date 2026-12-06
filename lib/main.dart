@@ -66,12 +66,26 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     try {
       savedPassword = await secureStorage.read(key: _passwordStorageKey);
     } catch (_) {}
+    var server = 'localhost';
+    var port = '';
+    var database = 'Medialog';
+    var integrated = true;
+    var username = '';
+    try {
+      server = await preferences.getString('sql.server') ?? server;
+      port = await preferences.getString('sql.port') ?? port;
+      database = await preferences.getString('sql.database') ?? database;
+      integrated = await preferences.getBool('sql.integrated') ?? integrated;
+      username = await preferences.getString('sql.username') ?? username;
+    } catch (_) {
+      // Defaults keep the dialog usable when the platform store is unavailable.
+    }
     final initial = _SavedConnection(
-      server: await preferences.getString('sql.server') ?? 'localhost',
-      port: await preferences.getString('sql.port') ?? '',
-      database: await preferences.getString('sql.database') ?? 'Medialog',
-      integrated: await preferences.getBool('sql.integrated') ?? true,
-      username: await preferences.getString('sql.username') ?? '',
+      server: server,
+      port: port,
+      database: database,
+      integrated: integrated,
+      username: username,
       rememberPassword: savedPassword != null,
     );
     final result = await showDialog<_ConnectionFormResult>(

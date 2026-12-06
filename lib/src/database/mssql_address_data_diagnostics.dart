@@ -100,7 +100,8 @@ class AddressUnmatchedRecord {
   final int? matchScore;
   final String? matchReason;
 
-  bool get hasCandidate => candidateObjectId != null;
+  bool get hasCandidate =>
+      candidateObjectId != null || candidateAoguid != null;
 }
 
 class AddressTableDiagnosticSummary {

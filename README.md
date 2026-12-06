@@ -1,5 +1,14 @@
 # Medialog ФИАС
 
+<p align="center">
+  <img src="docs/branding/fias-app-icon.png" alt="Иконка Medialog ФИАС" width="180">
+</p>
+
+<p align="center">
+  <strong>Автоматическое обновление адресного классификатора ФИАС/ГАР</strong><br>
+  Безопасная загрузка, проверка и подготовка данных для базы Medialog
+</p>
+
 Настольное приложение на Flutter и Dart для безопасного обновления адресного классификатора ФИАС/ГАР в базе данных Medialog.
 
 ## Назначение проекта
@@ -77,6 +86,5 @@ flutter run -d windows
 - [Сопоставление ГАР и Medialog](docs/gar-to-medialog-mapping.md)
 - [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
 - [Структура базы Medialog](docs/addr.sql)
-- [Фирменная иконка приложения](docs/app-icon.md)
 
 Вся документация проекта ведётся на русском языке.

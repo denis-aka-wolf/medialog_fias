@@ -116,13 +116,16 @@ try {
             Copy-Item -LiteralPath $readme -Destination (Join-Path $stagingDir 'README-worker.md') -Force
         }
 
-        # Бренд-материалы включаем в релиз, если они присутствуют в рабочем дереве.
-        $brandingDir = Join-Path $RepoRoot 'assets/branding'
-        if (Test-Path -LiteralPath $brandingDir -PathType Container) {
-            $releaseBrandingDir = Join-Path $stagingDir 'assets/branding'
-            New-Item -ItemType Directory -Path $releaseBrandingDir -Force | Out-Null
-            Copy-Item -Path (Join-Path $brandingDir '*') -Destination $releaseBrandingDir -Recurse -Force
-        }
+        # Бренд-материалы хранятся в docs/branding, в релиз копируются в assets/branding.
+        $brandingDir = Join-Path $RepoRoot 'docs/branding'
+        $pngIcon = Join-Path $brandingDir 'fias-app-icon.png'
+        $icoIcon = Join-Path $brandingDir 'fias-app-icon.ico'
+        if (-not (Test-Path -LiteralPath $pngIcon -PathType Leaf)) { throw "PNG app icon not found: $pngIcon" }
+        if (-not (Test-Path -LiteralPath $icoIcon -PathType Leaf)) { throw "ICO app icon not found: $icoIcon" }
+        $releaseBrandingDir = Join-Path $stagingDir 'assets/branding'
+        New-Item -ItemType Directory -Path $releaseBrandingDir -Force | Out-Null
+        Copy-Item -LiteralPath $pngIcon -Destination $releaseBrandingDir -Force
+        Copy-Item -LiteralPath $icoIcon -Destination $releaseBrandingDir -Force
         $iconGuide = Join-Path $RepoRoot 'docs/app-icon.md'
         if (Test-Path -LiteralPath $iconGuide -PathType Leaf) {
             Copy-Item -LiteralPath $iconGuide -Destination (Join-Path $stagingDir 'README-icon.md') -Force

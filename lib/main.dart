@@ -68,8 +68,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           child: TextField(
             controller: input,
             obscureText: true,
-            minLines: 2,
-            maxLines: 3,
+            maxLines: 1,
             decoration: const InputDecoration(
               labelText: 'Строка подключения mssql_native',
               hintText: 'Server=...;Database=medialog;User Id=...;Password=...',
@@ -304,7 +303,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         SizedBox(
           width: 220,
           child: DropdownButtonFormField<String>(
-            value: _table,
+            initialValue: _table,
             decoration: const InputDecoration(
               labelText: 'Таблица',
               border: OutlineInputBorder(),
@@ -321,7 +320,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           SizedBox(
             width: 200,
             child: DropdownButtonFormField<String>(
-              value: _kind,
+              initialValue: _kind,
               decoration: const InputDecoration(
                 labelText: 'Идентификатор',
                 border: OutlineInputBorder(),

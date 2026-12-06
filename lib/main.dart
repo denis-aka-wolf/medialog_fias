@@ -60,18 +60,21 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _connectDialog() async {
-    final preferences = SharedPreferencesAsync();
-    const secureStorage = FlutterSecureStorage();
     String? savedPassword;
     try {
-      savedPassword = await secureStorage.read(key: _passwordStorageKey);
-    } catch (_) {}
+      savedPassword = await const FlutterSecureStorage().read(
+        key: _passwordStorageKey,
+      );
+    } catch (_) {
+      // Password persistence may be unavailable in tests or on unsupported hosts.
+    }
     var server = 'localhost';
     var port = '';
     var database = 'Medialog';
     var integrated = true;
     var username = '';
     try {
+      final preferences = SharedPreferencesAsync();
       server = await preferences.getString('sql.server') ?? server;
       port = await preferences.getString('sql.port') ?? port;
       database = await preferences.getString('sql.database') ?? database;

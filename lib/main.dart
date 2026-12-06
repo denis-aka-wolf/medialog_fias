@@ -530,7 +530,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   );
 }
 
-
 /// Диалог владеет контроллером и освобождает его только после удаления
 /// самого виджета, то есть после завершения анимации закрытия.
 class _ConnectionDialog extends StatefulWidget {

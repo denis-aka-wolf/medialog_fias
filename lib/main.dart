@@ -131,10 +131,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
       if (old != null) await old.close();
-      if (mounted) setState(() {
-        _busy = false;
-        _error = saveWarning;
-      });
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _error = saveWarning;
+        });
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
@@ -598,7 +599,9 @@ class _ConnectionFormResult {
     final values = <String>[
       'Server=' + _quote(endpoint),
       'Database=' + _quote(database),
-      if (integrated) 'Integrated Security=true' else ...[
+      if (integrated)
+        'Integrated Security=true'
+      else ...[
         'User Id=' + _quote(username),
         'Password=' + _quote(password),
       ],
@@ -606,8 +609,7 @@ class _ConnectionFormResult {
     return values.join(';') + ';';
   }
 
-  static String _quote(String value) =>
-      '"' + value.replaceAll('"', '""') + '"';
+  static String _quote(String value) => '"' + value.replaceAll('"', '""') + '"';
 }
 
 Future<String?> _saveConnection(_ConnectionFormResult result) async {
@@ -647,7 +649,11 @@ class _ConnectionDialog extends StatefulWidget {
 }
 
 class _ConnectionDialogState extends State<_ConnectionDialog> {
-  late final TextEditingController _server, _port, _database, _username, _password;
+  late final TextEditingController _server,
+      _port,
+      _database,
+      _username,
+      _password;
   late bool _integrated, _rememberPassword;
   bool _testing = false, _testSucceeded = false;
   String? _testMessage;
@@ -693,8 +699,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         return 'Порт должен быть числом от 1 до 65535.';
       }
     }
-    if (!_integrated && _username.text.trim().isEmpty) return 'Укажи логин SQL Server.';
-    if (!_integrated && _password.text.isEmpty) return 'Укажи пароль SQL Server.';
+    if (!_integrated && _username.text.trim().isEmpty)
+      return 'Укажи логин SQL Server.';
+    if (!_integrated && _password.text.isEmpty)
+      return 'Укажи пароль SQL Server.';
     if (_server.text.contains(r'\')) {
       return r'Именованные экземпляры (например, .\SQLEXPRESS) не поддерживаются. Укажи TCP-порт сервера.';
     }
@@ -704,25 +712,33 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
   Future<void> _testConnection() async {
     final validation = _validate();
     if (validation != null) {
-      setState(() { _testMessage = validation; _testSucceeded = false; });
+      setState(() {
+        _testMessage = validation;
+        _testSucceeded = false;
+      });
       return;
     }
-    setState(() { _testing = true; _testMessage = null; });
+    setState(() {
+      _testing = true;
+      _testMessage = null;
+    });
     final db = MssqlDatabase(
       SqlServerSettings(connectionString: _result().connectionString),
     );
     try {
       await db.connect();
       await db.testConnection();
-      if (mounted) setState(() {
-        _testSucceeded = true;
-        _testMessage = 'Подключение успешно. Сервер и база доступны.';
-      });
+      if (mounted)
+        setState(() {
+          _testSucceeded = true;
+          _testMessage = 'Подключение успешно. Сервер и база доступны.';
+        });
     } catch (error) {
-      if (mounted) setState(() {
-        _testSucceeded = false;
-        _testMessage = error.toString();
-      });
+      if (mounted)
+        setState(() {
+          _testSucceeded = false;
+          _testMessage = error.toString();
+        });
     } finally {
       await db.close();
       if (mounted) setState(() => _testing = false);
@@ -748,10 +764,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       border: const OutlineInputBorder(),
     ),
     onChanged: (_) {
-      if (_testMessage != null) setState(() {
-        _testMessage = null;
-        _testSucceeded = false;
-      });
+      if (_testMessage != null)
+        setState(() {
+          _testMessage = null;
+          _testSucceeded = false;
+        });
     },
   );
 
@@ -765,20 +782,36 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              Expanded(flex: 3, child: _field(
-                _server, 'Сервер', 'localhost',
-                'Имя компьютера или IP. Например: localhost или 192.168.1.10',
-              )),
-              const SizedBox(width: 12),
-              Expanded(child: _field(
-                _port, 'Порт', '1433', 'Необязательно. Пример: 1433',
-                keyboardType: TextInputType.number,
-              )),
-            ]),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _field(
+                    _server,
+                    'Сервер',
+                    'localhost',
+                    'Имя компьютера или IP. Например: localhost или 192.168.1.10',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _field(
+                    _port,
+                    'Порт',
+                    '1433',
+                    'Необязательно. Пример: 1433',
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
-            _field(_database, 'База данных', 'Medialog',
-              'Имя базы с адресными таблицами. Например: Medialog'),
+            _field(
+              _database,
+              'База данных',
+              'Medialog',
+              'Имя базы с адресными таблицами. Например: Medialog',
+            ),
             const SizedBox(height: 12),
             DropdownButtonFormField<bool>(
               initialValue: _integrated,
@@ -787,8 +820,14 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 border: OutlineInputBorder(),
               ),
               items: const [
-                DropdownMenuItem(value: true, child: Text('Windows Authentication')),
-                DropdownMenuItem(value: false, child: Text('SQL Server Authentication')),
+                DropdownMenuItem(
+                  value: true,
+                  child: Text('Windows Authentication'),
+                ),
+                DropdownMenuItem(
+                  value: false,
+                  child: Text('SQL Server Authentication'),
+                ),
               ],
               onChanged: (value) => setState(() {
                 _integrated = value ?? true;
@@ -801,17 +840,29 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 'Используется текущая учётная запись Windows. Она должна иметь разрешение на вход в SQL Server и доступ к выбранной базе.',
               )
             else ...[
-              _field(_username, 'Логин', 'например, sa или medialog_user',
-                'Имя пользователя, созданного в SQL Server.'),
+              _field(
+                _username,
+                'Логин',
+                'например, sa или medialog_user',
+                'Имя пользователя, созданного в SQL Server.',
+              ),
               const SizedBox(height: 8),
-              _field(_password, 'Пароль', 'Введите пароль',
-                'Пароль пользователя SQL Server.', obscure: true),
+              _field(
+                _password,
+                'Пароль',
+                'Введите пароль',
+                'Пароль пользователя SQL Server.',
+                obscure: true,
+              ),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _rememberPassword,
-                onChanged: (value) => setState(() => _rememberPassword = value ?? false),
+                onChanged: (value) =>
+                    setState(() => _rememberPassword = value ?? false),
                 title: const Text('Сохранить пароль на этом компьютере'),
-                subtitle: const Text('Пароль будет храниться в защищённом хранилище Windows.'),
+                subtitle: const Text(
+                  'Пароль будет храниться в защищённом хранилище Windows.',
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
@@ -822,11 +873,14 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
             if (_testMessage != null) ...[
               const SizedBox(height: 12),
-              Text(_testMessage!, style: TextStyle(
-                color: _testSucceeded
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.error,
-              )),
+              Text(
+                _testMessage!,
+                style: TextStyle(
+                  color: _testSucceeded
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
+                ),
+              ),
             ],
           ],
         ),
@@ -840,20 +894,28 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       OutlinedButton.icon(
         onPressed: _testing ? null : _testConnection,
         icon: _testing
-            ? const SizedBox(width: 16, height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2))
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
             : const Icon(Icons.wifi_tethering),
         label: const Text('Проверить подключение'),
       ),
       FilledButton(
-        onPressed: _testing ? null : () {
-          final validation = _validate();
-          if (validation != null) {
-            setState(() { _testMessage = validation; _testSucceeded = false; });
-            return;
-          }
-          Navigator.pop(context, _result());
-        },
+        onPressed: _testing
+            ? null
+            : () {
+                final validation = _validate();
+                if (validation != null) {
+                  setState(() {
+                    _testMessage = validation;
+                    _testSucceeded = false;
+                  });
+                  return;
+                }
+                Navigator.pop(context, _result());
+              },
         child: const Text('Подключиться'),
       ),
     ],

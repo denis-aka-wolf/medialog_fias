@@ -108,17 +108,8 @@ try {
         New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
         Copy-Item -Path (Join-Path $BuildBundleDir '*') -Destination $stagingDir -Recurse -Force
 
-        # DLL рядом с EXE; исходная структура runtime также сохраняется.
-        $dlls = @(Get-ChildItem -LiteralPath $stagingDir -Filter '*.dll' -File -Recurse)
-        foreach ($dll in $dlls) {
-            if ($dll.DirectoryName -eq $stagingDir) { continue }
-            $targetDll = Join-Path $stagingDir $dll.Name
-            if (Test-Path -LiteralPath $targetDll) {
-                $a = (Get-FileHash $targetDll -Algorithm SHA256).Hash
-                $b = (Get-FileHash $dll.FullName -Algorithm SHA256).Hash
-                if ($a -ne $b) { throw "DLL name collision: $($dll.Name)" }
-            } else { Copy-Item -LiteralPath $dll.FullName -Destination $targetDll }
-        }
+        # Нативные DLL оставляем в штатном каталоге bundle/lib.
+        # Не копируем их в корень релиза: Dart runtime использует исходную структуру bundle.
 
         $readme = Join-Path $RepoRoot 'docs/worker.md'
         if (Test-Path -LiteralPath $readme -PathType Leaf) {

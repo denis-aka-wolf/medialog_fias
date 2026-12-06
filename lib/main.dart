@@ -8,13 +8,13 @@ class MedialogFiasApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Medialog ФИАС',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
-          useMaterial3: true,
-        ),
-        home: const AddressDiagnosticsPage(),
-      );
+    title: 'Medialog ФИАС',
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
+      useMaterial3: true,
+    ),
+    home: const AddressDiagnosticsPage(),
+  );
 }
 
 class AddressDiagnosticsPage extends StatefulWidget {
@@ -107,8 +107,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await db.connect();
       await db.testConnection();
       final schema = await MedialogSchemaInspector(db).inspect();
-      if (schema.missingTables.isNotEmpty ||
-          schema.missingColumns.isNotEmpty) {
+      if (schema.missingTables.isNotEmpty || schema.missingColumns.isNotEmpty) {
         final missing = <String>[
           ...schema.missingTables.map((v) => 'Таблица: ' + v),
           ...schema.missingColumns.entries.map(
@@ -145,7 +144,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     setState(() => _busy = true);
     try {
       final offset = reset ? 0 : _duplicateOffset;
-      final rows = await service.loadDuplicates(offset: offset, limit: _pageSize);
+      final rows = await service.loadDuplicates(
+        offset: offset,
+        limit: _pageSize,
+      );
       if (!mounted) return;
       setState(() {
         _duplicates = reset ? rows : [..._duplicates, ...rows];
@@ -164,7 +166,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     setState(() => _busy = true);
     try {
       final offset = reset ? 0 : _unmatchedOffset;
-      final rows = await service.loadUnmatched(offset: offset, limit: _pageSize);
+      final rows = await service.loadUnmatched(
+        offset: offset,
+        limit: _pageSize,
+      );
       if (!mounted) return;
       setState(() {
         _unmatched = reset ? rows : [..._unmatched, ...rows];
@@ -177,30 +182,34 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
-  List<AddressDuplicateRecord> get _filteredDuplicates =>
-      _duplicates.where((r) {
-        final tableOk = _table == 'Все таблицы' || r.tableName == _table;
-        final kindOk = _kind == 'Все идентификаторы' ||
-            (_kind == 'AOGUID' && r.duplicateKind == AddressDuplicateKind.aoguid) ||
-            (_kind == 'OBJECTID' && r.duplicateKind == AddressDuplicateKind.objectId);
-        final q = _query.toLowerCase();
-        final textOk = q.isEmpty ||
-            (r.name ?? '').toLowerCase().contains(q) ||
-            r.duplicateValue.toLowerCase().contains(q) ||
-            r.recordId.toString().contains(q);
-        return tableOk && kindOk && textOk;
-      }).toList();
+  List<AddressDuplicateRecord> get _filteredDuplicates => _duplicates.where((
+    r,
+  ) {
+    final tableOk = _table == 'Все таблицы' || r.tableName == _table;
+    final kindOk =
+        _kind == 'Все идентификаторы' ||
+        (_kind == 'AOGUID' && r.duplicateKind == AddressDuplicateKind.aoguid) ||
+        (_kind == 'OBJECTID' &&
+            r.duplicateKind == AddressDuplicateKind.objectId);
+    final q = _query.toLowerCase();
+    final textOk =
+        q.isEmpty ||
+        (r.name ?? '').toLowerCase().contains(q) ||
+        r.duplicateValue.toLowerCase().contains(q) ||
+        r.recordId.toString().contains(q);
+    return tableOk && kindOk && textOk;
+  }).toList();
 
-  List<AddressUnmatchedRecord> get _filteredUnmatched =>
-      _unmatched.where((r) {
-        final tableOk = _table == 'Все таблицы' || r.tableName == _table;
-        final q = _query.toLowerCase();
-        final textOk = q.isEmpty ||
-            (r.name ?? '').toLowerCase().contains(q) ||
-            (r.candidateName ?? '').toLowerCase().contains(q) ||
-            r.recordId.toString().contains(q);
-        return tableOk && textOk;
-      }).toList();
+  List<AddressUnmatchedRecord> get _filteredUnmatched => _unmatched.where((r) {
+    final tableOk = _table == 'Все таблицы' || r.tableName == _table;
+    final q = _query.toLowerCase();
+    final textOk =
+        q.isEmpty ||
+        (r.name ?? '').toLowerCase().contains(q) ||
+        (r.candidateName ?? '').toLowerCase().contains(q) ||
+        r.recordId.toString().contains(q);
+    return tableOk && textOk;
+  }).toList();
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +217,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     final total = _summary.fold<int>(0, (s, r) => s + r.totalRows);
     final dupes = _summary.fold<int>(
       0,
-      (s, r) => s + r.duplicateAoguidOccurrences + r.duplicateObjectIdOccurrences,
+      (s, r) =>
+          s + r.duplicateAoguidOccurrences + r.duplicateObjectIdOccurrences,
     );
     return Scaffold(
       appBar: AppBar(
@@ -270,85 +280,89 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Widget _metric(String label, String value) => SizedBox(
-        width: 190,
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: Theme.of(context).textTheme.labelMedium),
-                Text(value, style: Theme.of(context).textTheme.titleLarge),
-              ],
-            ),
-          ),
-        ),
-      );
-
-  Widget _filters(bool duplicates) => Padding(
+    width: 190,
+    child: Card(
+      child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 220,
-              child: DropdownButtonFormField<String>(
-                value: _table,
-                decoration: const InputDecoration(
-                  labelText: 'Таблица',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  'Все таблицы',
-                  ...addressClassifierTables.map((t) => t.name),
-                ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                onChanged: (v) => setState(() => _table = v ?? 'Все таблицы'),
-              ),
-            ),
-            if (duplicates)
-              SizedBox(
-                width: 200,
-                child: DropdownButtonFormField<String>(
-                  value: _kind,
-                  decoration: const InputDecoration(
-                    labelText: 'Идентификатор',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'Все идентификаторы', child: Text('Все')),
-                    DropdownMenuItem(value: 'AOGUID', child: Text('AOGUID')),
-                    DropdownMenuItem(value: 'OBJECTID', child: Text('OBJECTID')),
-                  ],
-                  onChanged: (v) => setState(() => _kind = v ?? 'Все идентификаторы'),
-                ),
-              ),
-            SizedBox(
-              width: 270,
-              child: TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Поиск по названию или ID',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => duplicates
-                      ? _loadDuplicates(reset: true)
-                      : _loadUnmatched(reset: true),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Обновить'),
-            ),
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            Text(value, style: Theme.of(context).textTheme.titleLarge),
           ],
         ),
-      );
+      ),
+    ),
+  );
+
+  Widget _filters(bool duplicates) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        SizedBox(
+          width: 220,
+          child: DropdownButtonFormField<String>(
+            value: _table,
+            decoration: const InputDecoration(
+              labelText: 'Таблица',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: [
+              'Все таблицы',
+              ...addressClassifierTables.map((t) => t.name),
+            ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) => setState(() => _table = v ?? 'Все таблицы'),
+          ),
+        ),
+        if (duplicates)
+          SizedBox(
+            width: 200,
+            child: DropdownButtonFormField<String>(
+              value: _kind,
+              decoration: const InputDecoration(
+                labelText: 'Идентификатор',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'Все идентификаторы',
+                  child: Text('Все'),
+                ),
+                DropdownMenuItem(value: 'AOGUID', child: Text('AOGUID')),
+                DropdownMenuItem(value: 'OBJECTID', child: Text('OBJECTID')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _kind = v ?? 'Все идентификаторы'),
+            ),
+          ),
+        SizedBox(
+          width: 270,
+          child: TextField(
+            decoration: const InputDecoration(
+              labelText: 'Поиск по названию или ID',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy
+              ? null
+              : () => duplicates
+                    ? _loadDuplicates(reset: true)
+                    : _loadUnmatched(reset: true),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Обновить'),
+        ),
+      ],
+    ),
+  );
 
   Widget _duplicatesTab() {
     final rows = _filteredDuplicates;
@@ -366,14 +380,23 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         ? 'AOGUID'
                         : 'OBJECTID';
                     return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       child: ListTile(
                         leading: const Icon(Icons.copy_all),
                         title: Text(r.name ?? 'Без названия'),
                         subtitle: Text(
-                          r.tableName + ' · ID ' + r.recordId.toString() +
-                          '\n' + kind + ': ' + r.duplicateValue +
-                          ' · в группе: ' + r.groupSize.toString(),
+                          r.tableName +
+                              ' · ID ' +
+                              r.recordId.toString() +
+                              '\n' +
+                              kind +
+                              ': ' +
+                              r.duplicateValue +
+                              ' · в группе: ' +
+                              r.groupSize.toString(),
                         ),
                         isThreeLine: true,
                       ),
@@ -393,13 +416,18 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         _filters(false),
         Expanded(
           child: rows.isEmpty
-              ? _empty('Несопоставленные записи не найдены в загруженной выборке')
+              ? _empty(
+                  'Несопоставленные записи не найдены в загруженной выборке',
+                )
               : ListView.builder(
                   itemCount: rows.length,
                   itemBuilder: (ctx, i) {
                     final r = rows[i];
                     return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Column(
@@ -410,34 +438,58 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                 Expanded(
                                   child: Text(
                                     r.name ?? 'Без названия',
-                                    style: Theme.of(context).textTheme.titleMedium,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
                                   ),
                                 ),
                                 Chip(
-                                  label: Text(r.hasCandidate
-                                      ? 'Есть кандидат'
-                                      : 'Совпадений нет'),
+                                  label: Text(
+                                    r.hasCandidate
+                                        ? 'Есть кандидат'
+                                        : 'Совпадений нет',
+                                  ),
                                 ),
                               ],
                             ),
-                            Text(r.tableName + ' · внутренний ID ' + r.recordId.toString()),
+                            Text(
+                              r.tableName +
+                                  ' · внутренний ID ' +
+                                  r.recordId.toString(),
+                            ),
                             if (r.contextName != null)
-                              Text('Родитель: ' + r.contextName! +
-                                  ' · OBJECTID ' + (r.contextObjectId?.toString() ?? '—')),
+                              Text(
+                                'Родитель: ' +
+                                    r.contextName! +
+                                    ' · OBJECTID ' +
+                                    (r.contextObjectId?.toString() ?? '—'),
+                              ),
                             const Divider(),
                             if (r.hasCandidate) ...[
                               const Text('Возможное соответствие в ФИАС'),
                               Text(
                                 (r.candidateName ?? 'Без названия') +
-                                ' ' + (r.candidateShortName ?? ''),
+                                    ' ' +
+                                    (r.candidateShortName ?? ''),
                                 style: Theme.of(context).textTheme.titleSmall,
                               ),
-                              Text('OBJECTID ' + (r.candidateObjectId?.toString() ?? '—') +
-                                  ' · AOGUID ' + (r.candidateAoguid ?? '—')),
-                              Text('PARENTOBJID ' +
-                                  (r.candidateParentObjectId?.toString() ?? '—')),
-                              Text('Оценка ' + (r.matchScore?.toString() ?? '—') +
-                                  ' · ' + (r.matchReason ?? '')),
+                              Text(
+                                'OBJECTID ' +
+                                    (r.candidateObjectId?.toString() ?? '—') +
+                                    ' · AOGUID ' +
+                                    (r.candidateAoguid ?? '—'),
+                              ),
+                              Text(
+                                'PARENTOBJID ' +
+                                    (r.candidateParentObjectId?.toString() ??
+                                        '—'),
+                              ),
+                              Text(
+                                'Оценка ' +
+                                    (r.matchScore?.toString() ?? '—') +
+                                    ' · ' +
+                                    (r.matchReason ?? ''),
+                              ),
                             ] else
                               const Text(
                                 'Кандидат не найден. Это не означает, что запись '
@@ -456,50 +508,52 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Widget _more(int loaded, VoidCallback action) => Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('Загружено: ' + loaded.toString()),
-            const SizedBox(width: 12),
-            OutlinedButton(
-              onPressed: _busy ? null : action,
-              child: Text(_busy ? 'Загрузка...' : 'Загрузить ещё'),
-            ),
-          ],
+    padding: const EdgeInsets.all(10),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('Загружено: ' + loaded.toString()),
+        const SizedBox(width: 12),
+        OutlinedButton(
+          onPressed: _busy ? null : action,
+          child: Text(_busy ? 'Загрузка...' : 'Загрузить ещё'),
         ),
-      );
+      ],
+    ),
+  );
 
   Widget _empty(String text) => Center(child: Text(text));
 
   Widget _welcome() => Center(
-        child: SizedBox(
-          width: 540,
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.location_searching, size: 60),
-                const SizedBox(height: 16),
-                Text('Диагностика адресной базы',
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                const Text(
-                  'Подключись к базе Medialog, чтобы проверить повторы '
-                  'идентификаторов и найти записи без точной связи с ФИАС. '
-                  'Диагностика работает только на чтение и не исправляет данные.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _connectDialog,
-                  icon: const Icon(Icons.storage),
-                  label: const Text('Подключить SQL Server'),
-                ),
-              ],
+    child: SizedBox(
+      width: 540,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.location_searching, size: 60),
+            const SizedBox(height: 16),
+            Text(
+              'Диагностика адресной базы',
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          ),
+            const SizedBox(height: 8),
+            const Text(
+              'Подключись к базе Medialog, чтобы проверить повторы '
+              'идентификаторов и найти записи без точной связи с ФИАС. '
+              'Диагностика работает только на чтение и не исправляет данные.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _busy ? null : _connectDialog,
+              icon: const Icon(Icons.storage),
+              label: const Text('Подключить SQL Server'),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

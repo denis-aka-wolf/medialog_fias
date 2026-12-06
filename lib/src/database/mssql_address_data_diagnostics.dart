@@ -99,8 +99,10 @@ class AddressUnmatchedRecord {
   final String? candidateName;
   final String? candidateShortName;
   final int? candidateParentObjectId;
+
   /// OBJECTID родительской записи Medialog, если он известен.
   final int? contextObjectId;
+
   /// Название родительской записи Medialog, если оно известно.
   final String? contextName;
   final int? matchScore;
@@ -391,7 +393,7 @@ class MssqlAddressDataDiagnostics {
           WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
              OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
         )
-      '''
+      ''',
     ];
 
     final sql =

@@ -6,9 +6,10 @@ Set-StrictMode -Version Latest
 
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $OutDir = Join-Path $RepoRoot 'out'
+$BundleDir = Join-Path $OutDir 'bundle'
 $WorkerSource = Join-Path $RepoRoot 'bin/medialog_fias_worker.dart'
-$WorkerOutput = Join-Path $OutDir 'medialog_fias_worker.exe'
-$WorkerReadme = Join-Path $OutDir 'README-worker.md'
+$WorkerOutput = Join-Path $BundleDir 'bin/medialog_fias_worker.exe'
+$WorkerReadme = Join-Path $BundleDir 'README-worker.md'
 
 function Invoke-Checked {
     param(
@@ -43,14 +44,19 @@ try {
         Invoke-Checked -File 'flutter' -Arguments @('analyze') -Step 'Static analysis'
         Invoke-Checked -File 'flutter' -Arguments @('test') -Step 'Run unit tests'
 
-        if (Test-Path -LiteralPath $WorkerOutput) {
-            Remove-Item -LiteralPath $WorkerOutput -Force
+        if (Test-Path -LiteralPath $BundleDir) {
+            Remove-Item -LiteralPath $BundleDir -Recurse -Force
         }
 
-        Invoke-Checked -File 'dart' -Arguments @('compile', 'exe', $WorkerSource, '-o', $WorkerOutput) -Step 'Build standalone worker'
+        Invoke-Checked -File 'dart' -Arguments @(
+            'build',
+            'cli',
+            "--target=$WorkerSource",
+            "--output=$OutDir"
+        ) -Step 'Build standalone worker bundle'
 
         if (-not (Test-Path -LiteralPath $WorkerOutput -PathType Leaf)) {
-            throw 'Dart build completed without an error, but the EXE file was not found.'
+            throw "Dart build completed without an error, but the worker EXE was not found: $WorkerOutput"
         }
 
         Write-Host ''
@@ -70,10 +76,11 @@ try {
         $FileInfo = Get-Item -LiteralPath $WorkerOutput
         Write-Host ''
         Write-Host 'Build and deployment completed.' -ForegroundColor Green
-        Write-Host "Output directory: $OutDir"
+        Write-Host "Output directory: $BundleDir"
         Write-Host "Executable:       $($FileInfo.FullName)"
         Write-Host "Size:             $([math]::Round($FileInfo.Length / 1MB, 2)) MB"
         Write-Host "Documentation:    $WorkerReadme"
+        Write-Host 'Keep the complete bundle directory: the worker may require native DLL files from bundle/lib.'
     }
     finally {
         Pop-Location

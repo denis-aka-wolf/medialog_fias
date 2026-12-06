@@ -4,16 +4,13 @@ import 'package:medialog_fias/medialog_fias.dart';
 void main() {
   group('Address database diagnostics models', () {
     test('список диагностируемых таблиц содержит пять классификаторов', () {
-      expect(
-        addressClassifierTables.map((table) => table.name),
-        [
-          'ADR_OBLAST',
-          'ADR_REGION',
-          'ADR_GOROD',
-          'ADR_PLAN_ELEMENT',
-          'ADR_STREET',
-        ],
-      );
+      expect(addressClassifierTables.map((table) => table.name), [
+        'ADR_OBLAST',
+        'ADR_REGION',
+        'ADR_GOROD',
+        'ADR_PLAN_ELEMENT',
+        'ADR_STREET',
+      ]);
     });
 
     test('считает повторные вхождения только среди заполненных GUID', () {

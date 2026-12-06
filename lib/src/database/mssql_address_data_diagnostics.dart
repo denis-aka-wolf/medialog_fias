@@ -100,8 +100,7 @@ class AddressUnmatchedRecord {
   final int? matchScore;
   final String? matchReason;
 
-  bool get hasCandidate =>
-      candidateObjectId != null || candidateAoguid != null;
+  bool get hasCandidate => candidateObjectId != null || candidateAoguid != null;
 }
 
 class AddressTableDiagnosticSummary {
@@ -121,11 +120,9 @@ class AddressTableDiagnosticSummary {
   final int distinctAoguid;
   final int distinctObjectId;
 
-  int get duplicateAoguidOccurrences =>
-      rowsWithAoguid - distinctAoguid;
+  int get duplicateAoguidOccurrences => rowsWithAoguid - distinctAoguid;
 
-  int get duplicateObjectIdOccurrences =>
-      rowsWithObjectId - distinctObjectId;
+  int get duplicateObjectIdOccurrences => rowsWithObjectId - distinctObjectId;
 }
 
 class AddressDatabaseDiagnosticReport {
@@ -165,8 +162,9 @@ class MssqlAddressDataDiagnostics {
   /// количество повторных вхождений рассчитывается только среди заполненных
   /// идентификаторов.
   Future<List<AddressTableDiagnosticSummary>> loadSummary() async {
-    final selects = addressClassifierTables.map((table) {
-      return '''
+    final selects = addressClassifierTables
+        .map((table) {
+          return '''
         SELECT
           '${table.name}' AS table_name,
           COUNT(*) AS total_rows,
@@ -176,19 +174,22 @@ class MssqlAddressDataDiagnostics {
           COUNT(DISTINCT OBJECTID) AS distinct_objectid
         FROM dbo.${table.name}
       ''';
-    }).join('\nUNION ALL\n');
+        })
+        .join('\nUNION ALL\n');
 
     final rows = await database.connection.queryRows(selects);
-    return rows.map((row) {
-      return AddressTableDiagnosticSummary(
-        tableName: row['table_name']?.toString() ?? '',
-        totalRows: _intValue(row['total_rows']),
-        rowsWithAoguid: _intValue(row['rows_with_aoguid']),
-        rowsWithObjectId: _intValue(row['rows_with_objectid']),
-        distinctAoguid: _intValue(row['distinct_aoguid']),
-        distinctObjectId: _intValue(row['distinct_objectid']),
-      );
-    }).toList(growable: false);
+    return rows
+        .map((row) {
+          return AddressTableDiagnosticSummary(
+            tableName: row['table_name']?.toString() ?? '',
+            totalRows: _intValue(row['total_rows']),
+            rowsWithAoguid: _intValue(row['rows_with_aoguid']),
+            rowsWithObjectId: _intValue(row['rows_with_objectid']),
+            distinctAoguid: _intValue(row['distinct_aoguid']),
+            distinctObjectId: _intValue(row['distinct_objectid']),
+          );
+        })
+        .toList(growable: false);
   }
 
   /// Возвращает строки, входящие в группы повторяющихся AOGUID или OBJECTID.
@@ -244,7 +245,8 @@ class MssqlAddressDataDiagnostics {
         ''');
     }
 
-    final sql = '''
+    final sql =
+        '''
       WITH duplicate_rows AS (
         ${branches.join('\nUNION ALL\n')}
       ),
@@ -263,20 +265,22 @@ class MssqlAddressDataDiagnostics {
     ''';
 
     final rows = await database.connection.queryRows(sql);
-    return rows.map((row) {
-      return AddressDuplicateRecord(
-        tableName: row['table_name']?.toString() ?? '',
-        recordId: _intValue(row['record_id']),
-        name: _nullableString(row['record_name']),
-        aoguid: _nullableString(row['aoguid']),
-        objectId: _nullableInt(row['objectid']),
-        duplicateKind: row['duplicate_kind'] == 'AOGUID'
-            ? AddressDuplicateKind.aoguid
-            : AddressDuplicateKind.objectId,
-        duplicateValue: row['duplicate_value']?.toString() ?? '',
-        groupSize: _intValue(row['group_size']),
-      );
-    }).toList(growable: false);
+    return rows
+        .map((row) {
+          return AddressDuplicateRecord(
+            tableName: row['table_name']?.toString() ?? '',
+            recordId: _intValue(row['record_id']),
+            name: _nullableString(row['record_name']),
+            aoguid: _nullableString(row['aoguid']),
+            objectId: _nullableInt(row['objectid']),
+            duplicateKind: row['duplicate_kind'] == 'AOGUID'
+                ? AddressDuplicateKind.aoguid
+                : AddressDuplicateKind.objectId,
+            duplicateValue: row['duplicate_value']?.toString() ?? '',
+            groupSize: _intValue(row['group_size']),
+          );
+        })
+        .toList(growable: false);
   }
 
   /// Ищет записи без точного совпадения по AOGUID и OBJECTID.
@@ -290,8 +294,9 @@ class MssqlAddressDataDiagnostics {
     int limit = 200,
   }) async {
     _validatePage(offset, limit);
-    final branches = addressClassifierTables.map((table) {
-      return '''
+    final branches = addressClassifierTables
+        .map((table) {
+          return '''
         SELECT
           '${table.name}' AS table_name,
           CAST(a.${table.idColumn} AS bigint) AS record_id,
@@ -307,9 +312,11 @@ class MssqlAddressDataDiagnostics {
              OR (a.OBJECTID IS NOT NULL AND exact_match.OBJECTID = a.OBJECTID)
         )
       ''';
-    }).join('\nUNION ALL\n');
+        })
+        .join('\nUNION ALL\n');
 
-    final sql = '''
+    final sql =
+        '''
       WITH unmatched AS (
         $branches
       ),
@@ -372,24 +379,27 @@ class MssqlAddressDataDiagnostics {
     ''';
 
     final rows = await database.connection.queryRows(sql);
-    return rows.map((row) {
-      return AddressUnmatchedRecord(
-        tableName: row['table_name']?.toString() ?? '',
-        recordId: _intValue(row['record_id']),
-        name: _nullableString(row['record_name']),
-        socr: _nullableString(row['socr']),
-        aoguid: _nullableString(row['aoguid']),
-        objectId: _nullableInt(row['objectid']),
-        candidateObjectId: _nullableInt(row['candidate_objectid']),
-        candidateAoguid: _nullableString(row['candidate_aoguid']),
-        candidateName: _nullableString(row['candidate_name']),
-        candidateShortName: _nullableString(row['candidate_short_name']),
-        candidateParentObjectId:
-            _nullableInt(row['candidate_parent_objectid']),
-        matchScore: _nullableInt(row['match_score']),
-        matchReason: _nullableString(row['match_reason']),
-      );
-    }).toList(growable: false);
+    return rows
+        .map((row) {
+          return AddressUnmatchedRecord(
+            tableName: row['table_name']?.toString() ?? '',
+            recordId: _intValue(row['record_id']),
+            name: _nullableString(row['record_name']),
+            socr: _nullableString(row['socr']),
+            aoguid: _nullableString(row['aoguid']),
+            objectId: _nullableInt(row['objectid']),
+            candidateObjectId: _nullableInt(row['candidate_objectid']),
+            candidateAoguid: _nullableString(row['candidate_aoguid']),
+            candidateName: _nullableString(row['candidate_name']),
+            candidateShortName: _nullableString(row['candidate_short_name']),
+            candidateParentObjectId: _nullableInt(
+              row['candidate_parent_objectid'],
+            ),
+            matchScore: _nullableInt(row['match_score']),
+            matchReason: _nullableString(row['match_reason']),
+          );
+        })
+        .toList(growable: false);
   }
 
   static void _validatePage(int offset, int limit) {

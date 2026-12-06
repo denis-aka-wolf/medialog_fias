@@ -3,6 +3,7 @@ library medialog_fias;
 export 'src/database/medialog_schema_inspector.dart';
 export 'src/database/mssql_backup_service.dart';
 export 'src/database/mssql_applied_version_store.dart';
+export 'src/database/mssql_address_data_diagnostics.dart';
 export 'src/database/mssql_database.dart';
 export 'src/database/mssql_update_journal.dart';
 export 'src/database/sql_server_settings.dart';

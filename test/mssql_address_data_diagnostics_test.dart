@@ -30,7 +30,7 @@ void main() {
       expect(summary.duplicateObjectIdOccurrences, 727);
     });
 
-    test('кандидат не считается найденным без OBJECTID', () {
+    test('распознаёт кандидата по GUID даже без OBJECTID', () {
       const unmatched = AddressUnmatchedRecord(
         tableName: 'ADR_GOROD',
         recordId: 8,
@@ -47,7 +47,7 @@ void main() {
         matchReason: 'Совпало название и сокращённый тип',
       );
 
-      expect(unmatched.hasCandidate, isFalse);
+      expect(unmatched.hasCandidate, isTrue);
       expect(unmatched.candidateName, 'Уфа');
     });
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() => runApp(const MedialogFiasApp());
@@ -58,22 +60,37 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _connectDialog() async {
-    final connectionString = await showDialog<String>(
-      context: context,
-      builder: (ctx) => const _ConnectionDialog(),
+    final preferences = SharedPreferencesAsync();
+    const secureStorage = FlutterSecureStorage();
+    String? savedPassword;
+    try {
+      savedPassword = await secureStorage.read(key: _passwordStorageKey);
+    } catch (_) {}
+    final initial = _SavedConnection(
+      server: await preferences.getString('sql.server') ?? 'localhost',
+      port: await preferences.getString('sql.port') ?? '',
+      database: await preferences.getString('sql.database') ?? 'Medialog',
+      integrated: await preferences.getBool('sql.integrated') ?? true,
+      username: await preferences.getString('sql.username') ?? '',
+      rememberPassword: savedPassword != null,
     );
-    if (connectionString != null && connectionString.trim().isNotEmpty) {
-      await _connect(connectionString.trim());
-    }
+    final result = await showDialog<_ConnectionFormResult>(
+      context: context,
+      builder: (ctx) => _ConnectionDialog(
+        initial: initial,
+        initialPassword: savedPassword ?? '',
+      ),
+    );
+    if (result != null) await _connect(result);
   }
 
-  Future<void> _connect(String connectionString) async {
+  Future<void> _connect(_ConnectionFormResult result) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final db = MssqlDatabase(
-      SqlServerSettings(connectionString: connectionString),
+      SqlServerSettings(connectionString: result.connectionString),
     );
     try {
       await db.connect();
@@ -90,6 +107,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       }
       final service = MssqlAddressDataDiagnostics(db);
       final summary = await service.loadSummary();
+      await _saveConnection(result);
       final old = _database;
       _database = db;
       _diagnostics = service;
@@ -530,53 +548,287 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   );
 }
 
-/// Диалог владеет контроллером и освобождает его только после удаления
-/// самого виджета, то есть после завершения анимации закрытия.
+const _passwordStorageKey = 'medialog_fias.sql.password';
+
+class _SavedConnection {
+  const _SavedConnection({
+    required this.server,
+    required this.port,
+    required this.database,
+    required this.integrated,
+    required this.username,
+    required this.rememberPassword,
+  });
+  final String server, port, database, username;
+  final bool integrated, rememberPassword;
+}
+
+class _ConnectionFormResult {
+  const _ConnectionFormResult({
+    required this.server,
+    required this.port,
+    required this.database,
+    required this.integrated,
+    required this.username,
+    required this.password,
+    required this.rememberPassword,
+  });
+  final String server, port, database, username, password;
+  final bool integrated, rememberPassword;
+
+  String get connectionString {
+    final endpoint = port.isEmpty ? server : server + ',' + port;
+    final values = <String>[
+      'Server=' + _quote(endpoint),
+      'Database=' + _quote(database),
+      if (integrated) 'Integrated Security=true' else ...[
+        'User Id=' + _quote(username),
+        'Password=' + _quote(password),
+      ],
+    ];
+    return values.join(';') + ';';
+  }
+
+  static String _quote(String value) =>
+      '"' + value.replaceAll('"', '""') + '"';
+}
+
+Future<void> _saveConnection(_ConnectionFormResult result) async {
+  final preferences = SharedPreferencesAsync();
+  await preferences.setString('sql.server', result.server);
+  await preferences.setString('sql.port', result.port);
+  await preferences.setString('sql.database', result.database);
+  await preferences.setBool('sql.integrated', result.integrated);
+  await preferences.setString('sql.username', result.username);
+  const secureStorage = FlutterSecureStorage();
+  if (!result.integrated && result.rememberPassword) {
+    await secureStorage.write(key: _passwordStorageKey, value: result.password);
+  } else {
+    await secureStorage.delete(key: _passwordStorageKey);
+  }
+}
+
+/// Диалог владеет контроллерами и освобождает их после закрывающей анимации.
 class _ConnectionDialog extends StatefulWidget {
-  const _ConnectionDialog();
+  const _ConnectionDialog({
+    required this.initial,
+    required this.initialPassword,
+  });
+  final _SavedConnection initial;
+  final String initialPassword;
 
   @override
   State<_ConnectionDialog> createState() => _ConnectionDialogState();
 }
 
 class _ConnectionDialogState extends State<_ConnectionDialog> {
-  late final TextEditingController _input;
+  late final TextEditingController _server, _port, _database, _username, _password;
+  late bool _integrated, _rememberPassword;
+  bool _testing = false, _testSucceeded = false;
+  String? _testMessage;
 
   @override
   void initState() {
     super.initState();
-    _input = TextEditingController();
+    _server = TextEditingController(text: widget.initial.server);
+    _port = TextEditingController(text: widget.initial.port);
+    _database = TextEditingController(text: widget.initial.database);
+    _username = TextEditingController(text: widget.initial.username);
+    _password = TextEditingController(text: widget.initialPassword);
+    _integrated = widget.initial.integrated;
+    _rememberPassword = widget.initial.rememberPassword;
   }
 
   @override
   void dispose() {
-    _input.dispose();
+    _server.dispose();
+    _port.dispose();
+    _database.dispose();
+    _username.dispose();
+    _password.dispose();
     super.dispose();
   }
+
+  _ConnectionFormResult _result() => _ConnectionFormResult(
+    server: _server.text.trim(),
+    port: _port.text.trim(),
+    database: _database.text.trim(),
+    integrated: _integrated,
+    username: _username.text.trim(),
+    password: _password.text,
+    rememberPassword: _rememberPassword,
+  );
+
+  String? _validate() {
+    if (_server.text.trim().isEmpty) return 'Укажи сервер SQL Server.';
+    if (_database.text.trim().isEmpty) return 'Укажи имя базы данных.';
+    if (_port.text.trim().isNotEmpty) {
+      final value = int.tryParse(_port.text.trim());
+      if (value == null || value < 1 || value > 65535) {
+        return 'Порт должен быть числом от 1 до 65535.';
+      }
+    }
+    if (!_integrated && _username.text.trim().isEmpty) return 'Укажи логин SQL Server.';
+    if (!_integrated && _password.text.isEmpty) return 'Укажи пароль SQL Server.';
+    if (_server.text.contains(r'\')) {
+      return r'Именованные экземпляры (например, .\SQLEXPRESS) не поддерживаются. Укажи TCP-порт сервера.';
+    }
+    return null;
+  }
+
+  Future<void> _testConnection() async {
+    final validation = _validate();
+    if (validation != null) {
+      setState(() { _testMessage = validation; _testSucceeded = false; });
+      return;
+    }
+    setState(() { _testing = true; _testMessage = null; });
+    final db = MssqlDatabase(
+      SqlServerSettings(connectionString: _result().connectionString),
+    );
+    try {
+      await db.connect();
+      await db.testConnection();
+      if (mounted) setState(() {
+        _testSucceeded = true;
+        _testMessage = 'Подключение успешно. Сервер и база доступны.';
+      });
+    } catch (error) {
+      if (mounted) setState(() {
+        _testSucceeded = false;
+        _testMessage = error.toString();
+      });
+    } finally {
+      await db.close();
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    String hint,
+    String helper, {
+    bool obscure = false,
+    TextInputType? keyboardType,
+  }) => TextField(
+    controller: controller,
+    obscureText: obscure,
+    keyboardType: keyboardType,
+    maxLines: 1,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      helperText: helper,
+      border: const OutlineInputBorder(),
+    ),
+    onChanged: (_) {
+      if (_testMessage != null) setState(() {
+        _testMessage = null;
+        _testSucceeded = false;
+      });
+    },
+  );
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Подключение к SQL Server'),
     content: SizedBox(
-      width: 520,
-      child: TextField(
-        controller: _input,
-        obscureText: true,
-        maxLines: 1,
-        decoration: const InputDecoration(
-          labelText: 'Строка подключения mssql_native',
-          hintText: 'Server=...;Database=medialog;User Id=...;Password=...',
-          border: OutlineInputBorder(),
+      width: 620,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(flex: 3, child: _field(
+                _server, 'Сервер', 'localhost',
+                'Имя компьютера или IP. Например: localhost или 192.168.1.10',
+              )),
+              const SizedBox(width: 12),
+              Expanded(child: _field(
+                _port, 'Порт', '1433', 'Необязательно. Пример: 1433',
+                keyboardType: TextInputType.number,
+              )),
+            ]),
+            const SizedBox(height: 8),
+            _field(_database, 'База данных', 'Medialog',
+              'Имя базы с адресными таблицами. Например: Medialog'),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<bool>(
+              initialValue: _integrated,
+              decoration: const InputDecoration(
+                labelText: 'Способ авторизации',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: true, child: Text('Windows Authentication')),
+                DropdownMenuItem(value: false, child: Text('SQL Server Authentication')),
+              ],
+              onChanged: (value) => setState(() {
+                _integrated = value ?? true;
+                _testMessage = null;
+              }),
+            ),
+            const SizedBox(height: 8),
+            if (_integrated)
+              const Text(
+                'Используется текущая учётная запись Windows. Она должна иметь разрешение на вход в SQL Server и доступ к выбранной базе.',
+              )
+            else ...[
+              _field(_username, 'Логин', 'например, sa или medialog_user',
+                'Имя пользователя, созданного в SQL Server.'),
+              const SizedBox(height: 8),
+              _field(_password, 'Пароль', 'Введите пароль',
+                'Пароль пользователя SQL Server.', obscure: true),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _rememberPassword,
+                onChanged: (value) => setState(() => _rememberPassword = value ?? false),
+                title: const Text('Сохранить пароль на этом компьютере'),
+                subtitle: const Text('Пароль будет храниться в защищённом хранилище Windows.'),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+            const SizedBox(height: 8),
+            const Text(
+              r'Важно: формат сервера .\SQLEXPRESS напрямую не поддерживается. Для именованного экземпляра укажи его TCP-порт. Его можно узнать в SQL Server Configuration Manager.',
+              style: TextStyle(fontSize: 12),
+            ),
+            if (_testMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(_testMessage!, style: TextStyle(
+                color: _testSucceeded
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error,
+              )),
+            ],
+          ],
         ),
       ),
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _testing ? null : () => Navigator.pop(context),
         child: const Text('Отмена'),
       ),
+      OutlinedButton.icon(
+        onPressed: _testing ? null : _testConnection,
+        icon: _testing
+            ? const SizedBox(width: 16, height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.wifi_tethering),
+        label: const Text('Проверить подключение'),
+      ),
       FilledButton(
-        onPressed: () => Navigator.pop(context, _input.text),
+        onPressed: _testing ? null : () {
+          final validation = _validate();
+          if (validation != null) {
+            setState(() { _testMessage = validation; _testSucceeded = false; });
+            return;
+          }
+          Navigator.pop(context, _result());
+        },
         child: const Text('Подключиться'),
       ),
     ],

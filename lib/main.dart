@@ -121,7 +121,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       }
       final service = MssqlAddressDataDiagnostics(db);
       final summary = await service.loadSummary();
-      await _saveConnection(result);
+      final saveWarning = await _saveConnection(result);
       final old = _database;
       _database = db;
       _diagnostics = service;
@@ -131,7 +131,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
       if (old != null) await old.close();
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() {
+        _busy = false;
+        _error = saveWarning;
+      });
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
@@ -607,18 +610,26 @@ class _ConnectionFormResult {
       '"' + value.replaceAll('"', '""') + '"';
 }
 
-Future<void> _saveConnection(_ConnectionFormResult result) async {
-  final preferences = SharedPreferencesAsync();
-  await preferences.setString('sql.server', result.server);
-  await preferences.setString('sql.port', result.port);
-  await preferences.setString('sql.database', result.database);
-  await preferences.setBool('sql.integrated', result.integrated);
-  await preferences.setString('sql.username', result.username);
-  const secureStorage = FlutterSecureStorage();
-  if (!result.integrated && result.rememberPassword) {
-    await secureStorage.write(key: _passwordStorageKey, value: result.password);
-  } else {
-    await secureStorage.delete(key: _passwordStorageKey);
+Future<String?> _saveConnection(_ConnectionFormResult result) async {
+  try {
+    final preferences = SharedPreferencesAsync();
+    await preferences.setString('sql.server', result.server);
+    await preferences.setString('sql.port', result.port);
+    await preferences.setString('sql.database', result.database);
+    await preferences.setBool('sql.integrated', result.integrated);
+    await preferences.setString('sql.username', result.username);
+    const secureStorage = FlutterSecureStorage();
+    if (!result.integrated && result.rememberPassword) {
+      await secureStorage.write(
+        key: _passwordStorageKey,
+        value: result.password,
+      );
+    } else {
+      await secureStorage.delete(key: _passwordStorageKey);
+    }
+    return null;
+  } catch (error) {
+    return 'Подключение установлено, но настройки не удалось сохранить: $error';
   }
 }
 

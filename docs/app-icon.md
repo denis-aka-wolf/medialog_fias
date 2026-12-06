@@ -12,7 +12,7 @@
 
 ## Использование
 
-- В документации использовать PNG: `![Иконка Medialog ФИАС](../docs/branding/fias-app-icon.png)`.
+- В документации использовать PNG: `![Иконка Medialog ФИАС](branding/fias-app-icon.png)`.
 - Для Flutter UI подключить PNG как asset в секции `flutter.assets` файла `pubspec.yaml`.
 - Для Windows desktop runner использовать ICO как ресурс значка приложения (`windows/runner/resources/app_icon.ico`), затем пересобрать runner.
 - В автономный worker пакет deploy копирует оба файла из `docs/branding/` в `assets/branding/`, чтобы иконка сопровождала релиз и была доступна для установщика/ярлыков.

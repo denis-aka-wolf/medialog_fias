@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -81,12 +81,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       final schema = await MedialogSchemaInspector(db).inspect();
       if (schema.missingTables.isNotEmpty || schema.missingColumns.isNotEmpty) {
         final missing = <String>[
-          ...schema.missingTables.map((v) => 'Таблица: ' + v),
+          ...schema.missingTables.map((v) => 'Таблица: $v'),
           ...schema.missingColumns.entries.map(
-            (v) => v.key + ': ' + v.value.join(', '),
+            (v) => '${v.key}: ${v.value.join(', ')}',
           ),
         ];
-        throw StateError('Схема базы не подходит:\n' + missing.join('\n'));
+        throw StateError('Схема базы не подходит:\n${missing.join('\n')}');
       }
       final service = MssqlAddressDataDiagnostics(db);
       final summary = await service.loadSummary();
@@ -100,11 +100,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
       if (old != null) await old.close();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _error = saveWarning;
         });
+      }
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
@@ -397,15 +398,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         leading: const Icon(Icons.copy_all),
                         title: Text(r.name ?? 'Без названия'),
                         subtitle: Text(
-                          r.tableName +
-                              ' · ID ' +
-                              r.recordId.toString() +
-                              '\n' +
-                              kind +
-                              ': ' +
-                              r.duplicateValue +
-                              ' · в группе: ' +
-                              r.groupSize.toString(),
+                          '${r.tableName} · ID ${r.recordId}\n'
+                          '$kind: ${r.duplicateValue} · в группе: ${r.groupSize}',
                         ),
                         isThreeLine: true,
                       ),
@@ -462,42 +456,31 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                               ],
                             ),
                             Text(
-                              r.tableName +
-                                  ' · внутренний ID ' +
-                                  r.recordId.toString(),
+                              '${r.tableName} · внутренний ID ${r.recordId}',
                             ),
                             if (r.contextName != null)
                               Text(
-                                'Родитель: ' +
-                                    r.contextName! +
-                                    ' · OBJECTID ' +
-                                    (r.contextObjectId?.toString() ?? '—'),
+                                'Родитель: ${r.contextName} · OBJECTID '
+                                '${r.contextObjectId ?? '—'}',
                               ),
                             const Divider(),
                             if (r.hasCandidate) ...[
                               const Text('Возможное соответствие в ФИАС'),
                               Text(
-                                (r.candidateName ?? 'Без названия') +
-                                    ' ' +
-                                    (r.candidateShortName ?? ''),
+                                '${r.candidateName ?? 'Без названия'} '
+                                '${r.candidateShortName ?? ''}',
                                 style: Theme.of(context).textTheme.titleSmall,
                               ),
                               Text(
-                                'OBJECTID ' +
-                                    (r.candidateObjectId?.toString() ?? '—') +
-                                    ' · AOGUID ' +
-                                    (r.candidateAoguid ?? '—'),
+                                'OBJECTID ${r.candidateObjectId ?? '—'} '
+                                '· AOGUID ${r.candidateAoguid ?? '—'}',
                               ),
                               Text(
-                                'PARENTOBJID ' +
-                                    (r.candidateParentObjectId?.toString() ??
-                                        '—'),
+                                'PARENTOBJID ${r.candidateParentObjectId ?? '—'}',
                               ),
                               Text(
-                                'Оценка ' +
-                                    (r.matchScore?.toString() ?? '—') +
-                                    ' · ' +
-                                    (r.matchReason ?? ''),
+                                'Оценка ${r.matchScore ?? '—'} · '
+                                '${r.matchReason ?? ''}',
                               ),
                             ] else
                               const Text(
@@ -521,7 +504,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text('Загружено: ' + loaded.toString()),
+        Text('Загружено: $loaded'),
         const SizedBox(width: 12),
         OutlinedButton(
           onPressed: _busy ? null : action,
@@ -920,7 +903,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _authMode,
+              initialValue: _authMode,
               decoration: const InputDecoration(
                 labelText: 'Способ авторизации',
                 border: OutlineInputBorder(),

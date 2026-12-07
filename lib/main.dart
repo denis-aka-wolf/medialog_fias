@@ -113,12 +113,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
+      final connectionError = await db.describeConnectionFailure(e);
       try {
         await db.close();
       } catch (_) {
         // Preserve the original connection error.
       }
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = connectionError);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -769,7 +770,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       if (mounted) {
         setState(() {
           _testSucceeded = false;
-          _testMessage = db.describeConnectionFailure(error);
+          _testMessage = await db.describeConnectionFailure(error);
         });
       }
     } finally {
@@ -812,10 +813,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
           _testMessage = 'Подключение успешно. Сервер и база доступны.';
         });
     } catch (error) {
+      final details = await db.describeConnectionFailure(error);
       if (mounted)
         setState(() {
           _testSucceeded = false;
-          _testMessage = error.toString();
+          _testMessage = details;
         });
     } finally {
       try {

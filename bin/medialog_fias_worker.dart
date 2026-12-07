@@ -25,12 +25,28 @@ Future<void> main(List<String> arguments) async {
       await _checkCatalog();
       break;
     case WorkerCommand.runOnce:
-      stderr.writeln(
-        'Запуск обновления пока недоступен: SQL-адаптер транзакционного '
-        'импорта адресных данных ещё не реализован. База данных не изменялась.',
-      );
-      exitCode = 78;
+      await _runOnce();
       break;
+  }
+}
+
+Future<void> _runOnce() async {
+  try {
+    final settings = await AppSettingsService().load();
+    stdout.writeln('Общие настройки прочитаны:');
+    stdout.writeln('SQL Server: ${settings.sqlServer}');
+    stdout.writeln('База данных: ${settings.sqlDatabase}');
+    stdout.writeln(
+      'Legacy TLS login: ${settings.allowLegacyTlsLogin ? "разрешён" : "запрещён"}',
+    );
+    stderr.writeln(
+      'Импорт пока недоступен: SQL-адаптер транзакционного импорта адресных '
+      'данных ещё не реализован. База данных не изменялась.',
+    );
+    exitCode = 78;
+  } catch (error) {
+    stderr.writeln('Не удалось прочитать общие настройки: $error');
+    exitCode = 1;
   }
 }
 

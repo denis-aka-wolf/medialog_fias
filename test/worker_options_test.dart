@@ -35,6 +35,24 @@ void main() {
       );
     });
 
+    test('распознаёт короткие псевдонимы команд', () {
+      expect(WorkerOptions.parse(const ['-c']).command, WorkerCommand.checkCatalog);
+      expect(WorkerOptions.parse(const ['-o']).command, WorkerCommand.runOnce);
+      expect(WorkerOptions.parse(const ['-s']).command, WorkerCommand.runOnce);
+      expect(WorkerOptions.parse(const ['-v']).command, WorkerCommand.version);
+      expect(WorkerOptions.parse(const ['-h']).command, WorkerCommand.help);
+    });
+
+    test('показывает справку выбранной команды', () {
+      final options = WorkerOptions.parse(const ['--check-catalog', '--help']);
+      expect(options.command, WorkerCommand.help);
+      expect(options.helpFor, WorkerCommand.checkCatalog);
+      expect(
+        WorkerOptions.usageFor(options.helpFor),
+        contains('VPN'),
+      );
+    });
+
     test('отклоняет неизвестные аргументы', () {
       expect(
         () => WorkerOptions.parse(const ['--unknown']),
@@ -47,6 +65,11 @@ void main() {
         () => WorkerOptions.parse(const ['--once', '--check-catalog']),
         throwsFormatException,
       );
+    });
+
+    test('общая справка содержит короткие псевдонимы и сетевое пояснение', () {
+      expect(WorkerOptions.usage, contains('--check-catalog, -c'));
+      expect(WorkerOptions.usage, contains('VPN'));
     });
 
     test('справка предупреждает о пока отключённом импорте', () {

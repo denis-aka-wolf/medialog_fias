@@ -1,4 +1,4 @@
-import 'package:mssql_native/mssql_native.dart';
+import 'sql_server_bridge_client.dart';
 
 import '../domain/fias_release.dart';
 import 'mssql_database.dart';

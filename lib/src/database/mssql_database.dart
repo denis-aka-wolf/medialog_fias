@@ -12,10 +12,23 @@ class MssqlDatabase {
   MssqlConnection? _connection;
 
   static Future<void>? _runtimeInitialization;
-  static bool? _runtimeLegacyTlsMode;
+  static bool _legacyTlsLoginEnabled = false;
   static int _activeConnections = 0;
 
   bool get isConnected => _connection != null;
+
+  /// Признак ошибки старого TLS Login Handshake, которую сам драйвер
+  /// диагностирует отдельным текстом. Не реагируем на общий code=20002:
+  /// он также возникает при неверном адресе, порте и других сбоях.
+  static bool isLegacyTlsLoginFailure(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('tls 1.0') &&
+        (message.contains('login handshake') ||
+            message.contains('login packet')) &&
+        (message.contains('sql server 2014') ||
+            message.contains('without the tls 1.2 update') ||
+            message.contains('tls 1.2 update'));
+  }
 
   /// Adds native-driver details to a connection error without exposing
   /// credentials or the connection string.
@@ -69,7 +82,7 @@ class MssqlDatabase {
           'TLS в сборке: ${diagnostics.tlsAvailable ? 'доступен' : 'недоступен'}',
         )
         ..writeln(
-          'Совместимость TLS 1.0: ${MssqlRuntime.instance.allowLegacyTlsLogin ? 'включена' : 'выключена'}',
+          'Совместимость старого TLS Login Handshake: ${_legacyTlsLoginEnabled ? 'автоматически включена' : 'не потребовалась'}',
         )
         ..writeln('sybdb: ${diagnostics.sybdbPath}')
         ..writeln('handlers: ${diagnostics.handlersPath}');
@@ -84,7 +97,30 @@ class MssqlDatabase {
   Future<void> connect() async {
     if (_connection != null) return;
 
-    await _ensureRuntimeMode();
+    await _ensureRuntime();
+    try {
+      await _openConnection();
+    } on Object catch (error) {
+      if (_legacyTlsLoginEnabled || !isLegacyTlsLoginFailure(error)) {
+        rethrow;
+      }
+
+      // Legacy TLS разрешается только после точного распознавания причины.
+      // Нельзя переключать процессный runtime, пока существуют другие сессии.
+      if (_activeConnections > 0) {
+        throw StateError(
+          'SQL Server требует устаревший TLS Login Handshake, но в приложении '
+          'уже открыто другое подключение. Закрой остальные подключения и '
+          'повтори операцию.',
+        );
+      }
+
+      await _enableLegacyTlsLogin();
+      await _openConnection();
+    }
+  }
+
+  Future<void> _openConnection() async {
     final connection = settings.integratedSecurity
         ? await MssqlConnection.connectIntegrated(
             host: settings.host,
@@ -102,33 +138,46 @@ class MssqlDatabase {
     _activeConnections++;
   }
 
-  Future<void> _ensureRuntimeMode() async {
-    final requestedMode = settings.allowLegacyTlsLogin;
+  Future<void> _ensureRuntime() async {
     final initialization = _runtimeInitialization;
     if (initialization != null) {
       await initialization;
-      if (_runtimeLegacyTlsMode == requestedMode) return;
-      if (_activeConnections > 0) {
-        throw StateError(
-          'Режим TLS нельзя изменить при открытых подключениях. '
-          'Закрой все подключения и перезапусти приложение.',
-        );
-      }
-      await MssqlRuntime.instance.shutdown();
-      _runtimeInitialization = null;
-      _runtimeLegacyTlsMode = null;
+      return;
     }
 
-    final nextInitialization = MssqlRuntime.instance.initialize(
-      allowLegacyTlsLogin: requestedMode,
-    );
+    final nextInitialization = MssqlRuntime.instance.initialize();
     _runtimeInitialization = nextInitialization;
-    _runtimeLegacyTlsMode = requestedMode;
     try {
       await nextInitialization;
     } catch (_) {
       _runtimeInitialization = null;
-      _runtimeLegacyTlsMode = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _enableLegacyTlsLogin() async {
+    if (_activeConnections > 0) {
+      throw StateError(
+        'Нельзя изменить режим TLS при открытых подключениях.',
+      );
+    }
+    final initialization = _runtimeInitialization;
+    if (initialization != null) {
+      await initialization;
+      await MssqlRuntime.instance.shutdown();
+    }
+    _runtimeInitialization = null;
+    _legacyTlsLoginEnabled = false;
+
+    final nextInitialization = MssqlRuntime.instance.initialize(
+      allowLegacyTlsLogin: true,
+    );
+    _runtimeInitialization = nextInitialization;
+    try {
+      await nextInitialization;
+      _legacyTlsLoginEnabled = true;
+    } catch (_) {
+      _runtimeInitialization = null;
       rethrow;
     }
   }
@@ -174,6 +223,6 @@ class MssqlDatabase {
     }
     await MssqlRuntime.instance.shutdown();
     _runtimeInitialization = null;
-    _runtimeLegacyTlsMode = null;
+    _legacyTlsLoginEnabled = false;
   }
 }

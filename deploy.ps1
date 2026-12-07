@@ -17,7 +17,7 @@ $WorkerVersionSource = Join-Path $RepoRoot 'lib/src/worker_version.dart'
 $SqlBridgeProject = Join-Path $RepoRoot 'tools/sql_server_bridge/Medialog.SqlBridge.csproj'
 $SqlBridgePublishDir = Join-Path $RepoRoot 'tools/sql_server_bridge/bin/Release/net10.0-windows/win-x64/publish'
 $WorkerRelativePath = 'bin/medialog_fias_worker.exe'
-$DesktopRelativePath = 'desktop/medialog_fias.exe'
+$DesktopRelativePath = 'medialog_fias.exe'
 $DeploymentReadyForCleanup = $false
 $CommitCreated = $false
 
@@ -122,14 +122,13 @@ try {
         New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
         Copy-Item -Path (Join-Path $BuildBundleDir '*') -Destination $stagingDir -Recurse -Force
 
-        # GUI публикуется отдельным каталогом со всеми файлами Flutter runner.
-        # Копировать нужно весь каталог, а не только medialog_fias.exe.
-        $desktopReleaseDir = Join-Path $stagingDir 'desktop'
-        New-Item -ItemType Directory -Path $desktopReleaseDir -Force | Out-Null
-        Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $desktopReleaseDir -Recurse -Force
+        # Клиент Flutter и все его runtime-файлы размещаются в корне релиза.
+        # Это позволяет запускать приложение непосредственно из каталога версии.
+        Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $stagingDir -Recurse -Force
         Copy-Item -LiteralPath $builtSqlBridge -Destination (Join-Path $stagingDir 'Medialog.SqlBridge.exe') -Force
 
-        # SQL bridge лежит в корне релиза: его находят и GUI, и worker.
+        # SQL bridge лежит в корне релиза: GUI находит его рядом с собой,
+        # worker находит через каталог родительского уровня.
         # Нативные DLL worker оставляем в штатном каталоге bundle/lib.
         # Не копируем их в корень релиза: Dart runtime использует исходную структуру bundle.
 

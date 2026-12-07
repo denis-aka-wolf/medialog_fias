@@ -26,7 +26,7 @@ internal static class Program
             string id = "";
             try
             {
-                request = JsonDocument.Parse(line).RootElement;
+                using var document = JsonDocument.Parse(line);\n                request = document.RootElement;
                 id = GetString(request, "id") ?? "";
                 var method = GetString(request, "method")
                     ?? throw new InvalidOperationException("Request method is missing.");
@@ -131,7 +131,8 @@ internal static class Program
                 if (!OperatingSystem.IsWindows())
                     throw new PlatformNotSupportedException("Windows account impersonation is available only on Windows.");
 
-                if (!LogonUser(user, domain, password, 2, 0, out var token))
+                // NEW_CREDENTIALS uses the supplied identity for outbound network authentication
+                // without requiring that account to have local interactive logon rights.\n                if (!LogonUser(user, domain, password, 9, 3, out var token))
                     throw new InvalidOperationException(
                         $"Windows sign-in failed (Win32 error {Marshal.GetLastWin32Error()}). " +
                         "Check the account name, password and logon rights.");

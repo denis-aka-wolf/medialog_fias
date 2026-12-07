@@ -72,7 +72,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _busy = true;
       _error = null;
     });
-    final db = result.testedDatabase ??
+    final db =
+        result.testedDatabase ??
         MssqlDatabase(
           SqlServerSettings(
             connectionString: result.connectionString,

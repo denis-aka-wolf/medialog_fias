@@ -249,7 +249,7 @@ class MssqlSession {
     if (T == int && value is num) return value.toInt() as T;
     if (T == double && value is num) return value.toDouble() as T;
     if (T == String) return value.toString() as T;
-    if (value is T) return value;
+    if (value is T) return value as T;
     return value as T;
   }
 

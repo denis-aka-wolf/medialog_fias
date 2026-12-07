@@ -26,7 +26,8 @@ internal static class Program
             string id = "";
             try
             {
-                using var document = JsonDocument.Parse(line);\n                request = document.RootElement;
+                using var document = JsonDocument.Parse(line);
+                request = document.RootElement;
                 id = GetString(request, "id") ?? "";
                 var method = GetString(request, "method")
                     ?? throw new InvalidOperationException("Request method is missing.");

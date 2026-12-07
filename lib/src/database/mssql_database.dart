@@ -13,10 +13,6 @@ class MssqlDatabase {
 
   bool get isConnected => _connection != null;
 
-  /// Kept temporarily for source compatibility with older UI code.
-  /// Microsoft.Data.SqlClient does not use the removed mssql_native TLS mode.
-  bool get usedLegacyTlsLogin => false;
-
   /// Добавляет безопасную диагностику подключения, не раскрывая пароли.
   Future<String> describeConnectionFailure(Object error) async {
     final message = StringBuffer(error.toString())

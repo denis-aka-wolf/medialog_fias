@@ -17,6 +17,9 @@ class MssqlDatabase {
 
   bool get isConnected => _connection != null;
 
+  /// Whether this process had to use the old-server login compatibility mode.
+  bool get usedLegacyTlsLogin => _legacyTlsLoginEnabled;
+
   /// Признак ошибки старого TLS Login Handshake, которую сам драйвер
   /// диагностирует отдельным текстом. Не реагируем на общий code=20002:
   /// он также возникает при неверном адресе, порте и других сбоях.
@@ -207,9 +210,29 @@ class MssqlDatabase {
     final value = _connection;
     _connection = null;
     if (value != null) {
-      await value.close();
-      _activeConnections--;
+      try {
+        await value.close();
+      } finally {
+        _activeConnections--;
+      }
     }
+
+    // The compatibility mode is process-wide. Restore the normal defaults
+    // as soon as the last legacy connection has been closed.
+    if (_activeConnections == 0 && _legacyTlsLoginEnabled) {
+      await _restoreDefaultRuntime();
+    }
+  }
+
+  Future<void> _restoreDefaultRuntime() async {
+    final initialization = _runtimeInitialization;
+    if (initialization != null) {
+      await initialization;
+      await MssqlRuntime.instance.shutdown();
+    }
+    _runtimeInitialization = null;
+    _legacyTlsLoginEnabled = false;
+    await _ensureRuntime();
   }
 
   /// Вызывается один раз при завершении приложения после закрытия соединений.

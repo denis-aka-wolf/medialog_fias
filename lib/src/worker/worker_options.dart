@@ -1,9 +1,10 @@
 enum WorkerCommand { help, version, checkCatalog, runOnce }
 
 class WorkerOptions {
-  const WorkerOptions(this.command);
+  const WorkerOptions(this.command, {this.helpFor});
 
   final WorkerCommand command;
+  final WorkerCommand? helpFor;
 
   static WorkerOptions parse(List<String> arguments) {
     if (arguments.isEmpty) {
@@ -11,14 +12,22 @@ class WorkerOptions {
     }
 
     WorkerCommand? selected;
+    var helpRequested = false;
+
     for (final argument in arguments) {
       final command = switch (argument) {
-        '--help' || '-h' => WorkerCommand.help,
-        '--version' => WorkerCommand.version,
-        '--check-catalog' => WorkerCommand.checkCatalog,
-        '--once' || '--scheduled' => WorkerCommand.runOnce,
+        '--help' || '-h' => null,
+        '--version' || '-v' => WorkerCommand.version,
+        '--check-catalog' || '-c' => WorkerCommand.checkCatalog,
+        '--once' || '-o' => WorkerCommand.runOnce,
+        '--scheduled' || '-s' => WorkerCommand.runOnce,
         _ => throw FormatException('Неизвестный аргумент: $argument'),
       };
+
+      if (argument == '--help' || argument == '-h') {
+        helpRequested = true;
+        continue;
+      }
 
       if (selected != null && selected != command) {
         throw const FormatException(
@@ -28,7 +37,69 @@ class WorkerOptions {
       selected = command;
     }
 
+    if (helpRequested) {
+      return WorkerOptions(
+        WorkerCommand.help,
+        helpFor: selected,
+      );
+    }
+
     return WorkerOptions(selected!);
+  }
+
+  static String usageFor(WorkerCommand? command) {
+    switch (command) {
+      case WorkerCommand.version:
+        return '''
+Команда --version (-v)
+
+Показывает версию Medialog FIAS Worker.
+
+Использование:
+  medialog_fias_worker.exe --version
+  medialog_fias_worker.exe -v
+''';
+      case WorkerCommand.checkCatalog:
+        return '''
+Команда --check-catalog (-c)
+
+Проверяет доступность официального каталога выпусков ФНС и показывает
+сведения о последнем опубликованном выпуске. Команда не скачивает архив
+и не обращается к базе данных.
+
+Использование:
+  medialog_fias_worker.exe --check-catalog
+  medialog_fias_worker.exe -c
+
+Требования:
+  Доступ к fias.nalog.ru по HTTPS (порт TCP 443).
+  VPN, прокси, антивирус или сетевой фильтр не должны блокировать соединение.
+
+Если соединение не устанавливается, проверьте доступность сайта без VPN
+и настройки прокси/межсетевого экрана. Ошибка сети не означает, что обновлений
+нет: команда завершится с ненулевым кодом возврата.
+''';
+      case WorkerCommand.runOnce:
+        return '''
+Команда --once (-o)
+
+Выполняет один цикл фонового обновления. Псевдоним --scheduled (-s)
+предназначен для запуска Планировщиком Windows.
+
+Использование:
+  medialog_fias_worker.exe --once
+  medialog_fias_worker.exe -o
+  medialog_fias_worker.exe --scheduled
+  medialog_fias_worker.exe -s
+
+Внимание:
+  Импорт адресных данных пока не реализован. Команда проверяет настройки
+  и завершает работу с кодом 78, не изменяя базу данных.
+''';
+      case WorkerCommand.help:
+      case null:
+        return usage;
+    }
   }
 
   static const usage = '''
@@ -36,15 +107,32 @@ Medialog FIAS Worker
 
 Использование:
   medialog_fias_worker.exe --help
+  medialog_fias_worker.exe -h
   medialog_fias_worker.exe --version
+  medialog_fias_worker.exe -v
   medialog_fias_worker.exe --check-catalog
+  medialog_fias_worker.exe -c
   medialog_fias_worker.exe --once
+  medialog_fias_worker.exe -o
   medialog_fias_worker.exe --scheduled
+  medialog_fias_worker.exe -s
 
 Команды:
-  --check-catalog  Проверить доступность каталога ФНС и показать последний выпуск.
-  --once           Выполнить один цикл обновления.
-  --scheduled      Режим запуска Планировщиком Windows (эквивалент --once).
+  --help, -h             Показать общую справку.
+  --version, -v          Показать версию worker.
+  --check-catalog, -c    Проверить каталог выпусков ФНС.
+  --once, -o             Выполнить один цикл обновления.
+  --scheduled, -s        Запуск из Планировщика Windows (эквивалент --once).
+
+Для справки по конкретной команде добавьте --help или -h:
+  medialog_fias_worker.exe --check-catalog --help
+  medialog_fias_worker.exe --once -h
+
+Сетевой доступ:
+  Проверка каталога требует HTTPS-доступа к fias.nalog.ru (TCP 443).
+  Если сайт недоступен при включённом VPN, отключите VPN либо настройте
+  исключение для fias.nalog.ru. Ошибка подключения не означает отсутствие
+  новых выпусков.
 
 Внимание: цикл применения данных пока отключён до реализации и интеграционной
 проверки SQL-адаптера импорта. Команда --once не изменяет базу данных.

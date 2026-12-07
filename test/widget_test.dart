@@ -11,7 +11,9 @@ void main() {
     expect(find.text('Отсутствующие связи'), findsOneWidget);
   });
 
-  testWidgets('показывает диалог подключения до завершения чтения настроек', (tester) async {
+  testWidgets('показывает диалог подключения до завершения чтения настроек', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MedialogFiasApp());
     await tester.tap(find.text('Подключить SQL Server'));
     await tester.pump();

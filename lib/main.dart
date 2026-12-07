@@ -581,14 +581,16 @@ Future<String?> _saveConnection(
   AppSettingsService settingsService,
 ) async {
   try {
-    await settingsService.save(AppSettings(
-      sqlServer: result.server,
-      sqlPort: result.port,
-      sqlDatabase: result.database,
-      sqlIntegratedSecurity: result.integrated,
-      sqlUsername: result.username,
-      allowLegacyTlsLogin: result.allowLegacyTlsLogin,
-    ));
+    await settingsService.save(
+      AppSettings(
+        sqlServer: result.server,
+        sqlPort: result.port,
+        sqlDatabase: result.database,
+        sqlIntegratedSecurity: result.integrated,
+        sqlUsername: result.username,
+        allowLegacyTlsLogin: result.allowLegacyTlsLogin,
+      ),
+    );
     if (!result.integrated && result.rememberPassword) {
       await settingsService.savePassword(result.password);
     } else {
@@ -876,7 +878,9 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 _allowLegacyTlsLogin = value ?? false;
                 _testMessage = null;
               }),
-              title: const Text('Совместимость со старыми SQL Server (TLS 1.0)'),
+              title: const Text(
+                'Совместимость со старыми SQL Server (TLS 1.0)',
+              ),
               subtitle: const Text(
                 'Включай только для серверов без поддержки TLS 1.2. Настройка действует для GUI и worker.',
               ),

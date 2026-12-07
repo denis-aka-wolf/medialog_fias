@@ -20,7 +20,7 @@
       },
       "problemMatcher": "$msCompile",
       "presentation": {
-        "reveal": "silent",
+        "reveal": "always",
         "panel": "dedicated",
         "clear": false
       }

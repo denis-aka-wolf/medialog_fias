@@ -68,12 +68,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     String? savedPassword;
     try {
       saved = await _settingsService.load();
-      if (!saved.sqlIntegratedSecurity) {
-        savedPassword = await _settingsService.loadPassword();
-      }
     } catch (error) {
-      if (mounted) setState(() => _error = 'Не удалось прочитать общие настройки: $error');
+      if (mounted) {
+        setState(() => _error = 'Не удалось прочитать общие настройки: $error');
+      }
       saved = const AppSettings();
+    }
+    if (!saved.sqlIntegratedSecurity) {
+      try {
+        savedPassword = await _settingsService.loadPassword();
+      } catch (error) {
+        if (mounted) {
+          setState(() => _error = 'Не удалось расшифровать сохранённый пароль: $error');
+        }
+      }
     }
     final initial = _SavedConnection(
       server: saved.sqlServer,
@@ -897,6 +905,20 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
             if (_testMessage != null) ...[
               const SizedBox(height: 12),
+              if (!_allowLegacyTlsLogin && _isLegacyTlsError(_testMessage!))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _testing
+                        ? null
+                        : () {
+                            setState(() => _allowLegacyTlsLogin = true);
+                            _testConnection();
+                          },
+                    icon: const Icon(Icons.security),
+                    label: const Text('Повторить в режиме совместимости'),
+                  ),
+                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -957,4 +979,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       ),
     ],
   );
+}
+
+bool _isLegacyTlsError(String message) {
+  final value = message.toLowerCase();
+  return value.contains('tls 1.0') ||
+      value.contains('legacytlslogin') ||
+      (value.contains('tds 7.4') && value.contains('handshake'));
 }

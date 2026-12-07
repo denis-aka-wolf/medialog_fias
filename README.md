@@ -88,7 +88,7 @@ flutter test
 flutter run -d windows
 ```
 
-Сначала собери встроенный SQL bridge: `dotnet publish .\\tools\\sql_server_bridge\\Medialog.SqlBridge.csproj -c Release -r win-x64 --self-contained true`. Затем запусти `flutter run -d windows`. В приложении укажи сервер, порт, базу и способ авторизации. Поддерживаются текущая Windows-учётная запись, другая Windows-учётная запись и SQL Server Authentication. Пароли по желанию сохраняются в DPAPI-хранилище Windows.
+Сначала собери встроенный SQL bridge: `dotnet publish .\tools\sql_server_bridge\Medialog.SqlBridge.csproj -c Release -r win-x64 --self-contained true`. Затем запусти `flutter run -d windows`. В приложении укажи сервер, порт, базу и способ авторизации. Поддерживаются текущая Windows-учётная запись, другая Windows-учётная запись и SQL Server Authentication. Пароли по желанию сохраняются в DPAPI-хранилище Windows.
 
 ## Документация
 

@@ -99,7 +99,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     try {
       input = InputFileStream(archiveFile.path);
       final archive = ZipDecoder().decodeStream(input, verify: true);
-      if (archive.length == 0) {
+      if (archive.isEmpty) {
         throw const FiasPackageProcessingException(
           'ZIP-архив не содержит файлов.',
         );

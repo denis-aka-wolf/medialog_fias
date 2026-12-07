@@ -14,6 +14,8 @@ $VersionFile = Join-Path $RepoRoot '.version'
 $PubspecFile = Join-Path $RepoRoot 'pubspec.yaml'
 $WorkerSource = Join-Path $RepoRoot 'bin/medialog_fias_worker.dart'
 $WorkerVersionSource = Join-Path $RepoRoot 'lib/src/worker_version.dart'
+$SqlBridgeProject = Join-Path $RepoRoot 'tools/sql_server_bridge/Medialog.SqlBridge.csproj'
+$SqlBridgePublishDir = Join-Path $RepoRoot 'tools/sql_server_bridge/bin/Release/net10.0-windows/win-x64/publish'
 $WorkerRelativePath = 'bin/medialog_fias_worker.exe'
 $DesktopRelativePath = 'desktop/medialog_fias.exe'
 $DeploymentReadyForCleanup = $false
@@ -92,6 +94,7 @@ try {
         # Предупреждения и ошибки анализатора по-прежнему завершают сборку с ошибкой.
         Invoke-Checked 'flutter' @('analyze', '--no-fatal-infos') 'Static analysis'
         Invoke-Checked 'flutter' @('test') 'Run unit tests'
+        Invoke-Checked 'dotnet' @('publish', $SqlBridgeProject, '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true') 'Build bundled Microsoft SQL Server bridge'
         Invoke-Checked 'dart' @('build', 'cli', "--target=$WorkerSource", "--output=$BuildOutputDir") 'Build standalone worker'
         Invoke-Checked 'flutter' @('build', 'windows', '--release') 'Build Windows desktop application'
 
@@ -99,6 +102,8 @@ try {
         $builtDesktop = Join-Path $DesktopBuildDir 'medialog_fias.exe'
         if (-not (Test-Path -LiteralPath $builtDesktop -PathType Leaf)) { throw "Desktop EXE not found: $builtDesktop" }
         if (-not (Test-Path -LiteralPath $builtWorker -PathType Leaf)) { throw "Worker EXE not found: $builtWorker" }
+        $builtSqlBridge = Join-Path $SqlBridgePublishDir 'Medialog.SqlBridge.exe'
+        if (-not (Test-Path -LiteralPath $builtSqlBridge -PathType Leaf)) { throw "SQL Server bridge EXE not found: $builtSqlBridge" }
         Write-Host ''
         Write-Host '==> Verify the built EXE' -ForegroundColor Cyan
         & $builtWorker '--help' | Out-Null
@@ -120,7 +125,9 @@ try {
         $desktopReleaseDir = Join-Path $stagingDir 'desktop'
         New-Item -ItemType Directory -Path $desktopReleaseDir -Force | Out-Null
         Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $desktopReleaseDir -Recurse -Force
+        Copy-Item -LiteralPath $builtSqlBridge -Destination (Join-Path $stagingDir 'Medialog.SqlBridge.exe') -Force
 
+        # SQL bridge лежит в корне релиза: его находят и GUI, и worker.
         # Нативные DLL worker оставляем в штатном каталоге bundle/lib.
         # Не копируем их в корень релиза: Dart runtime использует исходную структуру bundle.
 

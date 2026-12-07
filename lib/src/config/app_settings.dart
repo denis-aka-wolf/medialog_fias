@@ -6,7 +6,6 @@ class AppSettings {
     this.sqlDatabase = 'Medialog',
     this.sqlIntegratedSecurity = true,
     this.sqlUsername = '',
-    this.allowLegacyTlsLogin = false,
     this.schedule = const <String, Object?>{},
   });
 
@@ -15,11 +14,6 @@ class AppSettings {
   final String sqlDatabase;
   final bool sqlIntegratedSecurity;
   final String sqlUsername;
-
-  /// Legacy field retained when reading older settings files. The connection
-  /// layer now detects the required compatibility mode automatically.
-  @Deprecated('TLS login compatibility is detected automatically.')
-  final bool allowLegacyTlsLogin;
 
   /// Reserved for the shared Windows Task Scheduler configuration.
   final Map<String, Object?> schedule;
@@ -30,7 +24,6 @@ class AppSettings {
     sqlDatabase: json['sqlDatabase'] as String? ?? 'Medialog',
     sqlIntegratedSecurity: json['sqlIntegratedSecurity'] as bool? ?? true,
     sqlUsername: json['sqlUsername'] as String? ?? '',
-    allowLegacyTlsLogin: json['allowLegacyTlsLogin'] as bool? ?? false,
     schedule: (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
   );
@@ -51,7 +44,6 @@ class AppSettings {
     String? sqlDatabase,
     bool? sqlIntegratedSecurity,
     String? sqlUsername,
-    bool? allowLegacyTlsLogin,
     Map<String, Object?>? schedule,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
@@ -60,7 +52,6 @@ class AppSettings {
     sqlIntegratedSecurity:
         sqlIntegratedSecurity ?? this.sqlIntegratedSecurity,
     sqlUsername: sqlUsername ?? this.sqlUsername,
-    allowLegacyTlsLogin: allowLegacyTlsLogin ?? this.allowLegacyTlsLogin,
     schedule: schedule ?? this.schedule,
   );
 }

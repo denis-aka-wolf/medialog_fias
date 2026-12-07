@@ -13,6 +13,7 @@ class AppSettingsService {
 
   static const settingsFileName = 'settings.json';
   static const credentialsFileName = 'credentials.dpapi';
+  static const windowsCredentialsFileName = 'windows_credentials.dpapi';
 
   Future<Directory> get directory async {
     final supplied = _directory;
@@ -39,6 +40,9 @@ class AppSettingsService {
 
   Future<File> get _credentialsFile async =>
       File('${(await directory).path}/$credentialsFileName');
+
+  Future<File> get _windowsCredentialsFile async =>
+      File('${(await directory).path}/$windowsCredentialsFileName');
 
   Future<AppSettings> load() async {
     final file = await _settingsFile;
@@ -79,6 +83,31 @@ class AppSettingsService {
     final encrypted = await file.readAsBytes();
     final clear = WindowsDpapi.unprotect(Uint8List.fromList(encrypted));
     return utf8.decode(clear);
+  }
+
+  Future<void> saveWindowsPassword(String password) async {
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Защищённое хранилище пароля доступно в Windows.');
+    }
+    final dir = await directory;
+    await dir.create(recursive: true);
+    final encrypted = WindowsDpapi.protect(
+      Uint8List.fromList(utf8.encode(password)),
+    );
+    await (await _windowsCredentialsFile).writeAsBytes(encrypted, flush: true);
+  }
+
+  Future<String?> loadWindowsPassword() async {
+    final file = await _windowsCredentialsFile;
+    if (!await file.exists()) return null;
+    final encrypted = await file.readAsBytes();
+    final clear = WindowsDpapi.unprotect(Uint8List.fromList(encrypted));
+    return utf8.decode(clear);
+  }
+
+  Future<void> clearWindowsPassword() async {
+    final file = await _windowsCredentialsFile;
+    if (await file.exists()) await file.delete();
   }
 
   Future<void> clearPassword() async {

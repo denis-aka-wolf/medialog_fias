@@ -101,12 +101,11 @@ internal static class Program
             ConnectTimeout = 15,
             PersistSecurityInfo = false,
 
-            // Diagnostic compatibility test: keep encryption optional, but bypass
-            // certificate-chain validation to distinguish certificate trust failures
-            // from TLS protocol/cipher negotiation failures. Do not treat this as the
-            // final production security policy.
-            Encrypt = false,
-            TrustServerCertificate = true
+            Encrypt = args.TryGetProperty("encrypt", out var encryptValue) &&
+                encryptValue.ValueKind == JsonValueKind.True,
+            TrustServerCertificate =
+                !args.TryGetProperty("trustServerCertificate", out var trustValue) ||
+                trustValue.ValueKind == JsonValueKind.True
         };
 
         if (authMode == "sqlServer")

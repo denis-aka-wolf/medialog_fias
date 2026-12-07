@@ -74,12 +74,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     });
     final db =
         result.testedDatabase ??
-        MssqlDatabase(
-          SqlServerSettings(
-            connectionString: result.connectionString,
-            allowLegacyTlsLogin: result.allowLegacyTlsLogin,
-          ),
-        );
+        MssqlDatabase(result.sqlSettings);
     try {
       await db.connect();
       await db.testConnection();
@@ -593,22 +588,15 @@ class _ConnectionFormResult {
   final bool integrated, rememberPassword, allowLegacyTlsLogin;
   final MssqlDatabase? testedDatabase;
 
-  String get connectionString {
-    final endpoint = port.isEmpty ? server : server + ',' + port;
-    final values = <String>[
-      'Server=' + _quote(endpoint),
-      'Database=' + _quote(database),
-      if (integrated)
-        'Integrated Security=true'
-      else ...[
-        'User Id=' + _quote(username),
-        'Password=' + _quote(password),
-      ],
-    ];
-    return values.join(';') + ';';
-  }
-
-  static String _quote(String value) => '"' + value.replaceAll('"', '""') + '"';
+  SqlServerSettings get sqlSettings => SqlServerSettings(
+    host: server,
+    port: port.isEmpty ? 1433 : int.parse(port),
+    database: database,
+    integratedSecurity: integrated,
+    username: username,
+    password: password,
+    allowLegacyTlsLogin: allowLegacyTlsLogin,
+  );
 }
 
 Future<String?> _saveConnection(
@@ -755,12 +743,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _testMessage = null;
       _testSucceeded = false;
     });
-    final db = MssqlDatabase(
-      SqlServerSettings(
-        connectionString: _result().connectionString,
-        allowLegacyTlsLogin: _allowLegacyTlsLogin,
-      ),
-    );
+    final db = MssqlDatabase(_result().sqlSettings);
     var handedOff = false;
     try {
       await db.connect();
@@ -801,12 +784,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _testing = true;
       _testMessage = null;
     });
-    final db = MssqlDatabase(
-      SqlServerSettings(
-        connectionString: _result().connectionString,
-        allowLegacyTlsLogin: _allowLegacyTlsLogin,
-      ),
-    );
+    final db = MssqlDatabase(_result().sqlSettings);
     try {
       await db.connect();
       await db.testConnection();

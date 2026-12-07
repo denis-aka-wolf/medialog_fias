@@ -90,9 +90,11 @@ try {
         if (Test-Path -LiteralPath $BuildOutputDir) { Remove-Item -LiteralPath $BuildOutputDir -Recurse -Force }
 
         Invoke-Checked 'flutter' @('pub', 'get') 'Get dependencies'
-        # В проекте пока есть только analyzer info-сообщения; они не блокируют релиз.
-        # Предупреждения и ошибки анализатора по-прежнему завершают сборку с ошибкой.
-        Invoke-Checked 'flutter' @('analyze', '--no-fatal-infos') 'Static analysis'
+        # Apply the SDK-provided fixes instead of leaving analyzer infos in the release.
+        Invoke-Checked 'dart' @('fix', '--apply') 'Apply Dart analyzer fixes'
+        Invoke-Checked 'dart' @('format', 'lib', 'test', 'bin') 'Format Dart source'
+        # A release must have a clean analyzer result, including info-level lints.
+        Invoke-Checked 'flutter' @('analyze', '--fatal-infos') 'Static analysis'
         Invoke-Checked 'flutter' @('test') 'Run unit tests'
         Invoke-Checked 'dotnet' @('publish', $SqlBridgeProject, '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true') 'Build bundled Microsoft SQL Server bridge'
         Invoke-Checked 'dart' @('build', 'cli', "--target=$WorkerSource", "--output=$BuildOutputDir") 'Build standalone worker'
@@ -180,6 +182,7 @@ try {
         $updatedPubspec = [regex]::Replace($pubspec, '(?m)^version:\s*\d+\.\d+\.\d+\s*$', "version: $buildVersion", 1)
         Set-Content -LiteralPath $PubspecFile -Value $updatedPubspec -Encoding utf8
 
+        Invoke-Checked 'git' @('add', '-u', '--', '*.dart') 'Stage Dart source fixes'
         Invoke-Checked 'git' @('add', '--', 'pubspec.yaml', 'bin/medialog_fias_worker.dart', 'lib/src/worker_version.dart', 'deploy.ps1', '.gitignore') 'Stage release metadata'
         Invoke-Checked 'git' @('commit', '-m', "Release worker v$buildVersion") 'Commit successful build version'
         $CommitCreated = $true

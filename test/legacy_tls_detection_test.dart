@@ -14,8 +14,23 @@ void main() {
         'host': 'localhost',
         'port': 1433,
         'database': 'Medialog',
+        'encrypt': false,
+        'trustServerCertificate': true,
         'authMode': 'windowsCurrent',
       });
+    });
+
+    test('passes explicit TLS settings to the bridge', () {
+      const settings = SqlServerSettings(
+        host: 'sql01',
+        database: 'Medialog',
+        encrypt: true,
+        trustServerCertificate: false,
+      );
+
+      final args = settings.toBridgeArguments();
+      expect(args['encrypt'], isTrue);
+      expect(args['trustServerCertificate'], isFalse);
     });
 
     test('passes explicit Windows credentials only to the bridge process', () {
@@ -25,13 +40,13 @@ void main() {
         database: 'Medialog',
         integratedSecurity: true,
         useCurrentWindowsAccount: false,
-        windowsUsername: r'DOMAIN\mark',
+        windowsUsername: r'DOMAIN\\mark',
         windowsPassword: 'secret',
       );
 
       final args = settings.toBridgeArguments();
       expect(args['authMode'], 'windowsOther');
-      expect(args['windowsUsername'], r'DOMAIN\mark');
+      expect(args['windowsUsername'], r'DOMAIN\\mark');
       expect(args['windowsPassword'], 'secret');
       expect(args.containsKey('username'), isFalse);
     });

@@ -132,7 +132,8 @@ internal static class Program
                     throw new PlatformNotSupportedException("Windows account impersonation is available only on Windows.");
 
                 // NEW_CREDENTIALS uses the supplied identity for outbound network authentication
-                // without requiring that account to have local interactive logon rights.\n                if (!LogonUser(user, domain, password, 9, 3, out var token))
+                // without requiring that account to have local interactive logon rights. 
+                if (!LogonUser(user, domain, password, 9, 3, out var token))
                     throw new InvalidOperationException(
                         $"Windows sign-in failed (Win32 error {Marshal.GetLastWin32Error()}). " +
                         "Check the account name, password and logon rights.");

@@ -11,9 +11,8 @@ dependencies:
     sdk: flutter
   archive: ^4.7.1
   crypto: ^3.0.8
+  ffi: ^2.2.0
   mssql_native: ^0.2.0
-  flutter_secure_storage: ^10.3.4
-  shared_preferences: ^2.5.4
   path: ^1.9.1
   xml: ^7.1.0
 

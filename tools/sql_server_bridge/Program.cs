@@ -140,7 +140,7 @@ internal static class Program
                         "Check the account name, password and logon rights.");
 
                 _windowsToken = token;
-                await WindowsIdentity.RunImpersonatedAsync(token, () => connection.OpenAsync());
+                WindowsIdentity.RunImpersonated(token, connection.Open);
             }
             else
             {

@@ -49,11 +49,11 @@ class ProcessTaskSchedulerCommandRunner implements TaskSchedulerCommandRunner {
 /// cmdlets. The command runner keeps the implementation testable off Windows.
 class WindowsTaskScheduler {
   WindowsTaskScheduler({
-    required TaskSchedulerCommandRunner commandRunner,
+    required this.commandRunner,
     this.powerShellExecutable = 'powershell.exe',
-  }) : _commandRunner = commandRunner;
+  });
 
-  final TaskSchedulerCommandRunner _commandRunner;
+  final TaskSchedulerCommandRunner commandRunner;
   final String powerShellExecutable;
 
   Future<void> register(WindowsTaskScheduleConfig config) async {
@@ -107,7 +107,7 @@ if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' 
         ..add((unit >> 8) & 0xff);
     }
     final encoded = base64.encode(utf16LeBytes);
-    return _commandRunner.run(powerShellExecutable, [
+    return commandRunner.run(powerShellExecutable, [
       '-NoLogo',
       '-NoProfile',
       '-NonInteractive',
@@ -139,8 +139,7 @@ Register-ScheduledTask -TaskName \$taskName -TaskPath \$taskPath -Action \$actio
 ''';
   }
 
-  static String _psQuote(String value) =>
-      "'" + value.replaceAll("'", "''") + "'";
+  static String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
 
   static String _quoteWindowsArgument(String value) {
     if (value.isNotEmpty && !value.contains(RegExp(r'[\s"]'))) {
@@ -177,12 +176,7 @@ Register-ScheduledTask -TaskName \$taskName -TaskPath \$taskPath -Action \$actio
     throw ProcessException(
       'powershell.exe',
       const [],
-      'Failed to ' +
-          operation +
-          ' (exit ' +
-          result.exitCode.toString() +
-          '): ' +
-          details,
+      'Failed to $operation (exit ${result.exitCode}): $details',
       result.exitCode,
     );
   }

@@ -16,7 +16,9 @@ class AppSettings {
   final bool sqlIntegratedSecurity;
   final String sqlUsername;
 
-  /// Enables the legacy TLS login handshake only when explicitly requested.
+  /// Legacy field retained when reading older settings files. The connection
+  /// layer now detects the required compatibility mode automatically.
+  @Deprecated('TLS login compatibility is detected automatically.')
   final bool allowLegacyTlsLogin;
 
   /// Reserved for the shared Windows Task Scheduler configuration.
@@ -40,7 +42,6 @@ class AppSettings {
     'sqlDatabase': sqlDatabase,
     'sqlIntegratedSecurity': sqlIntegratedSecurity,
     'sqlUsername': sqlUsername,
-    'allowLegacyTlsLogin': allowLegacyTlsLogin,
     'schedule': schedule,
   };
 

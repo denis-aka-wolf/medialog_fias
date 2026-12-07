@@ -581,11 +581,10 @@ class _ConnectionFormResult {
     required this.username,
     required this.password,
     required this.rememberPassword,
-    required this.allowLegacyTlsLogin,
     this.testedDatabase,
   });
   final String server, port, database, username, password;
-  final bool integrated, rememberPassword, allowLegacyTlsLogin;
+  final bool integrated, rememberPassword;
   final MssqlDatabase? testedDatabase;
 
   SqlServerSettings get sqlSettings => SqlServerSettings(
@@ -595,7 +594,6 @@ class _ConnectionFormResult {
     integratedSecurity: integrated,
     username: username,
     password: password,
-    allowLegacyTlsLogin: allowLegacyTlsLogin,
   );
 }
 
@@ -611,7 +609,6 @@ Future<String?> _saveConnection(
         sqlDatabase: result.database,
         sqlIntegratedSecurity: result.integrated,
         sqlUsername: result.username,
-        allowLegacyTlsLogin: result.allowLegacyTlsLogin,
       ),
     );
     if (!result.integrated && result.rememberPassword) {
@@ -641,7 +638,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _database,
       _username,
       _password;
-  late bool _integrated, _rememberPassword, _allowLegacyTlsLogin;
+  late bool _integrated, _rememberPassword;
   bool _testing = false, _testSucceeded = false;
   bool _userEdited = false;
   String? _testMessage;
@@ -656,7 +653,6 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _password = TextEditingController();
     _integrated = true;
     _rememberPassword = false;
-    _allowLegacyTlsLogin = false;
     Future<void>.microtask(_restoreConnection);
   }
 
@@ -676,7 +672,6 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         _password.text = savedPassword ?? '';
         _integrated = saved.sqlIntegratedSecurity;
         _rememberPassword = savedPassword != null;
-        _allowLegacyTlsLogin = saved.allowLegacyTlsLogin;
       });
     } catch (error) {
       if (!mounted || _userEdited) return;
@@ -706,7 +701,6 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         username: _username.text.trim(),
         password: _password.text,
         rememberPassword: _rememberPassword,
-        allowLegacyTlsLogin: _allowLegacyTlsLogin,
         testedDatabase: testedDatabase,
       );
 
@@ -937,21 +931,9 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               ),
             ],
             const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _allowLegacyTlsLogin,
-              onChanged: (value) => setState(() {
-                _userEdited = true;
-                _allowLegacyTlsLogin = value ?? false;
-                _testMessage = null;
-              }),
-              title: const Text(
-                'Совместимость со старыми SQL Server (TLS 1.0)',
-              ),
-              subtitle: const Text(
-                'Включай только для серверов без поддержки TLS 1.2. Настройка действует для GUI и worker.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
+            const Text(
+              'При необходимости совместимость со старым SQL Server определяется и включается автоматически. Настройки сервера менять не требуется.',
+              style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -960,20 +942,6 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
             if (_testMessage != null) ...[
               const SizedBox(height: 12),
-              if (!_allowLegacyTlsLogin && _isLegacyTlsError(_testMessage!))
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _testing
-                        ? null
-                        : () {
-                            setState(() => _allowLegacyTlsLogin = true);
-                            _testConnection();
-                          },
-                    icon: const Icon(Icons.security),
-                    label: const Text('Повторить в режиме совместимости'),
-                  ),
-                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1024,9 +992,3 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
   );
 }
 
-bool _isLegacyTlsError(String message) {
-  final value = message.toLowerCase();
-  return value.contains('tls 1.0') ||
-      value.contains('legacytlslogin') ||
-      (value.contains('tds 7.4') && value.contains('handshake'));
-}

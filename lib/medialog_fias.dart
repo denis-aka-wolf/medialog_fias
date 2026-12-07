@@ -1,5 +1,3 @@
-library medialog_fias;
-
 export 'src/config/app_settings.dart';
 export 'src/config/app_settings_service.dart';
 

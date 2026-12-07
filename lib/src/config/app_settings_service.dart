@@ -1,0 +1,88 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'app_settings.dart';
+import 'windows_dpapi.dart';
+
+/// One configuration store shared by the Flutter client and the Dart worker.
+class AppSettingsService {
+  AppSettingsService({Directory? directory}) : _directory = directory;
+
+  final Directory? _directory;
+
+  static const settingsFileName = 'settings.json';
+  static const credentialsFileName = 'credentials.dpapi';
+
+  Future<Directory> get directory async {
+    final supplied = _directory;
+    if (supplied != null) return supplied;
+
+    final environment = Platform.environment;
+    final appData = environment['APPDATA'];
+    if (Platform.isWindows && appData != null && appData.isNotEmpty) {
+      return Directory('$appData\\Medialog\\Fias');
+    }
+    final configHome = environment['XDG_CONFIG_HOME'];
+    if (configHome != null && configHome.isNotEmpty) {
+      return Directory('$configHome/medialog_fias');
+    }
+    final home = environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      return Directory('$home/.config/medialog_fias');
+    }
+    throw StateError('Не удалось определить каталог пользовательских настроек.');
+  }
+
+  Future<File> get _settingsFile async =>
+      File('${(await directory).path}/$settingsFileName');
+
+  Future<File> get _credentialsFile async =>
+      File('${(await directory).path}/$credentialsFileName');
+
+  Future<AppSettings> load() async {
+    final file = await _settingsFile;
+    if (!await file.exists()) return const AppSettings();
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map) {
+      throw const FormatException('Файл настроек должен содержать JSON-объект.');
+    }
+    return AppSettings.fromJson(decoded.cast<String, Object?>());
+  }
+
+  Future<void> save(AppSettings settings) async {
+    final dir = await directory;
+    await dir.create(recursive: true);
+    final file = await _settingsFile;
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(settings.toJson()),
+      flush: true,
+    );
+    if (await file.exists()) await file.delete();
+    await temporary.rename(file.path);
+  }
+
+  Future<void> savePassword(String password) async {
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Защищённое хранилище пароля доступно в Windows.');
+    }
+    final dir = await directory;
+    await dir.create(recursive: true);
+    final encrypted = WindowsDpapi.protect(Uint8List.fromList(utf8.encode(password)));
+    await (await _credentialsFile).writeAsBytes(encrypted, flush: true);
+  }
+
+  Future<String?> loadPassword() async {
+    final file = await _credentialsFile;
+    if (!await file.exists()) return null;
+    final encrypted = await file.readAsBytes();
+    final clear = WindowsDpapi.unprotect(Uint8List.fromList(encrypted));
+    return utf8.decode(clear);
+  }
+
+  Future<void> clearPassword() async {
+    final file = await _credentialsFile;
+    if (await file.exists()) await file.delete();
+  }
+}

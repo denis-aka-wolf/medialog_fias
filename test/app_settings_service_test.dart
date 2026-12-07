@@ -25,7 +25,7 @@ void main() {
     expect(settings.allowLegacyTlsLogin, isFalse);
   });
 
-  test('round-trips SQL connection and TLS settings through shared JSON', () async {
+  test('round-trips SQL connection settings without persisting TLS mode', () async {
     const settings = AppSettings(
       sqlServer: 'MEDIALOG',
       sqlPort: '1433',
@@ -44,12 +44,13 @@ void main() {
     expect(loaded.sqlDatabase, settings.sqlDatabase);
     expect(loaded.sqlIntegratedSecurity, isFalse);
     expect(loaded.sqlUsername, settings.sqlUsername);
-    expect(loaded.allowLegacyTlsLogin, isTrue);
+    expect(loaded.allowLegacyTlsLogin, isFalse);
     expect(loaded.schedule, settings.schedule);
 
     final rawJson = await File(
       '${directory.path}/${AppSettingsService.settingsFileName}',
     ).readAsString();
     expect(rawJson, isNot(contains('password')));
+    expect(rawJson, isNot(contains('allowLegacyTlsLogin')));
   });
 }

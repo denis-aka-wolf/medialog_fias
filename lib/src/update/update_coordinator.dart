@@ -49,18 +49,18 @@ class UpdateCoordinator {
 
       await journal.start(runId, release);
       journalStarted = true;
-      await _journal.write(
+      await journal.write(
         runId,
         phase: 'downloading',
         message: 'Downloading full FIAS/GAR release ${release.version}.',
       );
 
-      final package = await _source.download(release);
+      final package = await source.download(release);
       if (package.byteLength <= 0) {
         throw StateError('The downloaded FIAS/GAR package is empty.');
       }
 
-      await _journal.write(
+      await journal.write(
         runId,
         phase: 'preparing',
         message: 'Preparing package and staging source data.',
@@ -68,14 +68,14 @@ class UpdateCoordinator {
       );
 
       final prepared = await processor.prepare(release, package);
-      final validation = await _processor.validate(prepared);
+      final validation = await processor.validate(prepared);
       if (!validation.isValid) {
         throw StateError(
           'Staging validation failed: ${validation.errors.join('; ')}',
         );
       }
 
-      await _journal.write(
+      await journal.write(
         runId,
         phase: 'backup',
         message: 'Creating a backup of all tables that will be changed.',
@@ -84,9 +84,9 @@ class UpdateCoordinator {
 
       // This is a hard safety barrier: apply() is unreachable unless the
       // complete backup operation returns successfully.
-      final backup = await _database.createBackup(runId);
+      final backup = await database.createBackup(runId);
 
-      await _journal.write(
+      await journal.write(
         runId,
         phase: 'applying',
         message: 'Applying validated staging data in a database transaction.',
@@ -96,8 +96,8 @@ class UpdateCoordinator {
       // Сейчас координатор загружает только полные архивы. Поэтому новый
       // базовый идентификатор равен ID применяемого выпуска. При переходе на
       // дельты сюда будет передаваться сохранённый baseReleaseId.
-      final result = await _database.apply(prepared, baseReleaseId: release.id);
-      final postValidation = await _database.verifyApplied(prepared);
+      final result = await database.apply(prepared, baseReleaseId: release.id);
+      final postValidation = await database.verifyApplied(prepared);
       if (!postValidation.isValid) {
         throw StateError(
           'Post-apply validation failed: '
@@ -105,12 +105,12 @@ class UpdateCoordinator {
         );
       }
 
-      await _journal.complete(runId, backup: backup, result: result);
+      await journal.complete(runId, backup: backup, result: result);
       return UpdateOutcome.applied;
     } catch (error, stackTrace) {
       if (journalStarted) {
         try {
-          await _journal.fail(runId, error, stackTrace);
+          await journal.fail(runId, error, stackTrace);
         } catch (_) {
           // Preserve the original update error. A journal outage must not
           // mask the failure that caused this run to stop.

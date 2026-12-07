@@ -66,7 +66,11 @@ class MssqlDatabase {
       _bridge = bridge;
       _connection = MssqlSession(bridge);
     } catch (_) {
-      await bridge.close();
+      try {
+        await bridge.close();
+      } catch (_) {
+        // Preserve the original connection error.
+      }
       rethrow;
     }
   }

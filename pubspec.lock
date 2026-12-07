@@ -291,8 +291,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-  mssql_native:
-    dependency: "direct main"
     description:
       name: mssql_native
       sha256: "6260ed96b33bd994ae99ad8bc798aac3822e07d355bb1984a382b79278424de3"

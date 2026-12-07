@@ -13,6 +13,8 @@ class SqlServerSettings {
     this.useCurrentWindowsAccount = true,
     this.windowsUsername = '',
     this.windowsPassword = '',
+    this.encrypt = false,
+    this.trustServerCertificate = true,
   });
 
   final String host;
@@ -32,10 +34,18 @@ class SqlServerSettings {
   final String windowsUsername;
   final String windowsPassword;
 
+  /// Encrypt the SQL Server connection when supported by the server.
+  final bool encrypt;
+
+  /// Skip certificate-chain validation. Use only with trusted SQL Server endpoints.
+  final bool trustServerCertificate;
+
   Map<String, Object?> toBridgeArguments() => {
     'host': host,
     'port': port,
     'database': database,
+    'encrypt': encrypt,
+    'trustServerCertificate': trustServerCertificate,
     'authMode': !integratedSecurity
         ? 'sqlServer'
         : useCurrentWindowsAccount

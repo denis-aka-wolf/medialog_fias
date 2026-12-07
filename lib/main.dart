@@ -60,41 +60,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _connectDialog() async {
-    // Показываем диалог немедленно: платформенные хранилища могут быть
-    // недоступны или медленно отвечать, но это не должно блокировать UI.
-    AppSettings saved;
-    String? savedPassword;
-    try {
-      saved = await _settingsService.load();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = 'Не удалось прочитать общие настройки: $error');
-      }
-      saved = const AppSettings();
-    }
-    if (!saved.sqlIntegratedSecurity) {
-      try {
-        savedPassword = await _settingsService.loadPassword();
-      } catch (error) {
-        if (mounted) {
-          setState(() => _error = 'Не удалось расшифровать сохранённый пароль: $error');
-        }
-      }
-    }
-    final initial = _SavedConnection(
-      server: saved.sqlServer,
-      port: saved.sqlPort,
-      database: saved.sqlDatabase,
-      integrated: saved.sqlIntegratedSecurity,
-      username: saved.sqlUsername,
-      rememberPassword: savedPassword != null,
-      allowLegacyTlsLogin: saved.allowLegacyTlsLogin,
-    );
-    if (!mounted) return;
     final result = await showDialog<_ConnectionFormResult>(
       context: context,
-      builder: (ctx) =>
-          _ConnectionDialog(initial: initial, initialPassword: savedPassword ?? ''),
+      builder: (ctx) => _ConnectionDialog(settingsService: _settingsService),
     );
     if (result != null) await _connect(result);
   }
@@ -576,20 +544,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   );
 }
 
-class _SavedConnection {
-  const _SavedConnection({
-    required this.server,
-    required this.port,
-    required this.database,
-    required this.integrated,
-    required this.username,
-    required this.rememberPassword,
-    required this.allowLegacyTlsLogin,
-  });
-  final String server, port, database, username;
-  final bool integrated, rememberPassword, allowLegacyTlsLogin;
-}
-
 class _ConnectionFormResult {
   const _ConnectionFormResult({
     required this.server,
@@ -648,12 +602,9 @@ Future<String?> _saveConnection(
 
 /// Диалог владеет контроллерами и освобождает их после закрывающей анимации.
 class _ConnectionDialog extends StatefulWidget {
-  const _ConnectionDialog({
-    required this.initial,
-    required this.initialPassword,
-  });
-  final _SavedConnection initial;
-  final String initialPassword;
+  const _ConnectionDialog({required this.settingsService});
+
+  final AppSettingsService settingsService;
 
   @override
   State<_ConnectionDialog> createState() => _ConnectionDialogState();
@@ -667,19 +618,48 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _password;
   late bool _integrated, _rememberPassword, _allowLegacyTlsLogin;
   bool _testing = false, _testSucceeded = false;
+  bool _userEdited = false;
   String? _testMessage;
 
   @override
   void initState() {
     super.initState();
-    _server = TextEditingController(text: widget.initial.server);
-    _port = TextEditingController(text: widget.initial.port);
-    _database = TextEditingController(text: widget.initial.database);
-    _username = TextEditingController(text: widget.initial.username);
-    _password = TextEditingController(text: widget.initialPassword);
-    _integrated = widget.initial.integrated;
-    _rememberPassword = widget.initial.rememberPassword;
-    _allowLegacyTlsLogin = widget.initial.allowLegacyTlsLogin;
+    _server = TextEditingController(text: 'localhost');
+    _port = TextEditingController();
+    _database = TextEditingController(text: 'Medialog');
+    _username = TextEditingController();
+    _password = TextEditingController();
+    _integrated = true;
+    _rememberPassword = false;
+    _allowLegacyTlsLogin = false;
+    Future<void>.microtask(_restoreConnection);
+  }
+
+  Future<void> _restoreConnection() async {
+    try {
+      final saved = await widget.settingsService.load();
+      String? savedPassword;
+      if (!saved.sqlIntegratedSecurity) {
+        savedPassword = await widget.settingsService.loadPassword();
+      }
+      if (!mounted || _userEdited) return;
+      setState(() {
+        _server.text = saved.sqlServer;
+        _port.text = saved.sqlPort;
+        _database.text = saved.sqlDatabase;
+        _username.text = saved.sqlUsername;
+        _password.text = savedPassword ?? '';
+        _integrated = saved.sqlIntegratedSecurity;
+        _rememberPassword = savedPassword != null;
+        _allowLegacyTlsLogin = saved.allowLegacyTlsLogin;
+      });
+    } catch (error) {
+      if (!mounted || _userEdited) return;
+      setState(() {
+        _testSucceeded = false;
+        _testMessage = 'Не удалось восстановить сохранённые настройки: $error';
+      });
+    }
   }
 
   @override
@@ -780,11 +760,13 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       border: const OutlineInputBorder(),
     ),
     onChanged: (_) {
-      if (_testMessage != null)
+      _userEdited = true;
+      if (_testMessage != null) {
         setState(() {
           _testMessage = null;
           _testSucceeded = false;
         });
+      }
     },
   );
 
@@ -846,6 +828,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 ),
               ],
               onChanged: (value) => setState(() {
+                _userEdited = true;
                 _integrated = value ?? true;
                 _testMessage = null;
               }),
@@ -873,8 +856,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _rememberPassword,
-                onChanged: (value) =>
-                    setState(() => _rememberPassword = value ?? false),
+                onChanged: (value) => setState(() {
+                  _userEdited = true;
+                  _rememberPassword = value ?? false;
+                }),
                 title: const Text('Сохранить пароль на этом компьютере'),
                 subtitle: const Text(
                   'Пароль будет храниться в защищённом хранилище Windows.',
@@ -887,6 +872,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               contentPadding: EdgeInsets.zero,
               value: _allowLegacyTlsLogin,
               onChanged: (value) => setState(() {
+                _userEdited = true;
                 _allowLegacyTlsLogin = value ?? false;
                 _testMessage = null;
               }),

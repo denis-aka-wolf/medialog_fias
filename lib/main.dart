@@ -577,23 +577,30 @@ class _ConnectionFormResult {
     required this.server,
     required this.port,
     required this.database,
-    required this.integrated,
+    required this.authMode,
     required this.username,
     required this.password,
+    required this.windowsUsername,
+    required this.windowsPassword,
     required this.rememberPassword,
     this.testedDatabase,
   });
-  final String server, port, database, username, password;
-  final bool integrated, rememberPassword;
+
+  final String server, port, database, authMode;
+  final String username, password, windowsUsername, windowsPassword;
+  final bool rememberPassword;
   final MssqlDatabase? testedDatabase;
 
   SqlServerSettings get sqlSettings => SqlServerSettings(
     host: server,
     port: port.isEmpty ? 1433 : int.parse(port),
     database: database,
-    integratedSecurity: integrated,
+    integratedSecurity: authMode != 'sqlServer',
     username: username,
     password: password,
+    useCurrentWindowsAccount: authMode == 'windowsCurrent',
+    windowsUsername: windowsUsername,
+    windowsPassword: windowsPassword,
   );
 }
 
@@ -602,16 +609,21 @@ Future<String?> _saveConnection(
   AppSettingsService settingsService,
 ) async {
   try {
+    final sqlAuthentication = result.authMode == 'sqlServer';
     await settingsService.save(
       AppSettings(
         sqlServer: result.server,
         sqlPort: result.port,
         sqlDatabase: result.database,
-        sqlIntegratedSecurity: result.integrated,
-        sqlUsername: result.username,
+        sqlIntegratedSecurity: !sqlAuthentication,
+        sqlUsername: sqlAuthentication ? result.username : '',
+        sqlWindowsUseCurrentAccount: result.authMode == 'windowsCurrent',
+        sqlWindowsUsername: result.authMode == 'windowsOther'
+            ? result.windowsUsername
+            : '',
       ),
     );
-    if (!result.integrated && result.rememberPassword) {
+    if (sqlAuthentication && result.rememberPassword) {
       await settingsService.savePassword(result.password);
     } else {
       await settingsService.clearPassword();
@@ -637,8 +649,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _port,
       _database,
       _username,
-      _password;
-  late bool _integrated, _rememberPassword;
+      _password,
+      _windowsUsername,
+      _windowsPassword;
+  String _authMode = 'windowsCurrent';
+  bool _rememberPassword = false;
   bool _testing = false, _testSucceeded = false;
   bool _userEdited = false;
   String? _testMessage;
@@ -651,8 +666,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _database = TextEditingController(text: 'Medialog');
     _username = TextEditingController();
     _password = TextEditingController();
-    _integrated = true;
-    _rememberPassword = false;
+    _windowsUsername = TextEditingController();
+    _windowsPassword = TextEditingController();
     Future<void>.microtask(_restoreConnection);
   }
 
@@ -670,7 +685,12 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         _database.text = saved.sqlDatabase;
         _username.text = saved.sqlUsername;
         _password.text = savedPassword ?? '';
-        _integrated = saved.sqlIntegratedSecurity;
+        _windowsUsername.text = saved.sqlWindowsUsername;
+        _authMode = !saved.sqlIntegratedSecurity
+            ? 'sqlServer'
+            : saved.sqlWindowsUseCurrentAccount
+            ? 'windowsCurrent'
+            : 'windowsOther';
         _rememberPassword = savedPassword != null;
       });
     } catch (error) {
@@ -689,6 +709,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _database.dispose();
     _username.dispose();
     _password.dispose();
+    _windowsUsername.dispose();
+    _windowsPassword.dispose();
     super.dispose();
   }
 
@@ -697,9 +719,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         server: _server.text.trim(),
         port: _port.text.trim(),
         database: _database.text.trim(),
-        integrated: _integrated,
+        authMode: _authMode,
         username: _username.text.trim(),
         password: _password.text,
+        windowsUsername: _windowsUsername.text.trim(),
+        windowsPassword: _windowsPassword.text,
         rememberPassword: _rememberPassword,
         testedDatabase: testedDatabase,
       );
@@ -713,10 +737,16 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         return 'Порт должен быть числом от 1 до 65535.';
       }
     }
-    if (!_integrated && _username.text.trim().isEmpty)
-      return 'Укажи логин SQL Server.';
-    if (!_integrated && _password.text.isEmpty)
-      return 'Укажи пароль SQL Server.';
+    if (_authMode == 'sqlServer') {
+      if (_username.text.trim().isEmpty) return 'Укажи логин SQL Server.';
+      if (_password.text.isEmpty) return 'Укажи пароль SQL Server.';
+    }
+    if (_authMode == 'windowsOther') {
+      if (_windowsUsername.text.trim().isEmpty) {
+        return 'Укажи учётную запись Windows, например DOMAIN\\username.';
+      }
+      if (_windowsPassword.text.isEmpty) return 'Укажи пароль Windows.';
+    }
     if (_server.text.contains(r'\')) {
       return r'Именованные экземпляры (например, .\SQLEXPRESS) не поддерживаются. Укажи TCP-порт сервера.';
     }
@@ -782,20 +812,20 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     try {
       await db.connect();
       await db.testConnection();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _testSucceeded = true;
-          _testMessage = db.usedLegacyTlsLogin
-              ? 'Подключение успешно. Для этого старого SQL Server приложение автоматически применило режим совместимости только на время соединения.'
-              : 'Подключение успешно. Сервер и база доступны.';
+          _testMessage = 'Подключение успешно. SQL Server ответил на запрос, база доступна.';
         });
+      }
     } catch (error) {
       final details = await db.describeConnectionFailure(error);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _testSucceeded = false;
           _testMessage = details;
         });
+      }
     } finally {
       try {
         await db.close();
@@ -853,7 +883,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                     _server,
                     'Сервер',
                     'localhost',
-                    'Имя компьютера или IP. Например: localhost или 192.168.1.10',
+                    'Имя компьютера или IP-адрес.',
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -862,7 +892,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                     _port,
                     'Порт',
                     '1433',
-                    'Необязательно. Пример: 1433',
+                    'TCP-порт SQL Server.',
                     keyboardType: TextInputType.number,
                   ),
                 ),
@@ -873,47 +903,66 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               _database,
               'База данных',
               'Medialog',
-              'Имя базы с адресными таблицами. Например: Medialog',
+              'Имя базы данных.',
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<bool>(
-              initialValue: _integrated,
+            DropdownButtonFormField<String>(
+              value: _authMode,
               decoration: const InputDecoration(
                 labelText: 'Способ авторизации',
                 border: OutlineInputBorder(),
               ),
               items: const [
                 DropdownMenuItem(
-                  value: true,
-                  child: Text('Windows Authentication'),
+                  value: 'windowsCurrent',
+                  child: Text('Windows: текущая учётная запись'),
                 ),
                 DropdownMenuItem(
-                  value: false,
-                  child: Text('SQL Server Authentication'),
+                  value: 'windowsOther',
+                  child: Text('Windows: другая учётная запись'),
+                ),
+                DropdownMenuItem(
+                  value: 'sqlServer',
+                  child: Text('SQL Server: логин и пароль'),
                 ),
               ],
               onChanged: (value) => setState(() {
                 _userEdited = true;
-                _integrated = value ?? true;
+                _authMode = value ?? 'windowsCurrent';
                 _testMessage = null;
               }),
             ),
             const SizedBox(height: 8),
-            if (_integrated)
+            if (_authMode == 'windowsCurrent')
               const Text(
-                'Используется текущая учётная запись Windows. Она должна иметь разрешение на вход в SQL Server и доступ к выбранной базе.',
+                'Подключение выполняется от имени пользователя Windows, запустившего приложение.',
               )
-            else ...[
+            else if (_authMode == 'windowsOther') ...[
+              _field(
+                _windowsUsername,
+                'Учётная запись Windows',
+                r'DOMAIN\username',
+                'Доменная или локальная учётная запись Windows.',
+              ),
+              const SizedBox(height: 8),
+              _field(
+                _windowsPassword,
+                'Пароль Windows',
+                'Введите пароль',
+                'Пароль используется только для входа и не сохраняется.',
+                obscure: true,
+              ),
+            ] else ...[
               _field(
                 _username,
-                'Логин',
+                'Логин SQL Server',
                 'например, sa или medialog_user',
-                'Имя пользователя, созданного в SQL Server.',
+                'Пользователь SQL Server.',
               ),
               const SizedBox(height: 8),
               _field(
                 _password,
-                'Пароль',
+                'Пароль SQL Server',
                 'Введите пароль',
                 'Пароль пользователя SQL Server.',
                 obscure: true,
@@ -927,19 +976,14 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 }),
                 title: const Text('Сохранить пароль на этом компьютере'),
                 subtitle: const Text(
-                  'Пароль будет храниться в защищённом хранилище Windows.',
+                  'Пароль будет защищён средствами Windows DPAPI.',
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
             const SizedBox(height: 8),
             const Text(
-              'При необходимости совместимость со старым SQL Server определяется и включается автоматически. Настройки сервера менять не требуется.',
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              r'Важно: формат сервера .\SQLEXPRESS напрямую не поддерживается. Для именованного экземпляра укажи его TCP-порт. Его можно узнать в SQL Server Configuration Manager.',
+              'Драйвер и строка подключения выбираются автоматически. Никаких дополнительных параметров вводить не нужно.',
               style: TextStyle(fontSize: 12),
             ),
             if (_testMessage != null) ...[
@@ -993,4 +1037,3 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     ],
   );
 }
-

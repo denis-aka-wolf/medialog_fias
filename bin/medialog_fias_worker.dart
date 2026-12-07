@@ -36,9 +36,6 @@ Future<void> _runOnce() async {
     stdout.writeln('Общие настройки прочитаны:');
     stdout.writeln('SQL Server: ${settings.sqlServer}');
     stdout.writeln('База данных: ${settings.sqlDatabase}');
-    stdout.writeln(
-      'Legacy TLS login: ${settings.allowLegacyTlsLogin ? "разрешён" : "запрещён"}',
-    );
     stderr.writeln(
       'Импорт пока недоступен: SQL-адаптер транзакционного импорта адресных '
       'данных ещё не реализован. База данных не изменялась.',

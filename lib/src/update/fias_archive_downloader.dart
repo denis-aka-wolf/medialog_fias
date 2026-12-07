@@ -163,7 +163,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
             'Размер архива превышает установленный лимит '
-            '${maxDownloadBytes} байт.',
+            '$maxDownloadBytes байт.',
           );
         }
 

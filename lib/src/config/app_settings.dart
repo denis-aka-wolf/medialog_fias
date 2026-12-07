@@ -8,6 +8,8 @@ class AppSettings {
     this.sqlUsername = '',
     this.sqlWindowsUseCurrentAccount = true,
     this.sqlWindowsUsername = '',
+    this.sqlEncrypt = false,
+    this.sqlTrustServerCertificate = true,
     this.schedule = const <String, Object?>{},
   });
 
@@ -22,6 +24,10 @@ class AppSettings {
   final bool sqlWindowsUseCurrentAccount;
   final String sqlWindowsUsername;
 
+  /// SQL connection transport options.
+  final bool sqlEncrypt;
+  final bool sqlTrustServerCertificate;
+
   /// Reserved for the shared Windows Task Scheduler configuration.
   final Map<String, Object?> schedule;
 
@@ -34,6 +40,9 @@ class AppSettings {
     sqlWindowsUseCurrentAccount:
         json['sqlWindowsUseCurrentAccount'] as bool? ?? true,
     sqlWindowsUsername: json['sqlWindowsUsername'] as String? ?? '',
+    sqlEncrypt: json['sqlEncrypt'] as bool? ?? false,
+    sqlTrustServerCertificate:
+        json['sqlTrustServerCertificate'] as bool? ?? true,
     schedule:
         (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
@@ -48,6 +57,8 @@ class AppSettings {
     'sqlUsername': sqlUsername,
     'sqlWindowsUseCurrentAccount': sqlWindowsUseCurrentAccount,
     'sqlWindowsUsername': sqlWindowsUsername,
+    'sqlEncrypt': sqlEncrypt,
+    'sqlTrustServerCertificate': sqlTrustServerCertificate,
     'schedule': schedule,
   };
 
@@ -59,6 +70,8 @@ class AppSettings {
     String? sqlUsername,
     bool? sqlWindowsUseCurrentAccount,
     String? sqlWindowsUsername,
+    bool? sqlEncrypt,
+    bool? sqlTrustServerCertificate,
     Map<String, Object?>? schedule,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
@@ -69,6 +82,9 @@ class AppSettings {
     sqlWindowsUseCurrentAccount:
         sqlWindowsUseCurrentAccount ?? this.sqlWindowsUseCurrentAccount,
     sqlWindowsUsername: sqlWindowsUsername ?? this.sqlWindowsUsername,
+    sqlEncrypt: sqlEncrypt ?? this.sqlEncrypt,
+    sqlTrustServerCertificate:
+        sqlTrustServerCertificate ?? this.sqlTrustServerCertificate,
     schedule: schedule ?? this.schedule,
   );
 }

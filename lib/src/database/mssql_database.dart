@@ -41,7 +41,9 @@ class MssqlDatabase {
         ..writeln('Адрес: ${config.host}')
         ..writeln('Порт: ${config.port}')
         ..writeln('База данных: ${config.database}')
-        ..writeln('Авторизация: ${config.integratedSecurity ? 'Windows' : 'SQL Server'}');
+        ..writeln(
+          'Авторизация: ${config.integratedSecurity ? 'Windows' : 'SQL Server'}',
+        );
 
       Socket? socket;
       try {
@@ -63,8 +65,12 @@ class MssqlDatabase {
         ..writeln('Диагностика нативного драйвера:')
         ..writeln('Платформа: ${diagnostics.platform}')
         ..writeln('FreeTDS: ${diagnostics.freeTdsVersion}')
-        ..writeln('TLS в сборке: ${diagnostics.tlsAvailable ? 'доступен' : 'недоступен'}')
-        ..writeln('Совместимость TLS 1.0: ${MssqlRuntime.instance.allowLegacyTlsLogin ? 'включена' : 'выключена'}')
+        ..writeln(
+          'TLS в сборке: ${diagnostics.tlsAvailable ? 'доступен' : 'недоступен'}',
+        )
+        ..writeln(
+          'Совместимость TLS 1.0: ${MssqlRuntime.instance.allowLegacyTlsLogin ? 'включена' : 'выключена'}',
+        )
         ..writeln('sybdb: ${diagnostics.sybdbPath}')
         ..writeln('handlers: ${diagnostics.handlersPath}');
     } catch (diagnosticError) {
@@ -95,7 +101,6 @@ class MssqlDatabase {
     _connection = connection;
     _activeConnections++;
   }
-
 
   Future<void> _ensureRuntimeMode() async {
     final requestedMode = settings.allowLegacyTlsLogin;

@@ -2,33 +2,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() {
-  group('MssqlDatabase.isLegacyTlsLoginFailure', () {
-    test('recognizes the explicit old SQL Server TLS login diagnostic', () {
-      final error = Exception(
-        'If the server is SQL Server 2014 or earlier without the TLS 1.2 '
-        'update, this is its login handshake being refused: TDS 7.4 encrypts '
-        'the login packet, such a server offers only TLS 1.0 there.',
+  group('SqlServerSettings bridge arguments', () {
+    test('uses the current Windows identity by default', () {
+      const settings = SqlServerSettings(
+        host: 'localhost',
+        port: 1433,
+        database: 'Medialog',
       );
 
-      expect(MssqlDatabase.isLegacyTlsLoginFailure(error), isTrue);
+      expect(settings.toBridgeArguments(), {
+        'host': 'localhost',
+        'port': 1433,
+        'database': 'Medialog',
+        'authMode': 'windowsCurrent',
+      });
     });
 
-    test('does not treat a generic TDS 20002 error as a TLS failure', () {
-      expect(
-        MssqlDatabase.isLegacyTlsLoginFailure(
-          Exception('MssqlConnectionException(code=20002): TDS server connection failed'),
-        ),
-        isFalse,
+    test('passes explicit Windows credentials only to the bridge process', () {
+      const settings = SqlServerSettings(
+        host: 'sql01',
+        port: 1433,
+        database: 'Medialog',
+        integratedSecurity: true,
+        useCurrentWindowsAccount: false,
+        windowsUsername: r'DOMAIN\mark',
+        windowsPassword: 'secret',
       );
+
+      final args = settings.toBridgeArguments();
+      expect(args['authMode'], 'windowsOther');
+      expect(args['windowsUsername'], r'DOMAIN\mark');
+      expect(args['windowsPassword'], 'secret');
+      expect(args.containsKey('username'), isFalse);
     });
 
-    test('does not retry unrelated TLS or handshake errors', () {
-      expect(
-        MssqlDatabase.isLegacyTlsLoginFailure(
-          Exception('TLS certificate validation failed during handshake'),
-        ),
-        isFalse,
+    test('passes SQL Server credentials in SQL authentication mode', () {
+      const settings = SqlServerSettings(
+        host: 'sql01',
+        database: 'Medialog',
+        integratedSecurity: false,
+        username: 'medialog_user',
+        password: 'secret',
       );
+
+      final args = settings.toBridgeArguments();
+      expect(args['authMode'], 'sqlServer');
+      expect(args['username'], 'medialog_user');
+      expect(args['password'], 'secret');
+      expect(args.containsKey('windowsUsername'), isFalse);
     });
   });
 }

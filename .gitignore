@@ -42,6 +42,7 @@ local.properties
 key.properties
 secrets/
 credentials/
+*.dpapi
 certificates/private/
 *.p12
 *.pfx

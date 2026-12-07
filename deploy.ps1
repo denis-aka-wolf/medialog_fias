@@ -9,11 +9,13 @@ $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $OutDir = Join-Path $RepoRoot 'out'
 $BuildOutputDir = Join-Path $OutDir '.build'
 $BuildBundleDir = Join-Path $BuildOutputDir 'bundle'
+$DesktopBuildDir = Join-Path $RepoRoot 'build/windows/x64/runner/Release'
 $VersionFile = Join-Path $RepoRoot '.version'
 $PubspecFile = Join-Path $RepoRoot 'pubspec.yaml'
 $WorkerSource = Join-Path $RepoRoot 'bin/medialog_fias_worker.dart'
 $WorkerVersionSource = Join-Path $RepoRoot 'lib/src/worker_version.dart'
 $WorkerRelativePath = 'bin/medialog_fias_worker.exe'
+$DesktopRelativePath = 'desktop/medialog_fias.exe'
 $DeploymentReadyForCleanup = $false
 $CommitCreated = $false
 
@@ -89,8 +91,11 @@ try {
         Invoke-Checked 'flutter' @('analyze') 'Static analysis'
         Invoke-Checked 'flutter' @('test') 'Run unit tests'
         Invoke-Checked 'dart' @('build', 'cli', "--target=$WorkerSource", "--output=$BuildOutputDir") 'Build standalone worker'
+        Invoke-Checked 'flutter' @('build', 'windows', '--release') 'Build Windows desktop application'
 
         $builtWorker = Join-Path $BuildBundleDir $WorkerRelativePath
+        $builtDesktop = Join-Path $DesktopBuildDir 'medialog_fias.exe'
+        if (-not (Test-Path -LiteralPath $builtDesktop -PathType Leaf)) { throw "Desktop EXE not found: $builtDesktop" }
         if (-not (Test-Path -LiteralPath $builtWorker -PathType Leaf)) { throw "Worker EXE not found: $builtWorker" }
         Write-Host ''
         Write-Host '==> Verify the built EXE' -ForegroundColor Cyan
@@ -108,7 +113,13 @@ try {
         New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
         Copy-Item -Path (Join-Path $BuildBundleDir '*') -Destination $stagingDir -Recurse -Force
 
-        # Нативные DLL оставляем в штатном каталоге bundle/lib.
+        # GUI публикуется отдельным каталогом со всеми файлами Flutter runner.
+        # Копировать нужно весь каталог, а не только medialog_fias.exe.
+        $desktopReleaseDir = Join-Path $stagingDir 'desktop'
+        New-Item -ItemType Directory -Path $desktopReleaseDir -Force | Out-Null
+        Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $desktopReleaseDir -Recurse -Force
+
+        # Нативные DLL worker оставляем в штатном каталоге bundle/lib.
         # Не копируем их в корень релиза: Dart runtime использует исходную структуру bundle.
 
         $readme = Join-Path $RepoRoot 'docs/worker.md'
@@ -148,6 +159,7 @@ try {
             platform = 'windows'
             architecture = 'x64'
             executable = $WorkerRelativePath
+            desktopExecutable = $DesktopRelativePath
             files = $files
         } | ConvertTo-Json -Depth 8 |
             Set-Content -LiteralPath (Join-Path $stagingDir 'manifest.json') -Encoding utf8
@@ -168,7 +180,8 @@ try {
         Write-Host 'Build and deployment completed.' -ForegroundColor Green
         Write-Host "Release version: $buildVersion"
         Write-Host "Release folder:  $releaseDir"
-        Write-Host "Executable:      $(Join-Path $releaseDir $WorkerRelativePath)"
+        Write-Host "Desktop app:     $(Join-Path $releaseDir $DesktopRelativePath)"
+        Write-Host "Worker:          $(Join-Path $releaseDir $WorkerRelativePath)"
         Write-Host "Manifest:        $(Join-Path $releaseDir 'manifest.json')"
         Write-Host 'The local .version file is ignored by Git.'
     }

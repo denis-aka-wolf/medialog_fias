@@ -323,9 +323,36 @@ internal static class Program
 
     private static string DescribeError(Exception error)
     {
+        var details = new List<string>();
+
         if (error is SqlException sql)
-            return $"SQL Server error {sql.Number}, state {sql.State}, class {sql.Class}: {sql.Message}";
-        return error.Message;
+        {
+            details.Add(
+                $"SQL Server error {sql.Number}, state {sql.State}, class {sql.Class}: {sql.Message}");
+            details.Add($"Client connection ID: {sql.ClientConnectionId}");
+
+            foreach (SqlError item in sql.Errors)
+            {
+                details.Add(
+                    $"SQL error detail: number={item.Number}, state={item.State}, " +
+                    $"class={item.Class}, server='{item.Server}', procedure='{item.Procedure}', " +
+                    $"line={item.LineNumber}: {item.Message}");
+            }
+        }
+        else
+        {
+            details.Add($"{error.GetType().FullName}: {error.Message}");
+        }
+
+        // SqlClient often stores the useful TLS/socket failure in InnerException.
+        // Include the complete chain because the outer SqlException can hide its cause.
+        for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            details.Add($"Inner exception ({inner.GetType().FullName}, HResult=0x{inner.HResult:X8}): " +
+                inner.Message);
+        }
+
+        return string.Join(Environment.NewLine, details);
     }
 
     private static void WriteResponse(string id, bool ok, object? result, string? error)

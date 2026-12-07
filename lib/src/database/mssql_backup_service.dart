@@ -76,6 +76,9 @@ class MssqlBackupService {
         final copiedRows = await conn.queryScalar<int>(
           'SELECT COUNT(*) FROM dbo.[$backupTable]',
         );
+        if (copiedRows == null) {
+          throw StateError('Could not verify backup row count for $table.');
+        }
         if (sourceRows != copiedRows) {
           throw StateError(
             'Backup verification failed for $table: '

@@ -141,7 +141,9 @@ tcp:MEDIALOG,1433
 - **Windows: другая учётная запись** — bridge получает сетевой токен через
   Windows LogonUser с режимом `LOGON32_LOGON_NEW_CREDENTIALS` и открывает
   соединение под этим контекстом. Пароль передаётся локальному bridge через
-  стандартный ввод, не попадает в командную строку и не сохраняется;
+  стандартный ввод и не попадает в командную строку. По желанию пользователя
+  пароль можно сохранить в отдельном DPAPI-защищённом файле
+  `windows_credentials.dpapi`;
 - **SQL Server: логин и пароль** — используются SQL Server credentials.
   Сохранение пароля по желанию пользователя выполняется через Windows DPAPI.
 
@@ -168,7 +170,8 @@ dotnet publish .\tools\sql_server_bridge\Medialog.SqlBridge.csproj -c Release -r
 Полученный файл:
 `tools\sql_server_bridge\bin\Release\net10.0-windows\win-x64\publish\Medialog.SqlBridge.exe`.
 При запуске из исходников приложение находит его автоматически. В релизе
-`Medialog.SqlBridge.exe` размещается рядом с `medialog_fias.exe`.
+`Medialog.SqlBridge.exe` размещается в корне каталога релиза, откуда его
+находят и GUI, и фоновый worker.
 
 ## Что проверяет приложение
 

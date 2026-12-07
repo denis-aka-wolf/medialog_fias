@@ -2,12 +2,37 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Medialog ФИАС (Windows, Debug)",
+      "name": "GUI: Flutter Windows (Debug)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
       "cwd": "${workspaceFolder}",
       "deviceId": "windows",
+      "preLaunchTask": "Build SQL Server bridge"
+    },
+    {
+      "name": "CLI: Worker (help)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["--help"]
+    },
+    {
+      "name": "CLI: Worker (check catalog)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["--check-catalog"]
+    },
+    {
+      "name": "CLI: Worker (once)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["--once"],
       "preLaunchTask": "Build SQL Server bridge"
     }
   ]

@@ -93,10 +93,10 @@ class WindowsDpapi {
 
   static StateError _lastError(String operation) =>
       StateError('$operation завершилась ошибкой Windows: ${_getLastError()}');
-}
 
   static int _getLastError() => _kernel32
       .lookupFunction<Uint32 Function(), int Function()>('GetLastError')();
+}
 
 final class _DataBlob extends Struct {
   @Uint32()

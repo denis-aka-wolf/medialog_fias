@@ -674,12 +674,6 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _integrated = widget.initial.integrated;
     _rememberPassword = widget.initial.rememberPassword;
     _allowLegacyTlsLogin = widget.initial.allowLegacyTlsLogin;
-    // Restore settings after the dialog is already on screen.
-    Future<void>.microtask(_restoreConnection);
-  }
-
-  Future<void> _restoreConnection() async {
-    // Settings are loaded by the owner before the dialog is opened.
   }
 
   @override

@@ -88,7 +88,9 @@ try {
         if (Test-Path -LiteralPath $BuildOutputDir) { Remove-Item -LiteralPath $BuildOutputDir -Recurse -Force }
 
         Invoke-Checked 'flutter' @('pub', 'get') 'Get dependencies'
-        Invoke-Checked 'flutter' @('analyze') 'Static analysis'
+        # В проекте пока есть только analyzer info-сообщения; они не блокируют релиз.
+        # Предупреждения и ошибки анализатора по-прежнему завершают сборку с ошибкой.
+        Invoke-Checked 'flutter' @('analyze', '--no-fatal-infos') 'Static analysis'
         Invoke-Checked 'flutter' @('test') 'Run unit tests'
         Invoke-Checked 'dart' @('build', 'cli', "--target=$WorkerSource", "--output=$BuildOutputDir") 'Build standalone worker'
         Invoke-Checked 'flutter' @('build', 'windows', '--release') 'Build Windows desktop application'

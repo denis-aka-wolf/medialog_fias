@@ -101,9 +101,12 @@ internal static class Program
             ConnectTimeout = 15,
             PersistSecurityInfo = false,
 
-            // Preserve compatibility with older on-premises SQL Server installations.
-            // If the server enforces encryption, its policy still applies.
-            Encrypt = false
+            // Diagnostic compatibility test: keep encryption optional, but bypass
+            // certificate-chain validation to distinguish certificate trust failures
+            // from TLS protocol/cipher negotiation failures. Do not treat this as the
+            // final production security policy.
+            Encrypt = false,
+            TrustServerCertificate = true
         };
 
         if (authMode == "sqlServer")

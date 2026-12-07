@@ -166,7 +166,7 @@ class GarPackageValidator {
     } else if (unresolvedParentReferenceCount > 0) {
       warnings.add(
         'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
-        '${unresolvedParentReferenceCount} ссылок PARENTOBJID. '
+        '$unresolvedParentReferenceCount ссылок PARENTOBJID. '
         'Это диагностическое предупреждение, а не автоматический запрет '
         'импорта.',
       );
@@ -174,14 +174,14 @@ class GarPackageValidator {
 
     if (duplicateAddressObjectIds > 0) {
       warnings.add(
-        'AS_ADDR_OBJ.XML: обнаружено ${duplicateAddressObjectIds} '
+        'AS_ADDR_OBJ.XML: обнаружено $duplicateAddressObjectIds '
         'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
         'а не автоматический запрет импорта.',
       );
     }
     if (duplicateHierarchyObjectIds > 0) {
       warnings.add(
-        'AS_ADM_HIERARCHY.XML: обнаружено ${duplicateHierarchyObjectIds} '
+        'AS_ADM_HIERARCHY.XML: обнаружено $duplicateHierarchyObjectIds '
         'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
         'а не автоматический запрет импорта.',
       );

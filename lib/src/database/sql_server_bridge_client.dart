@@ -19,7 +19,7 @@ class SqlServerBridgeClient {
         _failPending(
           StateError(
             'SQL Server bridge завершился с кодом $code.'
-            '\${_stderr.isEmpty ? '' : '\n\${_stderr.toString()}'}',
+            '${_stderr.isEmpty ? '' : '\n${_stderr.toString()}'}',
           ),
         );
       }
@@ -67,16 +67,16 @@ class SqlServerBridgeClient {
 
     final appDirectory = File(Platform.resolvedExecutable).parent;
     final bundled = File(
-      '\${appDirectory.path}\${Platform.pathSeparator}Medialog.SqlBridge.exe',
+      '${appDirectory.path}${Platform.pathSeparator}Medialog.SqlBridge.exe',
     );
     if (await bundled.exists()) return bundled;
 
     final development = File(
-      '\${Directory.current.path}\${Platform.pathSeparator}'
-      'tools\${Platform.pathSeparator}sql_server_bridge\${Platform.pathSeparator}'
-      'bin\${Platform.pathSeparator}Release\${Platform.pathSeparator}'
-      'net10.0-windows\${Platform.pathSeparator}win-x64\${Platform.pathSeparator}'
-      'publish\${Platform.pathSeparator}Medialog.SqlBridge.exe',
+      '${Directory.current.path}${Platform.pathSeparator}'
+      'tools${Platform.pathSeparator}sql_server_bridge${Platform.pathSeparator}'
+      'bin${Platform.pathSeparator}Release${Platform.pathSeparator}'
+      'net10.0-windows${Platform.pathSeparator}win-x64${Platform.pathSeparator}'
+      'publish${Platform.pathSeparator}Medialog.SqlBridge.exe',
     );
     if (await development.exists()) return development;
     return null;
@@ -174,7 +174,7 @@ class SqlServerBridgeClient {
     if (!_closed) {
       _failPending(StateError(
         'SQL Server bridge закрыл канал ответа.'
-        '\${_stderr.isEmpty ? '' : '\n\${_stderr.toString()}'}',
+        '${_stderr.isEmpty ? '' : '\n${_stderr.toString()}'}',
       ));
     }
   }

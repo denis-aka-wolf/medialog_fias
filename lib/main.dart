@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() => runApp(const MedialogFiasApp());

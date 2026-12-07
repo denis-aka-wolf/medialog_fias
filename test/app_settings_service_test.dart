@@ -32,7 +32,7 @@ void main() {
       sqlIntegratedSecurity: false,
       sqlUsername: 'medialog_user',
       sqlWindowsUseCurrentAccount: false,
-      sqlWindowsUsername: r'DOMAIN\\fias-user',
+      sqlWindowsUsername: r'DOMAIN\fias-user',
       schedule: <String, Object?>{'enabled': true, 'hour': 3},
     );
 

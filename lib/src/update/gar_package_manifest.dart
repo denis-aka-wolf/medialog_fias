@@ -134,9 +134,8 @@ class GarPackageManifest {
 
     if (unknown.isNotEmpty) {
       warnings.add(
-        'Не распознано семейств XML: ' +
-            unknown.length.toString() +
-            '. Файлы сохранены в staging, но не участвуют в текущем импорте.',
+        'Не распознано семейств XML: ${unknown.length}. '
+        'Файлы сохранены в staging, но не участвуют в текущем импорте.',
       );
     }
 
@@ -149,9 +148,8 @@ class GarPackageManifest {
         .length;
     if (optionalFamilies > 0) {
       warnings.add(
-        'Обнаружено дополнительных семейств XML: ' +
-            optionalFamilies.toString() +
-            '. Они проинвентаризированы, но пока не сопоставляются с Medialog.',
+        'Обнаружено дополнительных семейств XML: $optionalFamilies. '
+        'Они проинвентаризированы, но пока не сопоставляются с Medialog.',
       );
     }
 
@@ -187,8 +185,9 @@ class GarPackageManifest {
     if (_matches(name, ['AS_ADDR_OBJ_DIVISION'])) {
       return GarXmlFamily.addressObjectDivisions;
     }
-    if (_matches(name, ['AS_CHANGE_HISTORY']))
+    if (_matches(name, ['AS_CHANGE_HISTORY'])) {
       return GarXmlFamily.changeHistory;
+    }
     if (_matches(name, ['AS_NORMATIVE_DOCS_TYPES'])) {
       return GarXmlFamily.normativeDocumentTypes;
     }
@@ -198,8 +197,9 @@ class GarPackageManifest {
     if (_matches(name, ['AS_NORMATIVE_DOCS'])) {
       return GarXmlFamily.normativeDocuments;
     }
-    if (_matches(name, ['AS_REESTR_OBJECTS']))
+    if (_matches(name, ['AS_REESTR_OBJECTS'])) {
       return GarXmlFamily.reestrObjects;
+    }
     if (_matches(name, ['AS_CARPLACES_PARAMS'])) {
       return GarXmlFamily.carPlaceParameters;
     }
@@ -263,7 +263,7 @@ class GarPackageManifest {
   }
 
   static bool _matches(String name, List<String> prefixes) => prefixes.any(
-    (prefix) => name == prefix + '.XML' || name.startsWith(prefix + '_'),
+    (prefix) => name == '$prefix.XML' || name.startsWith('${prefix}_'),
   );
 
   static int _totalRows(List<String> paths, Map<String, int> rowCounts) =>
@@ -283,15 +283,9 @@ class GarPackageManifest {
       final root = rootNames[path]?.toUpperCase();
       if (root != expectedRoot) {
         errors.add(
-          'Неверный корневой элемент набора ' +
-              family.name +
-              ' в ' +
-              p.basename(path) +
-              ': ожидался ' +
-              expectedRoot +
-              ', получен ' +
-              (root ?? 'неизвестно') +
-              '.',
+          'Неверный корневой элемент набора ${family.name} в '
+          '${p.basename(path)}: ожидался $expectedRoot, '
+          'получен ${root ?? 'неизвестно'}.',
         );
         continue;
       }
@@ -299,15 +293,9 @@ class GarPackageManifest {
         final record = recordNames[path]?.toUpperCase();
         if (record != expectedRecord) {
           errors.add(
-            'Неверный элемент записи набора ' +
-                family.name +
-                ' в ' +
-                p.basename(path) +
-                ': ожидался ' +
-                expectedRecord +
-                ', получен ' +
-                (record ?? 'неизвестно') +
-                '.',
+            'Неверный элемент записи набора ${family.name} в '
+            '${p.basename(path)}: ожидался $expectedRecord, '
+            'получен ${record ?? 'неизвестно'}.',
           );
         }
       }

@@ -6,6 +6,8 @@ class AppSettings {
     this.sqlDatabase = 'Medialog',
     this.sqlIntegratedSecurity = true,
     this.sqlUsername = '',
+    this.sqlWindowsUseCurrentAccount = true,
+    this.sqlWindowsUsername = '',
     this.schedule = const <String, Object?>{},
   });
 
@@ -14,6 +16,11 @@ class AppSettings {
   final String sqlDatabase;
   final bool sqlIntegratedSecurity;
   final String sqlUsername;
+
+  /// When Windows Authentication is selected, choose the current identity
+  /// or an explicitly entered Windows account.
+  final bool sqlWindowsUseCurrentAccount;
+  final String sqlWindowsUsername;
 
   /// Reserved for the shared Windows Task Scheduler configuration.
   final Map<String, Object?> schedule;
@@ -24,6 +31,9 @@ class AppSettings {
     sqlDatabase: json['sqlDatabase'] as String? ?? 'Medialog',
     sqlIntegratedSecurity: json['sqlIntegratedSecurity'] as bool? ?? true,
     sqlUsername: json['sqlUsername'] as String? ?? '',
+    sqlWindowsUseCurrentAccount:
+        json['sqlWindowsUseCurrentAccount'] as bool? ?? true,
+    sqlWindowsUsername: json['sqlWindowsUsername'] as String? ?? '',
     schedule: (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
   );
@@ -35,6 +45,8 @@ class AppSettings {
     'sqlDatabase': sqlDatabase,
     'sqlIntegratedSecurity': sqlIntegratedSecurity,
     'sqlUsername': sqlUsername,
+    'sqlWindowsUseCurrentAccount': sqlWindowsUseCurrentAccount,
+    'sqlWindowsUsername': sqlWindowsUsername,
     'schedule': schedule,
   };
 
@@ -44,6 +56,8 @@ class AppSettings {
     String? sqlDatabase,
     bool? sqlIntegratedSecurity,
     String? sqlUsername,
+    bool? sqlWindowsUseCurrentAccount,
+    String? sqlWindowsUsername,
     Map<String, Object?>? schedule,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
@@ -52,6 +66,9 @@ class AppSettings {
     sqlIntegratedSecurity:
         sqlIntegratedSecurity ?? this.sqlIntegratedSecurity,
     sqlUsername: sqlUsername ?? this.sqlUsername,
+    sqlWindowsUseCurrentAccount:
+        sqlWindowsUseCurrentAccount ?? this.sqlWindowsUseCurrentAccount,
+    sqlWindowsUsername: sqlWindowsUsername ?? this.sqlWindowsUsername,
     schedule: schedule ?? this.schedule,
   );
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:medialog_fias/src/config/app_settings.dart';
+import 'package:medialog_fias/src/config/app_settings_service.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() => runApp(const MedialogFiasApp());
@@ -42,6 +42,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   String _query = '';
   int _duplicateOffset = 0;
   int _unmatchedOffset = 0;
+  final AppSettingsService _settingsService = AppSettingsService();
   static const _pageSize = 200;
 
   @override
@@ -63,18 +64,31 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   Future<void> _connectDialog() async {
     // Показываем диалог немедленно: платформенные хранилища могут быть
     // недоступны или медленно отвечать, но это не должно блокировать UI.
-    const initial = _SavedConnection(
-      server: 'localhost',
-      port: '',
-      database: 'Medialog',
-      integrated: true,
-      username: '',
-      rememberPassword: false,
+    AppSettings saved;
+    String? savedPassword;
+    try {
+      saved = await _settingsService.load();
+      if (!saved.sqlIntegratedSecurity) {
+        savedPassword = await _settingsService.loadPassword();
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Не удалось прочитать общие настройки: $error');
+      saved = const AppSettings();
+    }
+    final initial = _SavedConnection(
+      server: saved.sqlServer,
+      port: saved.sqlPort,
+      database: saved.sqlDatabase,
+      integrated: saved.sqlIntegratedSecurity,
+      username: saved.sqlUsername,
+      rememberPassword: savedPassword != null,
+      allowLegacyTlsLogin: saved.allowLegacyTlsLogin,
     );
+    if (!mounted) return;
     final result = await showDialog<_ConnectionFormResult>(
       context: context,
       builder: (ctx) =>
-          _ConnectionDialog(initial: initial, initialPassword: ''),
+          _ConnectionDialog(initial: initial, initialPassword: savedPassword ?? ''),
     );
     if (result != null) await _connect(result);
   }
@@ -85,7 +99,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _error = null;
     });
     final db = MssqlDatabase(
-      SqlServerSettings(connectionString: result.connectionString),
+      SqlServerSettings(
+        connectionString: result.connectionString,
+        allowLegacyTlsLogin: result.allowLegacyTlsLogin,
+      ),
     );
     try {
       await db.connect();
@@ -102,7 +119,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       }
       final service = MssqlAddressDataDiagnostics(db);
       final summary = await service.loadSummary();
-      final saveWarning = await _saveConnection(result);
+      final saveWarning = await _saveConnection(result, _settingsService);
       final old = _database;
       _database = db;
       _diagnostics = service;
@@ -553,8 +570,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   );
 }
 
-const _passwordStorageKey = 'medialog_fias.sql.password';
-
 class _SavedConnection {
   const _SavedConnection({
     required this.server,
@@ -563,9 +578,10 @@ class _SavedConnection {
     required this.integrated,
     required this.username,
     required this.rememberPassword,
+    required this.allowLegacyTlsLogin,
   });
   final String server, port, database, username;
-  final bool integrated, rememberPassword;
+  final bool integrated, rememberPassword, allowLegacyTlsLogin;
 }
 
 class _ConnectionFormResult {
@@ -577,9 +593,10 @@ class _ConnectionFormResult {
     required this.username,
     required this.password,
     required this.rememberPassword,
+    required this.allowLegacyTlsLogin,
   });
   final String server, port, database, username, password;
-  final bool integrated, rememberPassword;
+  final bool integrated, rememberPassword, allowLegacyTlsLogin;
 
   String get connectionString {
     final endpoint = port.isEmpty ? server : server + ',' + port;
@@ -599,26 +616,27 @@ class _ConnectionFormResult {
   static String _quote(String value) => '"' + value.replaceAll('"', '""') + '"';
 }
 
-Future<String?> _saveConnection(_ConnectionFormResult result) async {
+Future<String?> _saveConnection(
+  _ConnectionFormResult result,
+  AppSettingsService settingsService,
+) async {
   try {
-    final preferences = SharedPreferencesAsync();
-    await preferences.setString('sql.server', result.server);
-    await preferences.setString('sql.port', result.port);
-    await preferences.setString('sql.database', result.database);
-    await preferences.setBool('sql.integrated', result.integrated);
-    await preferences.setString('sql.username', result.username);
-    const secureStorage = FlutterSecureStorage();
+    await settingsService.save(AppSettings(
+      sqlServer: result.server,
+      sqlPort: result.port,
+      sqlDatabase: result.database,
+      sqlIntegratedSecurity: result.integrated,
+      sqlUsername: result.username,
+      allowLegacyTlsLogin: result.allowLegacyTlsLogin,
+    ));
     if (!result.integrated && result.rememberPassword) {
-      await secureStorage.write(
-        key: _passwordStorageKey,
-        value: result.password,
-      );
+      await settingsService.savePassword(result.password);
     } else {
-      await secureStorage.delete(key: _passwordStorageKey);
+      await settingsService.clearPassword();
     }
     return null;
   } catch (error) {
-    return 'Подключение установлено, но настройки не удалось сохранить: $error';
+    return 'Подключение установлено, но общие настройки не удалось сохранить: $error';
   }
 }
 
@@ -641,7 +659,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _database,
       _username,
       _password;
-  late bool _integrated, _rememberPassword;
+  late bool _integrated, _rememberPassword, _allowLegacyTlsLogin;
   bool _testing = false, _testSucceeded = false;
   String? _testMessage;
 
@@ -655,53 +673,13 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     _password = TextEditingController(text: widget.initialPassword);
     _integrated = widget.initial.integrated;
     _rememberPassword = widget.initial.rememberPassword;
+    _allowLegacyTlsLogin = widget.initial.allowLegacyTlsLogin;
     // Restore settings after the dialog is already on screen.
     Future<void>.microtask(_restoreConnection);
   }
 
   Future<void> _restoreConnection() async {
-    String? savedPassword;
-    try {
-      savedPassword = await const FlutterSecureStorage().read(
-        key: _passwordStorageKey,
-      );
-    } catch (_) {
-      // Secure storage may be unavailable in widget tests or unsupported hosts.
-    }
-
-    var server = widget.initial.server;
-    var port = widget.initial.port;
-    var database = widget.initial.database;
-    var integrated = widget.initial.integrated;
-    var username = widget.initial.username;
-    try {
-      final preferences = SharedPreferencesAsync();
-      server = await preferences.getString('sql.server') ?? server;
-      port = await preferences.getString('sql.port') ?? port;
-      database = await preferences.getString('sql.database') ?? database;
-      integrated = await preferences.getBool('sql.integrated') ?? integrated;
-      username = await preferences.getString('sql.username') ?? username;
-    } catch (_) {
-      // Defaults keep the dialog usable when the platform store is unavailable.
-    }
-
-    if (!mounted) return;
-    setState(() {
-      // Do not overwrite values the user may already have started editing.
-      if (_server.text == widget.initial.server) _server.text = server;
-      if (_port.text == widget.initial.port) _port.text = port;
-      if (_database.text == widget.initial.database) {
-        _database.text = database;
-      }
-      if (_username.text == widget.initial.username) {
-        _username.text = username;
-      }
-      _integrated = integrated;
-      _rememberPassword = savedPassword != null;
-      if (savedPassword != null && _password.text.isEmpty) {
-        _password.text = savedPassword;
-      }
-    });
+    // Settings are loaded by the owner before the dialog is opened.
   }
 
   @override
@@ -722,6 +700,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     username: _username.text.trim(),
     password: _password.text,
     rememberPassword: _rememberPassword,
+    allowLegacyTlsLogin: _allowLegacyTlsLogin,
   );
 
   String? _validate() {
@@ -757,7 +736,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _testMessage = null;
     });
     final db = MssqlDatabase(
-      SqlServerSettings(connectionString: _result().connectionString),
+      SqlServerSettings(
+        connectionString: _result().connectionString,
+        allowLegacyTlsLogin: _allowLegacyTlsLogin,
+      ),
     );
     try {
       await db.connect();
@@ -900,6 +882,20 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _allowLegacyTlsLogin,
+              onChanged: (value) => setState(() {
+                _allowLegacyTlsLogin = value ?? false;
+                _testMessage = null;
+              }),
+              title: const Text('Совместимость со старыми SQL Server (TLS 1.0)'),
+              subtitle: const Text(
+                'Включай только для серверов без поддержки TLS 1.2. Настройка действует для GUI и worker.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
             const SizedBox(height: 8),
             const Text(
               r'Важно: формат сервера .\SQLEXPRESS напрямую не поддерживается. Для именованного экземпляра укажи его TCP-порт. Его можно узнать в SQL Server Configuration Manager.',

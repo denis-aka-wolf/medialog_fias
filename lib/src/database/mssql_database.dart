@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:mssql_native/mssql_native.dart';
 
 import 'sql_server_settings.dart';
@@ -17,9 +19,34 @@ class MssqlDatabase {
 
   /// Adds native-driver details to a connection error without exposing
   /// credentials or the connection string.
-  String describeConnectionFailure(Object error) {
+  Future<String> describeConnectionFailure(Object error) async {
     final message = StringBuffer(error.toString());
     try {
+      final config = MssqlConnectionConfig.fromConnectionString(
+        settings.connectionString,
+      );
+      message
+        ..writeln()
+        ..writeln('Параметры подключения (без учётных данных):')
+        ..writeln('Адрес: ${config.host}')
+        ..writeln('Порт: ${config.port}')
+        ..writeln('База данных: ${config.database}')
+        ..writeln('Авторизация: ${config.integratedSecurity ? 'Windows' : 'SQL Server'}');
+
+      Socket? socket;
+      try {
+        socket = await Socket.connect(
+          config.host,
+          config.port,
+          timeout: const Duration(seconds: 4),
+        );
+        message.writeln('Проверка TCP: успешно, порт принимает соединения.');
+      } on Object catch (probeError) {
+        message.writeln('Проверка TCP: НЕ УДАЛАСЬ: $probeError');
+      } finally {
+        socket?.destroy();
+      }
+
       final diagnostics = MssqlRuntime.instance.diagnostics;
       message
         ..writeln()

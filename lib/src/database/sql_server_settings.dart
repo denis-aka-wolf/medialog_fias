@@ -1,13 +1,23 @@
-/// SQL Server connection settings.
+/// Параметры подключения к SQL Server.
 ///
-/// Keep the connection string in the OS credential store in the desktop app.
-/// Do not commit credentials or write them to the application log.
+/// Учётные данные хранятся только в памяти на время работы приложения.
+/// Пароль не записывается в общие настройки.
 class SqlServerSettings {
   const SqlServerSettings({
-    required this.connectionString,
+    required this.host,
+    this.port = 1433,
+    required this.database,
+    this.integratedSecurity = true,
+    this.username = '',
+    this.password = '',
     this.allowLegacyTlsLogin = false,
   });
 
-  final String connectionString;
+  final String host;
+  final int port;
+  final String database;
+  final bool integratedSecurity;
+  final String username;
+  final String password;
   final bool allowLegacyTlsLogin;
 }

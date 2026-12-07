@@ -218,7 +218,14 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               filterQuality: FilterQuality.high,
             ),
             const SizedBox(width: 12),
-            const Text('Medialog ФИАС · Диагностика базы'),
+            const Flexible(
+              child: Text(
+                'Medialog ФИАС · Диагностика базы',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+              ),
+            ),
           ],
         ),
         actions: [

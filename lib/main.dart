@@ -785,7 +785,9 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       if (mounted)
         setState(() {
           _testSucceeded = true;
-          _testMessage = 'Подключение успешно. Сервер и база доступны.';
+          _testMessage = db.usedLegacyTlsLogin
+              ? 'Подключение успешно. Для этого старого SQL Server приложение автоматически применило режим совместимости только на время соединения.'
+              : 'Подключение успешно. Сервер и база доступны.';
         });
     } catch (error) {
       final details = await db.describeConnectionFailure(error);

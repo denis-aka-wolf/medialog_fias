@@ -16,7 +16,7 @@ Future<void> main(List<String> arguments) async {
 
   switch (options.command) {
     case WorkerCommand.help:
-      stdout.write(WorkerOptions.usage);
+      stdout.write(WorkerOptions.usageFor(options.helpFor));
       break;
     case WorkerCommand.version:
       stdout.writeln('Medialog FIAS Worker $workerVersion');
@@ -67,6 +67,14 @@ Future<void> _checkCatalog() async {
     stdout.writeln(
       'Дельта: ${release.deltaDownloadUri == null ? "нет" : "доступна"}',
     );
+  } on SocketException catch (error) {
+    stderr.writeln('Не удалось подключиться к каталогу ФИАС: $error');
+    stderr.writeln(
+      'Проверьте интернет-соединение, доступ к fias.nalog.ru по HTTPS '
+      '(TCP 443), настройки VPN, прокси и межсетевого экрана. '
+      'Ошибка подключения не означает, что новых выпусков нет.',
+    );
+    exitCode = 1;
   } catch (error) {
     stderr.writeln('Не удалось проверить каталог ФНС: $error');
     exitCode = 1;

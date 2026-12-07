@@ -16,7 +16,7 @@ $WorkerSource = Join-Path $RepoRoot 'bin/medialog_fias_worker.dart'
 $WorkerVersionSource = Join-Path $RepoRoot 'lib/src/worker_version.dart'
 $SqlBridgeProject = Join-Path $RepoRoot 'tools/sql_server_bridge/Medialog.SqlBridge.csproj'
 $SqlBridgePublishDir = Join-Path $RepoRoot 'tools/sql_server_bridge/bin/Release/net10.0-windows/win-x64/publish'
-$WorkerRelativePath = 'bin/medialog_fias_worker.exe'
+$WorkerRelativePath = 'medialog_fias_worker.exe'
 $DesktopRelativePath = 'medialog_fias.exe'
 $DeploymentReadyForCleanup = $false
 $CommitCreated = $false
@@ -120,17 +120,16 @@ try {
         $stagingDir = Join-Path $OutDir ".$releaseName.tmp"
         if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force }
         New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
-        Copy-Item -Path (Join-Path $BuildBundleDir '*') -Destination $stagingDir -Recurse -Force
+        # Worker собирается в bundle/bin, но в релизе EXE лежит непосредственно в корне.
+        Copy-Item -LiteralPath $builtWorker -Destination (Join-Path $stagingDir $WorkerRelativePath) -Force
 
         # Клиент Flutter и все его runtime-файлы размещаются в корне релиза.
         # Это позволяет запускать приложение непосредственно из каталога версии.
         Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $stagingDir -Recurse -Force
         Copy-Item -LiteralPath $builtSqlBridge -Destination (Join-Path $stagingDir 'Medialog.SqlBridge.exe') -Force
 
-        # SQL bridge лежит в корне релиза: GUI находит его рядом с собой,
-        # worker находит через каталог родительского уровня.
-        # Нативные DLL worker оставляем в штатном каталоге bundle/lib.
-        # Не копируем их в корень релиза: Dart runtime использует исходную структуру bundle.
+        # Оба приложения и SQL bridge лежат в корне релиза.
+        # Пустые каталоги bin/ и lib/ из build bundle в релиз не переносятся.
 
         $readme = Join-Path $RepoRoot 'docs/worker.md'
         if (Test-Path -LiteralPath $readme -PathType Leaf) {

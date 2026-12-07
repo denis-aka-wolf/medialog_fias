@@ -19,6 +19,30 @@
       "args": ["--help"]
     },
     {
+      "name": "CLI: Worker (help -h)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["-h"]
+    },
+    {
+      "name": "CLI: Worker (version)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["--version"]
+    },
+    {
+      "name": "CLI: Worker (version -v)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["-v"]
+    },
+    {
       "name": "CLI: Worker (check catalog)",
       "request": "launch",
       "type": "dart",
@@ -27,12 +51,46 @@
       "args": ["--check-catalog"]
     },
     {
+      "name": "CLI: Worker (check catalog -c)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["-c"]
+    },
+    {
+      "name": "CLI: Worker (check catalog help)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["--check-catalog", "--help"]
+    },
+    {
       "name": "CLI: Worker (once)",
       "request": "launch",
       "type": "dart",
       "program": "bin/medialog_fias_worker.dart",
       "cwd": "${workspaceFolder}",
       "args": ["--once"],
+      "preLaunchTask": "Build SQL Server bridge"
+    },
+    {
+      "name": "CLI: Worker (once -o)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["-o"],
+      "preLaunchTask": "Build SQL Server bridge"
+    },
+    {
+      "name": "CLI: Worker (scheduled -s)",
+      "request": "launch",
+      "type": "dart",
+      "program": "bin/medialog_fias_worker.dart",
+      "cwd": "${workspaceFolder}",
+      "args": ["-s"],
       "preLaunchTask": "Build SQL Server bridge"
     }
   ]

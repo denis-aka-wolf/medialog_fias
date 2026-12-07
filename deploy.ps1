@@ -100,7 +100,7 @@ try {
         Invoke-Checked 'dart' @('build', 'cli', "--target=$WorkerSource", "--output=$BuildOutputDir") 'Build standalone worker'
         Invoke-Checked 'flutter' @('build', 'windows', '--release') 'Build Windows desktop application'
 
-        $builtWorker = Join-Path $BuildBundleDir $WorkerRelativePath
+        $builtWorker = Join-Path $BuildBundleDir 'bin/medialog_fias_worker.exe'
         $builtDesktop = Join-Path $DesktopBuildDir 'medialog_fias.exe'
         if (-not (Test-Path -LiteralPath $builtDesktop -PathType Leaf)) { throw "Desktop EXE not found: $builtDesktop" }
         if (-not (Test-Path -LiteralPath $builtWorker -PathType Leaf)) { throw "Worker EXE not found: $builtWorker" }

@@ -49,6 +49,8 @@ void main() {
         sqlUsername: 'medialog_user',
         sqlWindowsUseCurrentAccount: false,
         sqlWindowsUsername: r'DOMAIN\fias-user',
+        sqlEncrypt: true,
+        sqlTrustServerCertificate: false,
         schedule: <String, Object?>{'enabled': true, 'hour': 3},
       );
 
@@ -65,6 +67,8 @@ void main() {
         settings.sqlWindowsUseCurrentAccount,
       );
       expect(loaded.sqlWindowsUsername, settings.sqlWindowsUsername);
+      expect(loaded.sqlEncrypt, isTrue);
+      expect(loaded.sqlTrustServerCertificate, isFalse);
       expect(loaded.schedule, settings.schedule);
 
       final rawJson = await File(

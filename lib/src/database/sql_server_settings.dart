@@ -10,7 +10,6 @@ class SqlServerSettings {
     this.integratedSecurity = true,
     this.username = '',
     this.password = '',
-    this.allowLegacyTlsLogin = false,
   });
 
   final String host;
@@ -19,5 +18,4 @@ class SqlServerSettings {
   final bool integratedSecurity;
   final String username;
   final String password;
-  final bool allowLegacyTlsLogin;
 }

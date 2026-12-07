@@ -700,16 +700,16 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
 
   _ConnectionFormResult _result({MssqlDatabase? testedDatabase}) =>
       _ConnectionFormResult(
-    server: _server.text.trim(),
-    port: _port.text.trim(),
-    database: _database.text.trim(),
-    integrated: _integrated,
-    username: _username.text.trim(),
-    password: _password.text,
-    rememberPassword: _rememberPassword,
-    allowLegacyTlsLogin: _allowLegacyTlsLogin,
-    testedDatabase: testedDatabase,
-  );
+        server: _server.text.trim(),
+        port: _port.text.trim(),
+        database: _database.text.trim(),
+        integrated: _integrated,
+        username: _username.text.trim(),
+        password: _password.text,
+        rememberPassword: _rememberPassword,
+        allowLegacyTlsLogin: _allowLegacyTlsLogin,
+        testedDatabase: testedDatabase,
+      );
 
   String? _validate() {
     if (_server.text.trim().isEmpty) return 'Укажи сервер SQL Server.';

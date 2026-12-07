@@ -10,27 +10,52 @@ class MssqlDatabase {
   MssqlConnection? _connection;
 
   static Future<void>? _runtimeInitialization;
+  static bool? _runtimeLegacyTlsMode;
+  static int _activeConnections = 0;
 
   bool get isConnected => _connection != null;
 
   Future<void> connect() async {
     if (_connection != null) return;
 
-    _runtimeInitialization ??= MssqlRuntime.instance.initialize(
-      allowLegacyTlsLogin: settings.allowLegacyTlsLogin,
-    );
-    await _runtimeInitialization;
-
-    try {
-      await _runtimeInitialization;
-    } catch (_) {
-      _runtimeInitialization = null;
-      rethrow;
-    }
-
-    _connection = await MssqlConnection.connectString(
+    await _ensureRuntimeMode();
+    final connection = await MssqlConnection.connectString(
       settings.connectionString,
     );
+    _connection = connection;
+    _activeConnections++;
+  }
+
+
+  Future<void> _ensureRuntimeMode() async {
+    final requestedMode = settings.allowLegacyTlsLogin;
+    final initialization = _runtimeInitialization;
+    if (initialization != null) {
+      await initialization;
+      if (_runtimeLegacyTlsMode == requestedMode) return;
+      if (_activeConnections > 0) {
+        throw StateError(
+          'Режим TLS нельзя изменить при открытых подключениях. '
+          'Закрой все подключения и перезапусти приложение.',
+        );
+      }
+      await MssqlRuntime.instance.shutdown();
+      _runtimeInitialization = null;
+      _runtimeLegacyTlsMode = null;
+    }
+
+    final nextInitialization = MssqlRuntime.instance.initialize(
+      allowLegacyTlsLogin: requestedMode,
+    );
+    _runtimeInitialization = nextInitialization;
+    _runtimeLegacyTlsMode = requestedMode;
+    try {
+      await nextInitialization;
+    } catch (_) {
+      _runtimeInitialization = null;
+      _runtimeLegacyTlsMode = null;
+      rethrow;
+    }
   }
 
   MssqlConnection get connection {
@@ -57,7 +82,10 @@ class MssqlDatabase {
   Future<void> close() async {
     final value = _connection;
     _connection = null;
-    await value?.close();
+    if (value != null) {
+      await value.close();
+      _activeConnections--;
+    }
   }
 
   /// Вызывается один раз при завершении приложения после закрытия соединений.
@@ -66,7 +94,11 @@ class MssqlDatabase {
     if (initialization == null) return;
 
     await initialization;
+    if (_activeConnections > 0) {
+      throw StateError('Нельзя завершить SQL runtime при открытых подключениях.');
+    }
     await MssqlRuntime.instance.shutdown();
     _runtimeInitialization = null;
+    _runtimeLegacyTlsMode = null;
   }
 }

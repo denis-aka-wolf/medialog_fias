@@ -49,11 +49,16 @@ class ProcessTaskSchedulerCommandRunner implements TaskSchedulerCommandRunner {
 /// cmdlets. The command runner keeps the implementation testable off Windows.
 class WindowsTaskScheduler {
   WindowsTaskScheduler({
-    required this.commandRunner,
-    this.powerShellExecutable = 'powershell.exe',
-  });
+    required TaskSchedulerCommandRunner commandRunner,
+    String powerShellExecutable = 'powershell.exe',
+  }) : this._withRunner(commandRunner, powerShellExecutable);
 
-  final TaskSchedulerCommandRunner commandRunner;
+  WindowsTaskScheduler._withRunner(
+    this._commandRunner,
+    this.powerShellExecutable,
+  );
+
+  final TaskSchedulerCommandRunner _commandRunner;
   final String powerShellExecutable;
 
   Future<void> register(WindowsTaskScheduleConfig config) async {
@@ -107,7 +112,7 @@ if (\$null -eq \$task) { Write-Output 'MISSING' } else { Write-Output 'PRESENT' 
         ..add((unit >> 8) & 0xff);
     }
     final encoded = base64.encode(utf16LeBytes);
-    return commandRunner.run(powerShellExecutable, [
+    return _commandRunner.run(powerShellExecutable, [
       '-NoLogo',
       '-NoProfile',
       '-NonInteractive',

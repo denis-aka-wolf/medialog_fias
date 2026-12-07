@@ -769,7 +769,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       if (mounted) {
         setState(() {
           _testSucceeded = false;
-          _testMessage = error.toString();
+          _testMessage = db.describeConnectionFailure(error);
         });
       }
     } finally {

@@ -1,8 +1,13 @@
-# Автономный worker
+# Сборка и перенос приложения Medialog ФИАС
 
-Worker собирается как отдельное Windows CLI-приложение из
-`bin/medialog_fias_worker.dart`. Он использует то же Dart-ядро, что и Flutter
-приложение, но не запускает Flutter UI.
+Деплой формирует комплект Windows x64 из двух приложений:
+
+- `desktop/medialog_fias.exe` — графическое приложение для подключения к SQL Server и диагностики базы;
+- `bin/medialog_fias_worker.exe` вместе с каталогом `lib/` — автономный фоновый worker.
+
+GUI и worker используют общее Dart-ядро. Для первичной проверки сервера БД
+запускай GUI-приложение. Worker предназначен для фоновых задач и пока не
+выполняет импорт адресных данных.
 
 ## Команды текущего этапа
 
@@ -26,21 +31,37 @@ Worker собирается как отдельное Windows CLI-приложе
 .\\deploy.ps1
 ```
 
-Скрипт получает зависимости, форматирует Dart-код, выполняет `flutter analyze`
-и `flutter test`, затем собирает CLI bundle командой `dart build cli`.
-Эта команда необходима, поскольку зависимость `mssql_native` использует Dart
-build hooks и нативные библиотеки. После сборки скрипт проверяет команды
-`--help` и `--version` и копирует эту инструкцию в bundle.
+Скрипт получает зависимости, выполняет `flutter analyze` и `flutter test`,
+собирает автономный worker командой `dart build cli`, а затем выпускает GUI
+командой `flutter build windows --release`. В итоговый каталог релиза копируются
+все файлы Flutter runner и все файлы worker bundle. После сборки проверяются
+команды worker `--help` и `--version`.
 
-Результат находится в `out/bundle/`:
+Результат находится в `out/medialog_fias_vX.Y.Z/`:
 
-- `bin/medialog_fias_worker.exe` — исполняемый файл.
-- `lib/` — нативные библиотеки, необходимые приложению.
-- `README-worker.md` — эта инструкция.
+- `desktop/` — полный комплект Windows-приложения Flutter, включая `medialog_fias.exe`, `data/`, DLL и плагины;
+- `bin/medialog_fias_worker.exe` — автономный worker;
+- `lib/` — нативные библиотеки worker;
+- `README-worker.md` — эта инструкция;
+- `manifest.json` — перечень файлов релиза с размерами и SHA-256.
 
-**Для переноса на другой компьютер копируй весь каталог `bundle`, а не один
-EXE.** Исполняемый файл загружает нативные библиотеки из соседнего каталога
-`lib`. Каталог `out/` исключён из Git.
+**Для переноса на сервер копируй весь каталог версии целиком.** Не отделяй
+`medialog_fias.exe` от соседних файлов внутри `desktop/` и не отделяй worker
+от его `lib/`. Каталог `out/` исключён из Git.
+
+## Проверка подключения к SQL Server на сервере
+
+1. Скопируй весь каталог `out/medialog_fias_vX.Y.Z/` на сервер Windows x64.
+2. Запусти `desktop/medialog_fias.exe`.
+3. Нажми «Подключить базу».
+4. Укажи имя SQL Server, TCP-порт при необходимости, базу данных и способ авторизации.
+5. Нажми «Проверить подключение». Приложение выполнит тестовый SQL-запрос чтения и покажет результат.
+6. Если проверка прошла, нажми «Подключиться». Приложение дополнительно проверит структуру Medialog и загрузит диагностические сведения.
+
+Первичная проверка и диагностика выполняются в режиме чтения. Они не создают
+служебные таблицы и не изменяют адресные данные. Для Windows Authentication
+используется учётная запись Windows, под которой запущено приложение; у неё
+должны быть права на подключение к SQL Server и чтение нужной базы.
 
 Если требуется выполнить отдельные шаги вручную:
 
@@ -50,14 +71,16 @@ dart format bin lib test
 flutter analyze
 flutter test
 dart build cli --target=bin/medialog_fias_worker.dart --output=out
+flutter build windows --release
 ```
 
-Проверка собранного файла:
+Проверка собранных файлов (из корня репозитория):
 
 ```powershell
-.\\out\\bundle\\bin\\medialog_fias_worker.exe --help
-.\\out\\bundle\\bin\\medialog_fias_worker.exe --version
-.\\out\\bundle\\bin\\medialog_fias_worker.exe --check-catalog
+.\\out\\medialog_fias_vX.Y.Z\\desktop\\medialog_fias.exe
+.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --help
+.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --version
+.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --check-catalog
 ```
 
 Пока не регистрируй задачу планировщика на регулярное применение обновлений:

@@ -33,7 +33,7 @@
 - Flutter 3.50.0.
 - Dart 3.14.0.
 - Microsoft SQL Server 2012, уровень совместимости 100.
-- Драйвер SQL Server: `mssql_native`.
+- Клиент SQL Server: `Microsoft.Data.SqlClient` через встроенный Windows bridge (`Medialog.SqlBridge.exe`).
 - Целевая платформа первого этапа: Windows x64.
 
 ## Реализовано
@@ -88,7 +88,7 @@ flutter test
 flutter run -d windows
 ```
 
-В приложении нажми «Подключить базу» и укажи строку подключения, совместимую с `mssql_native`. На первом этапе пароль не сохраняется между запусками.
+Сначала собери встроенный SQL bridge: `dotnet publish .\\tools\\sql_server_bridge\\Medialog.SqlBridge.csproj -c Release -r win-x64 --self-contained true`. Затем запусти `flutter run -d windows`. В приложении укажи сервер, порт, базу и способ авторизации. Поддерживаются текущая Windows-учётная запись, другая Windows-учётная запись и SQL Server Authentication. Пароли по желанию сохраняются в DPAPI-хранилище Windows.
 
 ## Документация
 

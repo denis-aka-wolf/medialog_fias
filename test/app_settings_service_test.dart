@@ -24,7 +24,22 @@ void main() {
     expect(settings.sqlDatabase, 'Medialog');
   });
 
-  test('round-trips SQL connection settings without persisting TLS mode', () async {
+  test(
+    'stores alternate Windows password in a separate DPAPI file',
+    () async {
+      await service.saveWindowsPassword('windows-secret');
+
+      final file = File(
+        '${directory.path}/${AppSettingsService.windowsCredentialsFileName}',
+      );
+      expect(await file.exists(), isTrue);
+      expect(await service.loadWindowsPassword(), 'windows-secret');
+      expect(await file.readAsString(), isNot(contains('windows-secret')));
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('round-trips SQL connection settings and Windows account selection', () async {
     const settings = AppSettings(
       sqlServer: 'MEDIALOG',
       sqlPort: '1433',

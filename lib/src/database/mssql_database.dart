@@ -15,6 +15,29 @@ class MssqlDatabase {
 
   bool get isConnected => _connection != null;
 
+  /// Adds native-driver details to a connection error without exposing
+  /// credentials or the connection string.
+  String describeConnectionFailure(Object error) {
+    final message = StringBuffer(error.toString());
+    try {
+      final diagnostics = MssqlRuntime.instance.diagnostics;
+      message
+        ..writeln()
+        ..writeln('Диагностика нативного драйвера:')
+        ..writeln('Платформа: ${diagnostics.platform}')
+        ..writeln('FreeTDS: ${diagnostics.freeTdsVersion}')
+        ..writeln('TLS в сборке: ${diagnostics.tlsAvailable ? 'доступен' : 'недоступен'}')
+        ..writeln('Совместимость TLS 1.0: ${MssqlRuntime.instance.allowLegacyTlsLogin ? 'включена' : 'выключена'}')
+        ..writeln('sybdb: ${diagnostics.sybdbPath}')
+        ..writeln('handlers: ${diagnostics.handlersPath}');
+    } catch (diagnosticError) {
+      message
+        ..writeln()
+        ..writeln('Диагностика нативного драйвера недоступна: $diagnosticError');
+    }
+    return message.toString();
+  }
+
   Future<void> connect() async {
     if (_connection != null) return;
 

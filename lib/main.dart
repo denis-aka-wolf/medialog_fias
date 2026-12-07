@@ -565,12 +565,15 @@ class _ConnectionFormResult {
     required this.windowsPassword,
     required this.rememberPassword,
     required this.rememberWindowsPassword,
+    required this.encrypt,
+    required this.trustServerCertificate,
     this.testedDatabase,
   });
 
   final String server, port, database, authMode;
   final String username, password, windowsUsername, windowsPassword;
   final bool rememberPassword, rememberWindowsPassword;
+  final bool encrypt, trustServerCertificate;
   final MssqlDatabase? testedDatabase;
 
   SqlServerSettings get sqlSettings => SqlServerSettings(
@@ -583,6 +586,8 @@ class _ConnectionFormResult {
     useCurrentWindowsAccount: authMode == 'windowsCurrent',
     windowsUsername: windowsUsername,
     windowsPassword: windowsPassword,
+    encrypt: encrypt,
+    trustServerCertificate: trustServerCertificate,
   );
 }
 
@@ -603,6 +608,8 @@ Future<String?> _saveConnection(
         sqlWindowsUsername: result.authMode == 'windowsOther'
             ? result.windowsUsername
             : '',
+        sqlEncrypt: result.encrypt,
+        sqlTrustServerCertificate: result.trustServerCertificate,
       ),
     );
     if (sqlAuthentication && result.rememberPassword) {
@@ -640,6 +647,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _windowsUsername,
       _windowsPassword;
   String _authMode = 'windowsCurrent';
+  bool _encrypt = false;
+  bool _trustServerCertificate = true;
   bool _rememberPassword = false;
   bool _rememberWindowsPassword = false;
   bool _testing = false, _testSucceeded = false;
@@ -686,6 +695,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             : 'windowsOther';
         _rememberPassword = savedPassword != null;
         _rememberWindowsPassword = savedWindowsPassword != null;
+        _encrypt = saved.sqlEncrypt;
+        _trustServerCertificate = saved.sqlTrustServerCertificate;
       });
     } catch (error) {
       if (!mounted || _userEdited) return;
@@ -720,6 +731,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         windowsPassword: _windowsPassword.text,
         rememberPassword: _rememberPassword,
         rememberWindowsPassword: _rememberWindowsPassword,
+        encrypt: _encrypt,
+        trustServerCertificate: _trustServerCertificate,
         testedDatabase: testedDatabase,
       );
 
@@ -986,9 +999,48 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
+            const SizedBox(height: 16),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Параметры шифрования',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _encrypt,
+              onChanged: (value) => setState(() {
+                _userEdited = true;
+                _encrypt = value ?? false;
+                _testMessage = null;
+                _testSucceeded = false;
+              }),
+              title: const Text('Шифровать соединение'),
+              subtitle: const Text(
+                'Encrypt. Включает шифрование соединения с SQL Server.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _trustServerCertificate,
+              onChanged: (value) => setState(() {
+                _userEdited = true;
+                _trustServerCertificate = value ?? false;
+                _testMessage = null;
+                _testSucceeded = false;
+              }),
+              title: const Text('Доверять сертификату сервера'),
+              subtitle: const Text(
+                'TrustServerCertificate. Пропускает проверку сертификата сервера. '
+                'Включай только для доверенного SQL Server.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
             const SizedBox(height: 8),
             const Text(
-              'Драйвер и строка подключения выбираются автоматически. Никаких дополнительных параметров вводить не нужно.',
+              'Драйвер и строка подключения выбираются автоматически. Дополнительные параметры доступны выше.',
               style: TextStyle(fontSize: 12),
             ),
             if (_testMessage != null) ...[

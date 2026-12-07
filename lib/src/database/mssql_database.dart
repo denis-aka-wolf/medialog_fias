@@ -47,9 +47,7 @@ class MssqlDatabase {
       ..writeln()
       ..writeln('Клиент SQL: Microsoft.Data.SqlClient')
       ..writeln('Транспорт: TCP')
-      ..writeln(
-        'Компонент: ${_bridge == null ? 'не запущен' : 'запущен'}',
-      );
+      ..writeln('Компонент: ${_bridge == null ? 'не запущен' : 'запущен'}');
     return message.toString();
   }
 

@@ -34,7 +34,9 @@ class AppSettingsService {
     if (home != null && home.isNotEmpty) {
       return Directory('$home/.config/medialog_fias');
     }
-    throw StateError('Не удалось определить каталог пользовательских настроек.');
+    throw StateError(
+      'Не удалось определить каталог пользовательских настроек.',
+    );
   }
 
   Future<File> get _settingsFile async =>
@@ -51,7 +53,9 @@ class AppSettingsService {
     if (!await file.exists()) return const AppSettings();
     final decoded = jsonDecode(await file.readAsString());
     if (decoded is! Map) {
-      throw const FormatException('Файл настроек должен содержать JSON-объект.');
+      throw const FormatException(
+        'Файл настроек должен содержать JSON-объект.',
+      );
     }
     return AppSettings.fromJson(decoded.cast<String, Object?>());
   }
@@ -75,7 +79,9 @@ class AppSettingsService {
     }
     final dir = await directory;
     await dir.create(recursive: true);
-    final encrypted = WindowsDpapi.protect(Uint8List.fromList(utf8.encode(password)));
+    final encrypted = WindowsDpapi.protect(
+      Uint8List.fromList(utf8.encode(password)),
+    );
     await (await _credentialsFile).writeAsBytes(encrypted, flush: true);
   }
 

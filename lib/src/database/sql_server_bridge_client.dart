@@ -10,7 +10,11 @@ class SqlServerBridgeClient {
     _process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen(_handleResponse, onError: _failPending, onDone: _onStdoutClosed);
+        .listen(
+          _handleResponse,
+          onError: _failPending,
+          onDone: _onStdoutClosed,
+        );
     _process.stderr
         .transform(utf8.decoder)
         .listen((chunk) => _stderr.write(chunk));
@@ -101,14 +105,20 @@ class SqlServerBridgeClient {
       'parameters': _encodeParameters(parameters),
     });
     if (result is! List) {
-      throw const FormatException('SQL bridge вернул некорректный набор строк.');
+      throw const FormatException(
+        'SQL bridge вернул некорректный набор строк.',
+      );
     }
-    return result.map((row) {
-      if (row is! Map) {
-        throw const FormatException('SQL bridge вернул некорректную строку.');
-      }
-      return row.cast<String, Object?>();
-    }).toList(growable: false);
+    return result
+        .map((row) {
+          if (row is! Map) {
+            throw const FormatException(
+              'SQL bridge вернул некорректную строку.',
+            );
+          }
+          return row.cast<String, Object?>();
+        })
+        .toList(growable: false);
   }
 
   Future<int> execute(
@@ -143,11 +153,9 @@ class SqlServerBridgeClient {
     final completer = Completer<Object?>();
     _pending[id] = completer;
     try {
-      _process.stdin.writeln(jsonEncode({
-        'id': id.toString(),
-        'method': method,
-        'args': args,
-      }));
+      _process.stdin.writeln(
+        jsonEncode({'id': id.toString(), 'method': method, 'args': args}),
+      );
       await _process.stdin.flush();
     } catch (error) {
       _pending.remove(id);
@@ -168,7 +176,9 @@ class SqlServerBridgeClient {
         completer.complete(response['result']);
       } else {
         completer.completeError(
-          StateError(response['error']?.toString() ?? 'Неизвестная ошибка SQL bridge.'),
+          StateError(
+            response['error']?.toString() ?? 'Неизвестная ошибка SQL bridge.',
+          ),
         );
       }
     } catch (error) {
@@ -178,10 +188,12 @@ class SqlServerBridgeClient {
 
   void _onStdoutClosed() {
     if (!_closed) {
-      _failPending(StateError(
-        'SQL Server bridge закрыл канал ответа.'
-        '${_stderr.isEmpty ? '' : '\n${_stderr.toString()}'}',
-      ));
+      _failPending(
+        StateError(
+          'SQL Server bridge закрыл канал ответа.'
+          '${_stderr.isEmpty ? '' : '\n${_stderr.toString()}'}',
+        ),
+      );
     }
   }
 

@@ -10,7 +10,9 @@ void main() {
   late AppSettingsService service;
 
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('medialog-fias-settings-');
+    directory = await Directory.systemTemp.createTemp(
+      'medialog-fias-settings-',
+    );
     service = AppSettingsService(directory: directory);
   });
 
@@ -25,49 +27,51 @@ void main() {
     expect(settings.sqlDatabase, 'Medialog');
   });
 
-  test(
-    'stores alternate Windows password in a separate DPAPI file',
-    () async {
-      await service.saveWindowsPassword('windows-secret');
+  test('stores alternate Windows password in a separate DPAPI file', () async {
+    await service.saveWindowsPassword('windows-secret');
 
-      final file = File(
-        '${directory.path}/${AppSettingsService.windowsCredentialsFileName}',
-      );
-      expect(await file.exists(), isTrue);
-      expect(await service.loadWindowsPassword(), 'windows-secret');
-      expect(await file.readAsBytes(), isNot(utf8.encode('windows-secret')));
-    },
-    skip: !Platform.isWindows,
-  );
-
-  test('round-trips SQL connection settings and Windows account selection', () async {
-    const settings = AppSettings(
-      sqlServer: 'MEDIALOG',
-      sqlPort: '1433',
-      sqlDatabase: 'Medialog',
-      sqlIntegratedSecurity: false,
-      sqlUsername: 'medialog_user',
-      sqlWindowsUseCurrentAccount: false,
-      sqlWindowsUsername: r'DOMAIN\fias-user',
-      schedule: <String, Object?>{'enabled': true, 'hour': 3},
+    final file = File(
+      '${directory.path}/${AppSettingsService.windowsCredentialsFileName}',
     );
+    expect(await file.exists(), isTrue);
+    expect(await service.loadWindowsPassword(), 'windows-secret');
+    expect(await file.readAsBytes(), isNot(utf8.encode('windows-secret')));
+  }, skip: !Platform.isWindows);
 
-    await service.save(settings);
-    final loaded = await service.load();
+  test(
+    'round-trips SQL connection settings and Windows account selection',
+    () async {
+      const settings = AppSettings(
+        sqlServer: 'MEDIALOG',
+        sqlPort: '1433',
+        sqlDatabase: 'Medialog',
+        sqlIntegratedSecurity: false,
+        sqlUsername: 'medialog_user',
+        sqlWindowsUseCurrentAccount: false,
+        sqlWindowsUsername: r'DOMAIN\fias-user',
+        schedule: <String, Object?>{'enabled': true, 'hour': 3},
+      );
 
-    expect(loaded.sqlServer, settings.sqlServer);
-    expect(loaded.sqlPort, settings.sqlPort);
-    expect(loaded.sqlDatabase, settings.sqlDatabase);
-    expect(loaded.sqlIntegratedSecurity, isFalse);
-    expect(loaded.sqlUsername, settings.sqlUsername);
-    expect(loaded.sqlWindowsUseCurrentAccount, settings.sqlWindowsUseCurrentAccount);
-    expect(loaded.sqlWindowsUsername, settings.sqlWindowsUsername);
-    expect(loaded.schedule, settings.schedule);
+      await service.save(settings);
+      final loaded = await service.load();
 
-    final rawJson = await File(
-      '${directory.path}/${AppSettingsService.settingsFileName}',
-    ).readAsString();
-    expect(rawJson, isNot(contains('password')));
-    expect(rawJson, isNot(contains('allowLegacyTlsLogin')));
-  });
+      expect(loaded.sqlServer, settings.sqlServer);
+      expect(loaded.sqlPort, settings.sqlPort);
+      expect(loaded.sqlDatabase, settings.sqlDatabase);
+      expect(loaded.sqlIntegratedSecurity, isFalse);
+      expect(loaded.sqlUsername, settings.sqlUsername);
+      expect(
+        loaded.sqlWindowsUseCurrentAccount,
+        settings.sqlWindowsUseCurrentAccount,
+      );
+      expect(loaded.sqlWindowsUsername, settings.sqlWindowsUsername);
+      expect(loaded.schedule, settings.schedule);
+
+      final rawJson = await File(
+        '${directory.path}/${AppSettingsService.settingsFileName}',
+      ).readAsString();
+      expect(rawJson, isNot(contains('password')));
+      expect(rawJson, isNot(contains('allowLegacyTlsLogin')));
+    },
+  );
 }

@@ -34,7 +34,8 @@ class AppSettings {
     sqlWindowsUseCurrentAccount:
         json['sqlWindowsUseCurrentAccount'] as bool? ?? true,
     sqlWindowsUsername: json['sqlWindowsUsername'] as String? ?? '',
-    schedule: (json['schedule'] as Map?)?.cast<String, Object?>() ??
+    schedule:
+        (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
   );
 
@@ -63,8 +64,7 @@ class AppSettings {
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
     sqlDatabase: sqlDatabase ?? this.sqlDatabase,
-    sqlIntegratedSecurity:
-        sqlIntegratedSecurity ?? this.sqlIntegratedSecurity,
+    sqlIntegratedSecurity: sqlIntegratedSecurity ?? this.sqlIntegratedSecurity,
     sqlUsername: sqlUsername ?? this.sqlUsername,
     sqlWindowsUseCurrentAccount:
         sqlWindowsUseCurrentAccount ?? this.sqlWindowsUseCurrentAccount,

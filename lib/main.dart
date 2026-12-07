@@ -72,9 +72,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _busy = true;
       _error = null;
     });
-    final db =
-        result.testedDatabase ??
-        MssqlDatabase(result.sqlSettings);
+    final db = result.testedDatabase ?? MssqlDatabase(result.sqlSettings);
     try {
       await db.connect();
       await db.testConnection();
@@ -669,7 +667,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       if (!saved.sqlIntegratedSecurity) {
         savedPassword = await widget.settingsService.loadPassword();
       } else if (!saved.sqlWindowsUseCurrentAccount) {
-        savedWindowsPassword = await widget.settingsService.loadWindowsPassword();
+        savedWindowsPassword = await widget.settingsService
+            .loadWindowsPassword();
       }
       if (!mounted || _userEdited) return;
       setState(() {
@@ -895,12 +894,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               ],
             ),
             const SizedBox(height: 8),
-            _field(
-              _database,
-              'База данных',
-              'Medialog',
-              'Имя базы данных.',
-            ),
+            _field(_database, 'База данных', 'Medialog', 'Имя базы данных.'),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _authMode,
@@ -955,7 +949,9 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                   _userEdited = true;
                   _rememberWindowsPassword = value ?? false;
                 }),
-                title: const Text('Сохранить пароль Windows на этом компьютере'),
+                title: const Text(
+                  'Сохранить пароль Windows на этом компьютере',
+                ),
                 subtitle: const Text(
                   'Пароль будет защищён Windows DPAPI и доступен только текущей учётной записи Windows.',
                 ),

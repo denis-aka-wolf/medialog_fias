@@ -13,15 +13,16 @@ class WindowsDpapi {
   static final DynamicLibrary _crypt32 = DynamicLibrary.open('crypt32.dll');
   static final DynamicLibrary _kernel32 = DynamicLibrary.open('kernel32.dll');
 
-  static final _protect = _crypt32.lookupFunction<
-      _CryptProtectDataNative,
-      _CryptProtectDataDart>('CryptProtectData');
-  static final _unprotect = _crypt32.lookupFunction<
-      _CryptUnprotectDataNative,
-      _CryptUnprotectDataDart>('CryptUnprotectData');
-  static final _localFree = _kernel32.lookupFunction<
-      _LocalFreeNative,
-      _LocalFreeDart>('LocalFree');
+  static final _protect = _crypt32
+      .lookupFunction<_CryptProtectDataNative, _CryptProtectDataDart>(
+        'CryptProtectData',
+      );
+  static final _unprotect = _crypt32
+      .lookupFunction<_CryptUnprotectDataNative, _CryptUnprotectDataDart>(
+        'CryptUnprotectData',
+      );
+  static final _localFree = _kernel32
+      .lookupFunction<_LocalFreeNative, _LocalFreeDart>('LocalFree');
 
   static Uint8List protect(Uint8List clearText) {
     _ensureWindows();

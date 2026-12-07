@@ -31,6 +31,8 @@ void main() {
       sqlDatabase: 'Medialog',
       sqlIntegratedSecurity: false,
       sqlUsername: 'medialog_user',
+      sqlWindowsUseCurrentAccount: false,
+      sqlWindowsUsername: r'DOMAIN\\fias-user',
       schedule: <String, Object?>{'enabled': true, 'hour': 3},
     );
 
@@ -42,6 +44,8 @@ void main() {
     expect(loaded.sqlDatabase, settings.sqlDatabase);
     expect(loaded.sqlIntegratedSecurity, isFalse);
     expect(loaded.sqlUsername, settings.sqlUsername);
+    expect(loaded.sqlWindowsUseCurrentAccount, settings.sqlWindowsUseCurrentAccount);
+    expect(loaded.sqlWindowsUsername, settings.sqlWindowsUsername);
     expect(loaded.schedule, settings.schedule);
 
     final rawJson = await File(

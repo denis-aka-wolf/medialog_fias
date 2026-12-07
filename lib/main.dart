@@ -72,12 +72,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _busy = true;
       _error = null;
     });
-    final db = MssqlDatabase(
-      SqlServerSettings(
-        connectionString: result.connectionString,
-        allowLegacyTlsLogin: result.allowLegacyTlsLogin,
-      ),
-    );
+    final db = result.testedDatabase ??
+        MssqlDatabase(
+          SqlServerSettings(
+            connectionString: result.connectionString,
+            allowLegacyTlsLogin: result.allowLegacyTlsLogin,
+          ),
+        );
     try {
       await db.connect();
       await db.testConnection();
@@ -111,7 +112,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
-      await db.close();
+      try {
+        await db.close();
+      } catch (_) {
+        // Preserve the original connection error.
+      }
       if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -571,9 +576,11 @@ class _ConnectionFormResult {
     required this.password,
     required this.rememberPassword,
     required this.allowLegacyTlsLogin,
+    this.testedDatabase,
   });
   final String server, port, database, username, password;
   final bool integrated, rememberPassword, allowLegacyTlsLogin;
+  final MssqlDatabase? testedDatabase;
 
   String get connectionString {
     final endpoint = port.isEmpty ? server : server + ',' + port;
@@ -691,7 +698,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     super.dispose();
   }
 
-  _ConnectionFormResult _result() => _ConnectionFormResult(
+  _ConnectionFormResult _result({MssqlDatabase? testedDatabase}) =>
+      _ConnectionFormResult(
     server: _server.text.trim(),
     port: _port.text.trim(),
     database: _database.text.trim(),
@@ -700,6 +708,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     password: _password.text,
     rememberPassword: _rememberPassword,
     allowLegacyTlsLogin: _allowLegacyTlsLogin,
+    testedDatabase: testedDatabase,
   );
 
   String? _validate() {
@@ -719,6 +728,52 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       return r'Именованные экземпляры (например, .\SQLEXPRESS) не поддерживаются. Укажи TCP-порт сервера.';
     }
     return null;
+  }
+
+  Future<void> _connectAndClose() async {
+    final validation = _validate();
+    if (validation != null) {
+      setState(() {
+        _testMessage = validation;
+        _testSucceeded = false;
+      });
+      return;
+    }
+    setState(() {
+      _testing = true;
+      _testMessage = null;
+      _testSucceeded = false;
+    });
+    final db = MssqlDatabase(
+      SqlServerSettings(
+        connectionString: _result().connectionString,
+        allowLegacyTlsLogin: _allowLegacyTlsLogin,
+      ),
+    );
+    var handedOff = false;
+    try {
+      await db.connect();
+      await db.testConnection();
+      if (!mounted) return;
+      handedOff = true;
+      Navigator.pop(context, _result(testedDatabase: db));
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _testSucceeded = false;
+          _testMessage = error.toString();
+        });
+      }
+    } finally {
+      if (!handedOff) {
+        try {
+          await db.close();
+        } catch (_) {
+          // Preserve the original connection error.
+        }
+      }
+      if (mounted) setState(() => _testing = false);
+    }
   }
 
   Future<void> _testConnection() async {
@@ -755,7 +810,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
           _testMessage = error.toString();
         });
     } finally {
-      await db.close();
+      try {
+        await db.close();
+      } catch (_) {
+        // Preserve the connection test result.
+      }
       if (mounted) setState(() => _testing = false);
     }
   }
@@ -967,19 +1026,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         label: const Text('Проверить подключение'),
       ),
       FilledButton(
-        onPressed: _testing
-            ? null
-            : () {
-                final validation = _validate();
-                if (validation != null) {
-                  setState(() {
-                    _testMessage = validation;
-                    _testSucceeded = false;
-                  });
-                  return;
-                }
-                Navigator.pop(context, _result());
-              },
+        onPressed: _testing ? null : _connectAndClose,
         child: const Text('Подключиться'),
       ),
     ],

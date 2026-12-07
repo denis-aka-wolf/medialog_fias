@@ -35,8 +35,10 @@ GUI и worker используют общее Dart-ядро и поставля�
 ```
 
 Скрипт получает зависимости, выполняет `flutter analyze` и `flutter test`,
-собирает автономный worker командой `dart build cli`, а затем выпускает GUI
-командой `flutter build windows --release`. В итоговый каталог релиза копируются
+публикует self-contained SQL bridge командой `dotnet publish`, собирает
+автономный worker командой `dart build cli`, а затем выпускает GUI командой
+`flutter build windows --release`. Для сборки требуется .NET 10 SDK; на целевом
+компьютере устанавливать .NET Runtime не требуется. В итоговый каталог релиза копируются
 все файлы Flutter runner и все файлы worker bundle. После сборки проверяются
 команды worker `--help` и `--version`.
 
@@ -75,6 +77,7 @@ GUI и worker используют общее Dart-ядро и поставля�
 Если требуется выполнить отдельные шаги вручную:
 
 ```powershell
+dotnet publish .\tools\sql_server_bridge\Medialog.SqlBridge.csproj -c Release -r win-x64 --self-contained true
 flutter pub get
 dart format bin lib test
 flutter analyze

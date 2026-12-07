@@ -174,7 +174,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
             if (received > maxDownloadBytes) {
               throw FiasArchiveDownloadException(
                 'Загружаемый архив превысил лимит '
-                '${maxDownloadBytes} байт.',
+                '$maxDownloadBytes байт.',
               );
             }
             sink.add(chunk);

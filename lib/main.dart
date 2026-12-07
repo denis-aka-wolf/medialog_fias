@@ -767,10 +767,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       handedOff = true;
       Navigator.pop(context, _result(testedDatabase: db));
     } catch (error) {
+      final details = await db.describeConnectionFailure(error);
       if (mounted) {
         setState(() {
           _testSucceeded = false;
-          _testMessage = await db.describeConnectionFailure(error);
+          _testMessage = details;
         });
       }
     } finally {

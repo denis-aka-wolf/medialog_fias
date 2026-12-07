@@ -7,16 +7,17 @@ import 'windows_dpapi.dart';
 
 /// One configuration store shared by the Flutter client and the Dart worker.
 class AppSettingsService {
-  AppSettingsService({this.directory});
+  // ignore: prefer_initializing_formals
+  AppSettingsService({Directory? directory}) : _directory = directory;
 
-  final Directory? directory;
+  final Directory? _directory;
 
   static const settingsFileName = 'settings.json';
   static const credentialsFileName = 'credentials.dpapi';
   static const windowsCredentialsFileName = 'windows_credentials.dpapi';
 
   Future<Directory> get directory async {
-    final supplied = directory;
+    final supplied = _directory;
     if (supplied != null) return supplied;
 
     final environment = Platform.environment;

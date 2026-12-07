@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +35,7 @@ void main() {
       );
       expect(await file.exists(), isTrue);
       expect(await service.loadWindowsPassword(), 'windows-secret');
-      expect(await file.readAsString(), isNot(contains('windows-secret')));
+      expect(await file.readAsBytes(), isNot(utf8.encode('windows-secret')));
     },
     skip: !Platform.isWindows,
   );

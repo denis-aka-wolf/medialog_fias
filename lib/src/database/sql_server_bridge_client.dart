@@ -71,6 +71,12 @@ class SqlServerBridgeClient {
     );
     if (await bundled.exists()) return bundled;
 
+    final releaseRoot = Directory(appDirectory.parent.path);
+    final rootBundled = File(
+      '${releaseRoot.path}${Platform.pathSeparator}Medialog.SqlBridge.exe',
+    );
+    if (await rootBundled.exists()) return rootBundled;
+
     final development = File(
       '${Directory.current.path}${Platform.pathSeparator}'
       'tools${Platform.pathSeparator}sql_server_bridge${Platform.pathSeparator}'

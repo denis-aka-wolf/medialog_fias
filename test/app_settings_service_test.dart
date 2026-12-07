@@ -22,7 +22,6 @@ void main() {
 
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
-    expect(settings.allowLegacyTlsLogin, isFalse);
   });
 
   test('round-trips SQL connection settings without persisting TLS mode', () async {
@@ -32,7 +31,6 @@ void main() {
       sqlDatabase: 'Medialog',
       sqlIntegratedSecurity: false,
       sqlUsername: 'medialog_user',
-      allowLegacyTlsLogin: true,
       schedule: <String, Object?>{'enabled': true, 'hour': 3},
     );
 
@@ -44,7 +42,6 @@ void main() {
     expect(loaded.sqlDatabase, settings.sqlDatabase);
     expect(loaded.sqlIntegratedSecurity, isFalse);
     expect(loaded.sqlUsername, settings.sqlUsername);
-    expect(loaded.allowLegacyTlsLogin, isFalse);
     expect(loaded.schedule, settings.schedule);
 
     final rawJson = await File(

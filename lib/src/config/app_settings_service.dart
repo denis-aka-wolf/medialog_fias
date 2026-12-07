@@ -7,8 +7,9 @@ import 'windows_dpapi.dart';
 
 /// One configuration store shared by the Flutter client and the Dart worker.
 class AppSettingsService {
-  // ignore: prefer_initializing_formals
-  AppSettingsService({Directory? directory}) : _directory = directory;
+  AppSettingsService({Directory? directory}) : this._withDirectory(directory);
+
+  AppSettingsService._withDirectory(this._directory);
 
   final Directory? _directory;
 

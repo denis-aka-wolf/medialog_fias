@@ -72,10 +72,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     );
     final result = await showDialog<_ConnectionFormResult>(
       context: context,
-      builder: (ctx) => _ConnectionDialog(
-        initial: initial,
-        initialPassword: '',
-      ),
+      builder: (ctx) =>
+          _ConnectionDialog(initial: initial, initialPassword: ''),
     );
     if (result != null) await _connect(result);
   }

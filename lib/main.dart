@@ -113,7 +113,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await _loadDuplicates(reset: true);
       await _loadUnmatched(reset: true);
     } catch (e) {
-      final connectionError = await db.describeConnectionFailure(e);
+      final connectionError = db.isConnected
+          ? e.toString()
+          : await db.describeConnectionFailure(e);
       try {
         await db.close();
       } catch (_) {

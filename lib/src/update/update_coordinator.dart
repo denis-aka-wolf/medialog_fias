@@ -4,19 +4,16 @@ enum UpdateOutcome { upToDate, applied }
 
 class UpdateCoordinator {
   UpdateCoordinator({
-    required FiasReleaseSource source,
-    required FiasPackageProcessor processor,
-    required FiasDatabaseGateway database,
-    required UpdateJournal journal,
-  }) : _source = source,
-       _processor = processor,
-       _database = database,
-       _journal = journal;
+    required this.source,
+    required this.processor,
+    required this.database,
+    required this.journal,
+  });
 
-  final FiasReleaseSource _source;
-  final FiasPackageProcessor _processor;
-  final FiasDatabaseGateway _database;
-  final UpdateJournal _journal;
+  final FiasReleaseSource source;
+  final FiasPackageProcessor processor;
+  final FiasDatabaseGateway database;
+  final UpdateJournal journal;
 
   bool _running = false;
 
@@ -34,12 +31,12 @@ class UpdateCoordinator {
     var journalStarted = false;
 
     try {
-      final latestRelease = await _source.findLatestRelease();
+      final latestRelease = await source.findLatestRelease();
       if (latestRelease == null) {
         return UpdateOutcome.upToDate;
       }
 
-      final current = await _database.readAppliedVersion();
+      final current = await database.readAppliedVersion();
       if (current?.releaseId == latestRelease.id) {
         return UpdateOutcome.upToDate;
       }
@@ -50,7 +47,7 @@ class UpdateCoordinator {
       // архив. Дельту нельзя применять только на основании отличия VersionId.
       final release = latestRelease.forFullDownload();
 
-      await _journal.start(runId, release);
+      await journal.start(runId, release);
       journalStarted = true;
       await _journal.write(
         runId,
@@ -70,7 +67,7 @@ class UpdateCoordinator {
         details: {'bytes': package.byteLength, 'sha256': package.sha256},
       );
 
-      final prepared = await _processor.prepare(release, package);
+      final prepared = await processor.prepare(release, package);
       final validation = await _processor.validate(prepared);
       if (!validation.isValid) {
         throw StateError(

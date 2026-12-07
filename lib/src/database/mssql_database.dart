@@ -22,9 +22,19 @@ class MssqlDatabase {
   Future<String> describeConnectionFailure(Object error) async {
     final message = StringBuffer(error.toString());
     try {
-      final config = MssqlConnectionConfig.fromConnectionString(
-        settings.connectionString,
-      );
+      final config = settings.integratedSecurity
+          ? MssqlConnectionConfig.integratedSecurity(
+              host: settings.host,
+              port: settings.port,
+              database: settings.database,
+            )
+          : MssqlConnectionConfig(
+              host: settings.host,
+              port: settings.port,
+              database: settings.database,
+              username: settings.username,
+              password: settings.password,
+            );
       message
         ..writeln()
         ..writeln('Параметры подключения (без учётных данных):')
@@ -69,9 +79,19 @@ class MssqlDatabase {
     if (_connection != null) return;
 
     await _ensureRuntimeMode();
-    final connection = await MssqlConnection.connectString(
-      settings.connectionString,
-    );
+    final connection = settings.integratedSecurity
+        ? await MssqlConnection.connectIntegrated(
+            host: settings.host,
+            port: settings.port,
+            database: settings.database,
+          )
+        : await MssqlConnection.connect(
+            host: settings.host,
+            port: settings.port,
+            database: settings.database,
+            username: settings.username,
+            password: settings.password,
+          );
     _connection = connection;
     _activeConnections++;
   }

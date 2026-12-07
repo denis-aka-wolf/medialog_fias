@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -235,6 +236,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             MaterialBanner(
               content: Text(_error!),
               actions: [
+                TextButton.icon(
+                  onPressed: () => Clipboard.setData(
+                    ClipboardData(text: _error!),
+                  ),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Копировать ошибку'),
+                ),
                 TextButton(
                   onPressed: () => setState(() => _error = null),
                   child: const Text('Закрыть'),
@@ -900,13 +908,27 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             ),
             if (_testMessage != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _testMessage!,
-                style: TextStyle(
-                  color: _testSucceeded
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.error,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _testMessage!,
+                      style: TextStyle(
+                        color: _testSucceeded
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Копировать сообщение',
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: _testMessage!),
+                    ),
+                    icon: const Icon(Icons.copy),
+                  ),
+                ],
               ),
             ],
           ],

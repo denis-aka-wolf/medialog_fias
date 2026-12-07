@@ -237,9 +237,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               content: Text(_error!),
               actions: [
                 TextButton.icon(
-                  onPressed: () => Clipboard.setData(
-                    ClipboardData(text: _error!),
-                  ),
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: _error!)),
                   icon: const Icon(Icons.copy),
                   label: const Text('Копировать ошибку'),
                 ),
@@ -923,9 +922,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                   ),
                   IconButton(
                     tooltip: 'Копировать сообщение',
-                    onPressed: () => Clipboard.setData(
-                      ClipboardData(text: _testMessage!),
-                    ),
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: _testMessage!)),
                     icon: const Icon(Icons.copy),
                   ),
                 ],

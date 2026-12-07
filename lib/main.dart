@@ -583,12 +583,13 @@ class _ConnectionFormResult {
     required this.windowsUsername,
     required this.windowsPassword,
     required this.rememberPassword,
+    required this.rememberWindowsPassword,
     this.testedDatabase,
   });
 
   final String server, port, database, authMode;
   final String username, password, windowsUsername, windowsPassword;
-  final bool rememberPassword;
+  final bool rememberPassword, rememberWindowsPassword;
   final MssqlDatabase? testedDatabase;
 
   SqlServerSettings get sqlSettings => SqlServerSettings(
@@ -628,6 +629,11 @@ Future<String?> _saveConnection(
     } else {
       await settingsService.clearPassword();
     }
+    if (result.authMode == 'windowsOther' && result.rememberWindowsPassword) {
+      await settingsService.saveWindowsPassword(result.windowsPassword);
+    } else {
+      await settingsService.clearWindowsPassword();
+    }
     return null;
   } catch (error) {
     return 'Подключение установлено, но общие настройки не удалось сохранить: $error';
@@ -654,6 +660,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       _windowsPassword;
   String _authMode = 'windowsCurrent';
   bool _rememberPassword = false;
+  bool _rememberWindowsPassword = false;
   bool _testing = false, _testSucceeded = false;
   bool _userEdited = false;
   String? _testMessage;
@@ -675,8 +682,11 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     try {
       final saved = await widget.settingsService.load();
       String? savedPassword;
+      String? savedWindowsPassword;
       if (!saved.sqlIntegratedSecurity) {
         savedPassword = await widget.settingsService.loadPassword();
+      } else if (!saved.sqlWindowsUseCurrentAccount) {
+        savedWindowsPassword = await widget.settingsService.loadWindowsPassword();
       }
       if (!mounted || _userEdited) return;
       setState(() {
@@ -686,12 +696,14 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         _username.text = saved.sqlUsername;
         _password.text = savedPassword ?? '';
         _windowsUsername.text = saved.sqlWindowsUsername;
+        _windowsPassword.text = savedWindowsPassword ?? '';
         _authMode = !saved.sqlIntegratedSecurity
             ? 'sqlServer'
             : saved.sqlWindowsUseCurrentAccount
             ? 'windowsCurrent'
             : 'windowsOther';
         _rememberPassword = savedPassword != null;
+        _rememberWindowsPassword = savedWindowsPassword != null;
       });
     } catch (error) {
       if (!mounted || _userEdited) return;
@@ -725,6 +737,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         windowsUsername: _windowsUsername.text.trim(),
         windowsPassword: _windowsPassword.text,
         rememberPassword: _rememberPassword,
+        rememberWindowsPassword: _rememberWindowsPassword,
         testedDatabase: testedDatabase,
       );
 
@@ -949,8 +962,21 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 _windowsPassword,
                 'Пароль Windows',
                 'Введите пароль',
-                'Пароль используется только для входа и не сохраняется.',
+                'Пароль используется только для входа.',
                 obscure: true,
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _rememberWindowsPassword,
+                onChanged: (value) => setState(() {
+                  _userEdited = true;
+                  _rememberWindowsPassword = value ?? false;
+                }),
+                title: const Text('Сохранить пароль Windows на этом компьютере'),
+                subtitle: const Text(
+                  'Пароль будет защищён Windows DPAPI и доступен только текущей учётной записи Windows.',
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
               ),
             ] else ...[
               _field(

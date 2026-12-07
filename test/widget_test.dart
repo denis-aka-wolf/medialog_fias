@@ -11,9 +11,14 @@ void main() {
     expect(find.text('Отсутствующие связи'), findsOneWidget);
   });
 
-  testWidgets('показывает поля структурированного подключения', (tester) async {
+  testWidgets('показывает диалог подключения до завершения чтения настроек', (tester) async {
     await tester.pumpWidget(const MedialogFiasApp());
     await tester.tap(find.text('Подключить SQL Server'));
+    await tester.pump();
+
+    expect(find.text('Подключение к SQL Server'), findsOneWidget);
+    expect(find.text('Сервер'), findsOneWidget);
+
     await tester.pumpAndSettle();
 
     expect(find.text('Сервер'), findsOneWidget);

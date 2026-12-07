@@ -202,7 +202,19 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     );
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medialog ФИАС · Диагностика базы'),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/branding/fias-app-icon.png',
+              width: 34,
+              height: 34,
+              filterQuality: FilterQuality.high,
+            ),
+            const SizedBox(width: 12),
+            const Text('Medialog ФИАС · Диагностика базы'),
+          ],
+        ),
         actions: [
           if (connected) const Chip(label: Text('База подключена')),
           TextButton.icon(
@@ -518,7 +530,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.location_searching, size: 60),
+            Image.asset(
+              'assets/branding/fias-app-icon.png',
+              width: 112,
+              height: 112,
+              filterQuality: FilterQuality.high,
+            ),
             const SizedBox(height: 16),
             Text(
               'Диагностика адресной базы',

@@ -41,9 +41,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   List<AddressUnmatchedRecord> _unmatched = [];
   bool _duplicatesLoaded = false;
   bool _unmatchedLoaded = false;
+  bool _duplicatesLoading = false;
+  bool _unmatchedLoading = false;
   bool _inventoryLoading = false;
   bool _busy = false;
   String? _error;
+  String? _duplicatesError;
+  String? _unmatchedError;
   String? _inventoryError;
   String _table = 'Все таблицы';
   String _kind = 'Все идентификаторы';
@@ -52,6 +56,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   int _unmatchedOffset = 0;
   final AppSettingsService _settingsService = AppSettingsService();
   static const _pageSize = 200;
+
+  bool get _diagnosticsLoading =>
+      _inventoryLoading || _duplicatesLoading || _unmatchedLoading;
 
   @override
   void initState() {
@@ -62,7 +69,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   void _handleTabChanged() {
-    if (_busy || _inventoryLoading || _database?.isConnected != true) {
+    if (_busy || _diagnosticsLoading || _database?.isConnected != true) {
       return;
     }
     if (_tabs.index == 1 && !_duplicatesLoaded) {
@@ -179,6 +186,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _unmatched = [];
       _duplicatesLoaded = false;
       _unmatchedLoaded = false;
+      _duplicatesLoading = true;
+      _unmatchedLoading = true;
+      _duplicatesError = null;
+      _unmatchedError = null;
+      _inventoryLoading = true;
       _tabs.index = 0;
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
@@ -197,7 +209,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   : null);
         });
       }
-      if (mounted) unawaited(_loadTableInventory());
+      if (mounted) unawaited(_loadInitialDiagnostics(service));
     } catch (e) {
       final connectionError = db.isConnected
           ? e.toString()
@@ -215,61 +227,101 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
 
   Future<void> _loadDuplicates({bool reset = false}) async {
     final service = _diagnostics;
-    if (service == null || _busy) return;
-    setState(() => _busy = true);
+    if (service == null || _busy || _diagnosticsLoading) return;
+    setState(() {
+      _duplicatesLoading = true;
+      _duplicatesError = null;
+    });
+    await _fetchDuplicates(service, reset: reset);
+  }
+
+  Future<void> _fetchDuplicates(
+    MssqlAddressDataDiagnostics service, {
+    required bool reset,
+  }) async {
     try {
       final offset = reset ? 0 : _duplicateOffset;
       final rows = await service.loadDuplicates(
         offset: offset,
         limit: _pageSize,
       );
-      if (!mounted) return;
-      setState(() {
-        _duplicates = reset ? rows : [..._duplicates, ...rows];
-        _duplicateOffset = offset + rows.length;
-        _duplicatesLoaded = true;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() {
+          _duplicates = reset ? rows : [..._duplicates, ...rows];
+          _duplicateOffset = offset + rows.length;
+          _duplicatesLoaded = true;
+        });
+      }
+    } catch (error) {
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() => _duplicatesError = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() => _duplicatesLoading = false);
+      }
     }
   }
 
   Future<void> _loadUnmatched({bool reset = false}) async {
     final service = _diagnostics;
-    if (service == null || _busy) return;
-    setState(() => _busy = true);
+    if (service == null || _busy || _diagnosticsLoading) return;
+    setState(() {
+      _unmatchedLoading = true;
+      _unmatchedError = null;
+    });
+    await _fetchUnmatched(service, reset: reset);
+  }
+
+  Future<void> _fetchUnmatched(
+    MssqlAddressDataDiagnostics service, {
+    required bool reset,
+  }) async {
     try {
       final offset = reset ? 0 : _unmatchedOffset;
       final rows = await service.loadUnmatched(
         offset: offset,
         limit: _pageSize,
       );
-      if (!mounted) return;
-      setState(() {
-        _unmatched = reset ? rows : [..._unmatched, ...rows];
-        _unmatchedOffset = offset + _pageSize;
-        _unmatchedLoaded = true;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() {
+          _unmatched = reset ? rows : [..._unmatched, ...rows];
+          _unmatchedOffset = offset + _pageSize;
+          _unmatchedLoaded = true;
+        });
+      }
+    } catch (error) {
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() => _unmatchedError = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() => _unmatchedLoading = false);
+      }
     }
   }
 
-  Future<void> _reloadTableInventory() async {
-    await _loadTableInventory();
+  Future<void> _loadInitialDiagnostics(
+    MssqlAddressDataDiagnostics service,
+  ) async {
+    await _fetchTableInventory(service);
+    if (!mounted || !identical(_diagnostics, service)) return;
+    await _fetchDuplicates(service, reset: true);
+    if (!mounted || !identical(_diagnostics, service)) return;
+    await _fetchUnmatched(service, reset: true);
   }
 
-  Future<void> _loadTableInventory() async {
+  Future<void> _reloadTableInventory() async {
     final service = _diagnostics;
-    if (service == null || _inventoryLoading) return;
+    if (service == null || _busy || _diagnosticsLoading) return;
     setState(() {
       _inventoryLoading = true;
       _inventoryError = null;
     });
+    await _fetchTableInventory(service);
+  }
+
+  Future<void> _fetchTableInventory(MssqlAddressDataDiagnostics service) async {
     try {
       final inventory = await service.loadTableInventory();
       if (mounted && identical(_diagnostics, service)) {
@@ -287,7 +339,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     } finally {
       if (mounted && identical(_diagnostics, service)) {
         setState(() => _inventoryLoading = false);
-        _handleTabChanged();
       }
     }
   }
@@ -446,7 +497,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           children: [
             _overviewMetric(
               'Строк во всех таблицах',
-              _formatCount(totalRows),
+              _inventoryLoading ? 'Загрузка…' : _formatCount(totalRows),
               Icons.table_rows_outlined,
             ),
             _overviewMetric(
@@ -456,6 +507,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             ),
           ],
         ),
+        if (_inventoryLoading) const LinearProgressIndicator(),
         if (_inventoryError != null) ...[
           const SizedBox(height: 12),
           MaterialBanner(
@@ -668,7 +720,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ),
         ),
         OutlinedButton.icon(
-          onPressed: _busy
+          onPressed: _busy || _diagnosticsLoading
               ? null
               : () => duplicates
                     ? _loadDuplicates(reset: true)
@@ -685,6 +737,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     return Column(
       children: [
         _filters(true),
+        if (_duplicatesLoading) const LinearProgressIndicator(),
+        if (_duplicatesError != null)
+          _queryError(_duplicatesError!, () => _loadDuplicates(reset: true)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Align(
@@ -698,7 +753,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         Expanded(
           child: groups.isEmpty
               ? _empty(
-                  (_busy || _inventoryLoading) && !_duplicatesLoaded
+                  _duplicatesLoading && !_duplicatesLoaded
                       ? 'Загрузка дублей...'
                       : 'Группы дублей не найдены в загруженной выборке',
                 )
@@ -773,7 +828,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   },
                 ),
         ),
-        _more(_duplicates.length, () => _loadDuplicates()),
+        _more(_duplicates.length, _duplicatesLoading, () => _loadDuplicates()),
       ],
     );
   }
@@ -783,10 +838,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     return Column(
       children: [
         _filters(false),
+        if (_unmatchedLoading) const LinearProgressIndicator(),
+        if (_unmatchedError != null)
+          _queryError(_unmatchedError!, () => _loadUnmatched(reset: true)),
         Expanded(
           child: rows.isEmpty
               ? _empty(
-                  (_busy || _inventoryLoading) && !_unmatchedLoaded
+                  _unmatchedLoading && !_unmatchedLoaded
                       ? 'Загрузка связей...'
                       : 'Несопоставленные записи не найдены в загруженной выборке',
                 )
@@ -862,12 +920,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   },
                 ),
         ),
-        _more(_unmatched.length, () => _loadUnmatched()),
+        _more(_unmatched.length, _unmatchedLoading, () => _loadUnmatched()),
       ],
     );
   }
 
-  Widget _more(int loaded, VoidCallback action) => Padding(
+  Widget _more(int loaded, bool isLoading, VoidCallback action) => Padding(
     padding: const EdgeInsets.all(10),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -875,14 +933,29 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         Text('Загружено: $loaded'),
         const SizedBox(width: 12),
         OutlinedButton(
-          onPressed: _busy ? null : action,
-          child: Text(_busy ? 'Загрузка...' : 'Загрузить ещё'),
+          onPressed: _busy || _diagnosticsLoading ? null : action,
+          child: Text(isLoading ? 'Загрузка...' : 'Загрузить ещё'),
         ),
       ],
     ),
   );
 
   Widget _empty(String text) => Center(child: Text(text));
+
+  Widget _queryError(String error, VoidCallback retry) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: Row(
+      children: [
+        const Icon(Icons.error_outline, color: Colors.red),
+        const SizedBox(width: 8),
+        Expanded(child: SelectableText(error)),
+        TextButton(
+          onPressed: _diagnosticsLoading ? null : retry,
+          child: const Text('Повторить'),
+        ),
+      ],
+    ),
+  );
 
   Widget _welcome() => Center(
     child: SizedBox(

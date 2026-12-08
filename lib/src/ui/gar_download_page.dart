@@ -315,14 +315,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final latest = await _catalog.findLatestRelease();
       final history = await _catalog.findReleaseHistory();
       final deltas =
-          history.where((release) => release.deltaDownloadUri != null).toList()
+          history.where((release) => release.deltaDownloadUri != null || release.fullDownloadUri != null).toList()
             ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
       if (!mounted) return;
       setState(() {
         _deltaReleases = deltas;
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
-            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено дельт: ${deltas.length}.';
+            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено выпусков: ${deltas.length}.';
       });
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
     } catch (error) {
@@ -715,7 +715,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         children: [
           const Divider(),
           Text('Дельта', style: Theme.of(context).textTheme.titleSmall),
-          Text('Размер на сервере: ${deltaSize == null ? 'не определён' : _formatBytes(deltaSize)}'),
+          Text('Размер на сервере: ${release.deltaDownloadUri == null ? 'дельта не опубликована' : deltaSize == null ? 'не определён' : _formatBytes(deltaSize)}'),
           if (local != null) ...[
             Text('Архив: ${p.basename(local.file.path)}'),
             Text('Размер на диске: ${_formatBytes(local.bytes)}'),
@@ -764,7 +764,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (local == null || local.bytes == 0)
+              if (release.deltaDownloadUri != null && (local == null || local.bytes == 0))
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
@@ -849,7 +849,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Expanded(child: Text('Дельта-выпуски')),
+                      const Expanded(child: Text('Выпуски ГАР')),
                       Text('${_deltaReleases.length} в каталоге'),
                     ],
                   ),

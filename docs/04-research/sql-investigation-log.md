@@ -38,7 +38,7 @@
 
 ## Сопоставление ГАР и Medialog
 
-Подробности и матрицы: [Сопоставление ГАР с Medialog](gar-to-medialog-mapping.md).
+Подробности и матрицы: [Сопоставление ГАР с Medialog](gar-to-medialog-mapping.md).\n\nСемантика исторических версий, операций и удаления: [Жизненный цикл объектов ГАР](gar-object-lifecycle.md).
 
 - Предварительное сопоставление полей AS_ADDR_OBJ.
 - Проверка AOID/AOGUID/AOID и OBJECTID.

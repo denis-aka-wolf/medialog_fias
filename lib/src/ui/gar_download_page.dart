@@ -510,7 +510,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     if (confirmed != true) return;
     try {
       await archive.file.delete();
-      if (_deltaPackage?.filePath == archive.file.path) _deltaPackage = null;
+      if (_deltaPackage?.filePath == archive.file.path) {
+        _deltaPackage = null;
+      }
       if (mounted) {
         setState(() {
           _operationStatus = 'ZIP-архив удалён. Staging сохранён.';
@@ -744,10 +746,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           ],
           if (_deltaPrepared?.release.id == release.id && _deltaValidation != null) ...[
             const Divider(),
-            SelectableText('Staging: ${_deltaPrepared!.directoryPath}'),
-            Text('XML-файлов: ${_deltaPrepared!.rowCounts.length}'),
-            Text('Записей верхнего уровня: ${_deltaPrepared!.rowCounts.values.fold<int>(0, (a, b) => a + b)}'),
-            for (final entry in _deltaPrepared!.rowCounts.entries)
+            SelectableText('Staging: ${_deltaPrepared.directoryPath}'),
+            Text('XML-файлов: ${_deltaPrepared.rowCounts.length}'),
+            Text('Записей верхнего уровня: ${_deltaPrepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}'),
+            for (final entry in _deltaPrepared.rowCounts.entries)
               Text('${entry.key}: ${entry.value}'),
             const SizedBox(height: 8),
             Text(
@@ -772,8 +774,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   onPressed: _busy ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
                   label: const Text('Скачать дельту'),
-                )
-              else
+                ),
+              if (local != null && local.bytes > 0)
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _deleteDeltaArchive(local),
                   icon: const Icon(Icons.delete_outline),

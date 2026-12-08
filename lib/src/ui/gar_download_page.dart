@@ -160,7 +160,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           continue;
         }
         final name = p.basename(entity.path);
-        final match = RegExp(r'^(\d+)_([a-fA-F0-9]{16})\.zip$').firstMatch(name);
+        final match = RegExp(r'^(\d+)_([a-fA-F0-9]{16})\.zip$')
+            .firstMatch(name);
         if (match == null) continue;
         try {
           final stat = await entity.stat();
@@ -493,9 +494,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               : Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         title: Text(release.version),
-        subtitle: Text(
-          'VersionId ${release.id} · $date\n$localText',
-        ),
+        subtitle: Text('VersionId ${release.id} · $date\n$localText'),
         isThreeLine: true,
         trailing: downloaded
             ? const Chip(label: Text('Скачана'))

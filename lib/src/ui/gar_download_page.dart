@@ -270,6 +270,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         downloads: downloads,
         maxBytes: 20 * 1024 * 1024 * 1024,
       ).download(deltaRelease);
+      await _scanLocalDeltaArchives(Directory(root));
 
       if (!mounted) return;
       setState(() {

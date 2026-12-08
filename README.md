@@ -43,7 +43,7 @@
 - Проверка SHA-256 и атомарное переименование временного файла.
 - Безопасная распаковка в отдельный staging-каталог с защитой от Zip Slip, ссылок, повторяющихся путей и переполнения распакованного объёма.
 - Потоковая структурная проверка XML и подсчёт записей.
-- Потоковое сохранение атрибутов записей в JSONL staging-файлы с проверкой SHA-256.
+- Потоковое сохранение атрибутов записей в JSONL staging-файлах с проверкой SHA-256.
 - Потоковое чтение нескольких XML-частей AS_ADDR_OBJ и AS_ADM.HIERARCHY с проверкой SHA-256, количества строк и структуры ADDRESSOBJECTS/OBJECT и ITEMS/ITEM.
 - Модели и первичная проверка записей ГАР без преобразования идентификаторов в числа.
 - Потоковая пакетная проверка диапазона SQL Server int для OBJECTID и PARENTOBJID.
@@ -98,6 +98,7 @@ flutter run -d windows
 - [Загрузка и распаковка архивов](docs/archive-download-and-extraction.md)
 - [Манифест XML-пакета ГАР](docs/gar-package-manifest.md)
 - [Сопоставление ГАР и Medialog](docs/gar-to-medialog-mapping.md)
+- [Аудит схемы и правила перед SQL-импортом](docs/gar-to-medialog-audit.md)
 - [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
 - [Структура базы Medialog](docs/addr.sql)
 

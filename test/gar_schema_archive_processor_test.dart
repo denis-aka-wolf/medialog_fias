@@ -17,7 +17,7 @@ void main() {
   });
 
   test('распаковывает XSD-файлы в отдельный каталог', () async {
-    final bytes = ZipEncoder().encode(
+    final bytes = _encodeArchive(
       Archive()
         ..addFile(ArchiveFile('schemas/AS_ADDR_OBJ.xsd', 4, [1, 2, 3, 4]))
         ..addFile(ArchiveFile('schemas/common.xsd', 2, [5, 6])),
@@ -47,7 +47,7 @@ void main() {
   });
 
   test('отклоняет архив без XSD-файлов', () async {
-    final bytes = ZipEncoder().encode(
+    final bytes = _encodeArchive(
       Archive()..addFile(ArchiveFile('readme.txt', 2, [1, 2])),
     );
     final zip = File('${temp.path}/no-xsd.zip');
@@ -68,7 +68,7 @@ void main() {
   });
 
   test('отклоняет path traversal', () async {
-    final bytes = ZipEncoder().encode(
+    final bytes = _encodeArchive(
       Archive()..addFile(ArchiveFile('../escape.xsd', 1, [1])),
     );
     final zip = File('${temp.path}/unsafe.zip');
@@ -89,3 +89,5 @@ void main() {
     expect(await File('${temp.path}/escape.xsd').exists(), isFalse);
   });
 }
+
+List<int> _encodeArchive(Archive archive) => ZipEncoder().encode(archive);

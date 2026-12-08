@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
-/// Ручная загрузка полной выгрузки ГАР без подключения к SQL Server.
+/// Загрузка XSD-схем и отдельных дельта-выпусков ГАР без SQL Server.
 class GarDownloadPage extends StatefulWidget {
   const GarDownloadPage({super.key});
 
@@ -12,11 +12,21 @@ class GarDownloadPage extends StatefulWidget {
 }
 
 class _GarDownloadPageState extends State<GarDownloadPage> {
+  static final Uri _schemaArchiveUri = Uri.https(
+    'fias.nalog.ru',
+    '/docs/gar_schemas.zip',
+  );
+
   final _settings = AppSettingsService();
-  FiasRelease? _release;
-  DownloadedPackage? _package;
-  PreparedImport? _prepared;
-  ImportValidation? _validation;
+  final _catalog = FiasReleaseCatalogClient();
+
+  List<FiasRelease> _deltaReleases = const [];
+  String? _selectedDeltaId;
+  GarSchemaArchiveResult? _schemas;
+  DownloadedPackage? _schemaPackage;
+  DownloadedPackage? _deltaPackage;
+  PreparedImport? _deltaPrepared;
+  ImportValidation? _deltaValidation;
   String? _error;
   String? _message;
   String? _downloadDirectory;
@@ -45,9 +55,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() => _downloadDirectory = downloads.path);
     } catch (error) {
       if (!mounted) return;
-      setState(
-        () => _error = 'Не удалось подготовить каталог загрузок: $error',
-      );
+      setState(() => _error = 'Не удалось подготовить каталог загрузок: $error');
     }
   }
 
@@ -55,19 +63,28 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     setState(() {
       _checking = true;
       _error = null;
-      _message = null;
-      _package = null;
-      _prepared = null;
-      _validation = null;
+      _message = 'Получение списка выпусков ФНС...';
+      _deltaPackage = null;
+      _deltaPrepared = null;
+      _deltaValidation = null;
     });
     try {
-      final release = await FiasReleaseCatalogClient().findLatestRelease();
+      final latest = await _catalog.findLatestRelease();
+      final history = await _catalog.findReleaseHistory();
+      final deltas = history
+          .where((release) => release.deltaDownloadUri != null)
+          .toList()
+        ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
       if (!mounted) return;
       setState(() {
-        _release = release;
-        _message = release == null
-            ? 'Каталог ФНС доступен, но выпуск не найден.'
-            : 'Последний выпуск получен из каталога ФНС.';
+        _deltaReleases = deltas;
+        _selectedDeltaId = deltas.any((item) => item.id == _selectedDeltaId)
+            ? _selectedDeltaId
+            : (deltas.isEmpty ? null : deltas.first.id);
+        _message = latest == null
+            ? 'Каталог ФНС доступен, но последний выпуск не найден.'
+            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). '
+                'В истории найдено дельт: ${deltas.length}.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -76,16 +93,93 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
-  Future<void> _downloadAndInspect() async {
-    final release = _release;
-    final directoryPath = _downloadDirectory;
-    if (release == null || directoryPath == null) return;
+  FiasArchiveDownloader _downloader({
+    required Directory downloads,
+    required int maxBytes,
+    Duration timeout = const Duration(minutes: 30),
+  }) => FiasArchiveDownloader(
+    catalog: _catalog,
+    storageDirectory: downloads,
+    maxDownloadBytes: maxBytes,
+    timeout: timeout,
+    progress: (received, total) {
+      if (!mounted) return;
+      setState(() {
+        _received = received;
+        _total = total;
+      });
+    },
+  );
 
-    late final FiasRelease fullRelease;
+  Future<void> _downloadSchemas() async {
+    final path = _downloadDirectory;
+    if (path == null) return;
+
+    setState(() {
+      _downloading = true;
+      _processing = false;
+      _error = null;
+      _message = 'Загрузка официального архива XSD-схем ГАР...';
+      _received = 0;
+      _total = null;
+      _schemas = null;
+    });
+
     try {
-      fullRelease = release.forFullDownload();
+      final downloads = Directory(path);
+      final schemaRelease = FiasRelease(
+        id: 'gar-schemas',
+        version: 'XSD-схемы ГАР',
+        publishedAt: DateTime.utc(2020, 1, 1),
+        downloadUri: _schemaArchiveUri,
+        isDelta: false,
+      );
+      final package = await _downloader(
+        downloads: downloads,
+        maxBytes: 512 * 1024 * 1024,
+        timeout: const Duration(minutes: 10),
+      ).download(schemaRelease);
+
+      if (!mounted) return;
+      setState(() {
+        _schemaPackage = package;
+        _downloading = false;
+        _processing = true;
+        _message = 'Архив схем скачан. Проверка и распаковка XSD...';
+      });
+
+      final root = Directory(
+        '${downloads.parent.path}${Platform.pathSeparator}schemas',
+      );
+      final result = await GarSchemaArchiveProcessor().extract(
+        package,
+        destination: root,
+      );
+      if (!mounted) return;
+      setState(() {
+        _schemas = result;
+        _message = 'Схемы распакованы. Найдено XSD-файлов: ${result.xsdFileCount}.';
+      });
     } catch (error) {
-      setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _processing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _downloadDelta() async {
+    final path = _downloadDirectory;
+    final id = _selectedDeltaId;
+    if (path == null || id == null) return;
+
+    final release = _deltaReleases.where((item) => item.id == id).firstOrNull;
+    if (release == null || release.deltaDownloadUri == null) {
+      setState(() => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.');
       return;
     }
 
@@ -93,49 +187,43 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _downloading = true;
       _processing = false;
       _error = null;
-      _message = 'Загрузка полной выгрузки...';
+      _message = 'Загрузка дельты ${release.version}...';
       _received = 0;
       _total = null;
-      _package = null;
-      _prepared = null;
-      _validation = null;
+      _deltaPackage = null;
+      _deltaPrepared = null;
+      _deltaValidation = null;
     });
 
     try {
-      final downloads = Directory(directoryPath);
-      final downloader = FiasArchiveDownloader(
-        catalog: FiasReleaseCatalogClient(),
-        storageDirectory: downloads,
-        progress: (received, total) {
-          if (!mounted) return;
-          setState(() {
-            _received = received;
-            _total = total;
-          });
-        },
-      );
-      final package = await downloader.download(fullRelease);
+      final downloads = Directory(path);
+      final deltaRelease = release.forDeltaDownload();
+      final package = await _downloader(
+        downloads: downloads,
+        maxBytes: 20 * 1024 * 1024 * 1024,
+      ).download(deltaRelease);
+
       if (!mounted) return;
       setState(() {
-        _package = package;
+        _deltaPackage = package;
         _downloading = false;
         _processing = true;
-        _message = 'Архив скачан. Распаковка и проверка XML...';
+        _message = 'Дельта скачана. Распаковка и проверка XML...';
       });
 
       final staging = Directory(
-        '${downloads.parent.path}${Platform.pathSeparator}staging',
+        '${downloads.parent.path}${Platform.pathSeparator}delta_staging',
       );
       final processor = FiasZipPackageProcessor(stagingDirectory: staging);
-      final prepared = await processor.prepare(fullRelease, package);
+      final prepared = await processor.prepare(deltaRelease, package);
       final validation = await processor.validate(prepared);
       if (!mounted) return;
       setState(() {
-        _prepared = prepared;
-        _validation = validation;
+        _deltaPrepared = prepared;
+        _deltaValidation = validation;
         _message = validation.isValid
-            ? 'Архив распакован. Структурная проверка завершена.'
-            : 'Архив обработан, но проверка выявила ошибки.';
+            ? 'Дельта распакована. Структурная проверка завершена.'
+            : 'Дельта обработана, но проверка выявила ошибки.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -160,12 +248,44 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
   }
 
+  Widget _packageInfo(DownloadedPackage package) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SelectableText(package.filePath),
+      Text('Размер: ${_formatBytes(package.byteLength)}'),
+      SelectableText('SHA-256: ${package.sha256}'),
+    ],
+  );
+
+  Widget _validationInfo(PreparedImport prepared, ImportValidation validation) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Каталог staging: ${prepared.directoryPath}'),
+          Text('XML-файлов: ${prepared.rowCounts.length}'),
+          Text(
+            'Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
+          ),
+          for (final entry in prepared.rowCounts.entries)
+            Text('${entry.key}: ${entry.value}'),
+          const SizedBox(height: 8),
+          Text(
+            validation.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: validation.isValid
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.error,
+            ),
+          ),
+          for (final error in validation.errors) Text('Ошибка: $error'),
+          for (final warning in validation.warnings)
+            Text('Предупреждение: $warning'),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
-    final release = _release;
-    final package = _package;
-    final prepared = _prepared;
-    final validation = _validation;
     final progress = _total != null && _total! > 0
         ? (_received / _total!).clamp(0.0, 1.0)
         : null;
@@ -179,48 +299,100 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             child: Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'Загрузка выполняется независимо от SQL Server. Архивы и '
-                'подготовленные XML/JSONL сохраняются локально. Таблицы '
-                'Medialog не читаются и не изменяются.',
+                'Здесь загружаются XSD-схемы и отдельные дельта-выпуски ГАР. '
+                'Полная выгрузка не скачивается. SQL Server не используется, '
+                'таблицы Medialog не читаются и не изменяются. Дельта только '
+                'распаковывается и проверяется, но не применяется к базе.',
               ),
             ),
           ),
           const SizedBox(height: 12),
           _section(
-            'Каталог ФНС',
+            'Каталог выпусков ФНС',
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (release == null)
-                  const Text('Последний выпуск ещё не запрашивался.')
-                else ...[
-                  Text('Версия: ${release.version}'),
-                  Text('VersionId: ${release.id}'),
-                  Text('Дата: ${release.publishedAt.toLocal()}'),
-                  Text(
-                    'Полная выгрузка: ${release.fullDownloadUri == null ? "не опубликована" : "доступна"}',
-                  ),
-                  Text(
-                    'Дельта: ${release.deltaDownloadUri == null ? "не опубликована" : "доступна"}',
-                  ),
-                ],
+                if (_message != null) Text(_message!),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : _checkCatalog,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Проверить каталог ФНС'),
+                  label: const Text('Получить список дельт ФНС'),
                 ),
+                if (_deltaReleases.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('Выбери выпуск для загрузки дельты:'),
+                  DropdownButton<String>(
+                    isExpanded: true,
+                    value: _selectedDeltaId,
+                    items: [
+                      for (final release in _deltaReleases.take(20))
+                        DropdownMenuItem(
+                          value: release.id,
+                          child: Text(
+                            '${release.version}  •  VersionId ${release.id}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() {
+                            _selectedDeltaId = value;
+                            _deltaPackage = null;
+                            _deltaPrepared = null;
+                            _deltaValidation = null;
+                          }),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: _busy || _selectedDeltaId == null
+                        ? null
+                        : _downloadDelta,
+                    icon: const Icon(Icons.download),
+                    label: const Text('Скачать выбранную дельту и проверить'),
+                  ),
+                ] else if (!_checking) ...[
+                  const Text('Список дельт ещё не загружен или дельты не найдены.'),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 12),
           _section(
-            'Локальное хранилище',
-            SelectableText(_downloadDirectory ?? 'Определение каталога...'),
+            'XSD-схемы ГАР',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Схемы загружаются отдельным архивом с официального сайта ФНС. '
+                  'После проверки ZIP файлы XSD распаковываются в каталог schemas.',
+                ),
+                const SizedBox(height: 8),
+                SelectableText(_schemaArchiveUri.toString()),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy || _downloadDirectory == null
+                      ? null
+                      : _downloadSchemas,
+                  icon: const Icon(Icons.schema),
+                  label: const Text('Скачать и распаковать XSD-схемы'),
+                ),
+                if (_schemaPackage != null) ...[
+                  const Divider(),
+                  _packageInfo(_schemaPackage!),
+                ],
+                if (_schemas != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Распаковано XSD-файлов: ${_schemas!.xsdFileCount}'),
+                  SelectableText(_schemas!.directoryPath),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           _section(
-            'Загрузка и обработка',
+            'Ход операции',
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -231,61 +403,27 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     _downloading
                         ? 'Получено: ${_formatBytes(_received)}'
                               '${_total == null ? "" : " из ${_formatBytes(_total!)}"}'
-                        : 'Выполняется распаковка и проверка XML...',
+                        : 'Выполняется распаковка и проверка...',
                   ),
                 ],
-                if (_message != null) Text(_message!),
-                if (package != null) ...[
-                  const SizedBox(height: 8),
-                  Text('ZIP: ${package.filePath}'),
-                  Text('Размер: ${_formatBytes(package.byteLength)}'),
-                  SelectableText('SHA-256: ${package.sha256}'),
-                ],
-                if (prepared != null) ...[
+                if (_deltaPackage != null) ...[
+                  _packageInfo(_deltaPackage!),
                   const Divider(),
-                  Text('Каталог staging: ${prepared.directoryPath}'),
-                  Text('XML-файлов: ${prepared.rowCounts.length}'),
-                  Text(
-                    'Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
-                  ),
-                  for (final entry in prepared.rowCounts.entries)
-                    Text('${entry.key}: ${entry.value}'),
                 ],
-                if (validation != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    validation.isValid
-                        ? 'Проверка пройдена'
-                        : 'Ошибки проверки',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: validation.isValid
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                  for (final error in validation.errors) Text('Ошибка: $error'),
-                  for (final warning in validation.warnings)
-                    Text('Предупреждение: $warning'),
-                ],
+                if (_deltaPrepared != null && _deltaValidation != null)
+                  _validationInfo(_deltaPrepared!, _deltaValidation!),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   SelectableText(
                     _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 ],
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed:
-                      _busy || release == null || _downloadDirectory == null
-                      ? null
-                      : _downloadAndInspect,
-                  icon: const Icon(Icons.download),
-                  label: const Text('Скачать полную выгрузку и проверить'),
-                ),
+                if (_downloadDirectory != null) ...[
+                  const SizedBox(height: 8),
+                  const Text('Каталог загрузок:'),
+                  SelectableText(_downloadDirectory!),
+                ],
               ],
             ),
           ),

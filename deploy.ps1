@@ -4,7 +4,6 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Branch = 'feature/fias-loader-foundation'
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $OutDir = Join-Path $RepoRoot 'out'
 $BuildOutputDir = Join-Path $OutDir '.build'
@@ -67,6 +66,13 @@ try {
         $status = & git status --porcelain --untracked-files=all
         if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect Git working tree.' }
         if ($status) { throw "Working tree is not clean. Commit or stash changes first: $($status -join '; ')" }
+
+        $Branch = (& git branch --show-current).Trim()
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to determine the current Git branch.' }
+        if ([string]::IsNullOrWhiteSpace($Branch)) {
+            throw 'Cannot deploy from a detached HEAD. Check out the branch to deploy first.'
+        }
+        Write-Host "Deploy branch: $Branch"
 
         Invoke-Checked 'git' @('fetch', 'origin', $Branch) 'Fetch latest repository changes'
         Invoke-Checked 'git' @('pull', '--ff-only', 'origin', $Branch) 'Fast-forward local branch'

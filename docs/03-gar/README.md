@@ -5,6 +5,7 @@
 - [Каталог выпусков](release-catalog.md)
 - [Загрузка и распаковка](archive-download.md)
 - [Структура XML-пакета](package-structure.md)
+- [Анализ XSD-схем](xsd-analysis.md)
 - [Сопоставление ГАР и Medialog](gar-to-medialog-mapping.md)
 - [Локальное хранилище классификатора](local-classifier-storage.md)
 

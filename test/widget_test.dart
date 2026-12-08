@@ -39,7 +39,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.textContaining('Полная выгрузка не скачивается'),
+      find.textContaining('Полный архив сохраняется отдельно и пока не распаковывается'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

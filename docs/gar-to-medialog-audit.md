@@ -448,6 +448,17 @@ ORDER BY table_name, trigger_name;
 
 Следующий шаг: найти определения SQL-модулей и триггеров, которые обращаются к dbo.COUNTERS или его полям, чтобы установить API и правила работы счётчика. Отдельно остаётся проверить RM_KEYS_CENTER и RM_KEYS_LOCAL.
 
+
+#### 5.7.3. SQL-модули, использующие dbo.COUNTERS
+
+Поиск по определениям SQL-модулей с упоминаниями `COUNTERS`, `LAST_VALUE` или `KEY_NAME` выявил:
+- процедуры `dbo.ids_delete_key`, `dbo.ids_select_all`, `dbo.ids_set_value`;
+- процедуры `dbo.up_get_counter_value`, `dbo.up_get_id`;
+- триггеры `dbo.tD_COUNTERS`, `dbo.tI_COUNTERS`;
+- триггеры `dbo.tI_HO_PASS_TYPE`, `dbo.tI_LAB_CONTTYPE`, `dbo.tI_PL_EXAM`.
+
+Это подтверждает наличие в БД отдельных процедур и триггеров для работы со счётчиками и ID. Однако по одним именам нельзя установить, какие таблицы/ключи они обслуживают, как обеспечивается атомарность и применимы ли они к адресным таблицам. Следующий шаг - изучить определения этих SQL-модулей, в первую очередь `up_get_counter_value`, `up_get_id`, `ids_set_value` и триггеров `tI_COUNTERS`/`tU_COUNTERS`/`tD_COUNTERS`.
+
 ## 6. Условие перехода к SQL-импортёру
 
 Реализацию SQL-записи начинаем только после:

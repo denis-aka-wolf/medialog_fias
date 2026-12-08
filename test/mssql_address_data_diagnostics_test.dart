@@ -13,6 +13,33 @@ void main() {
       ]);
     });
 
+    test('сводка включает основные, внутренние и резервные таблицы', () {
+      expect(addressTableGroups.map((group) => group.name), [
+        'Основные таблицы',
+        'Внутренние ФИАС',
+        'Резервные таблицы',
+      ]);
+      expect(addressTableGroups.expand((group) => group.tables).toSet(), {
+        'ADR_GOROD',
+        'ADR_OBLAST',
+        'ADR_PLAN_ELEMENT',
+        'ADR_REGION',
+        'ADR_STREET',
+        'FIAC_ADDROBJ',
+        'FIAC_CENTERST',
+        'FIAC_CURENTST',
+        'FIAC_DADDROBJ',
+        'FIAC_OPERSTAT',
+        'FIAC_PARAMTYPES',
+        'FIAC_SOCRBASE',
+        'ADR_GOROD_BACKUP',
+        'ADR_OBLAST_BACKUP',
+        'ADR_PLAN_ELEMENT_BACKUP',
+        'ADR_REGION_BACKUP',
+        'ADR_STREET_BACKUP',
+      });
+    });
+
     test('считает повторные вхождения только среди заполненных GUID', () {
       const summary = AddressTableDiagnosticSummary(
         tableName: 'ADR_GOROD',

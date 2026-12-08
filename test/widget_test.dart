@@ -8,6 +8,7 @@ void main() {
     expect(find.text('Диагностика адресной базы'), findsOneWidget);
     expect(find.text('Подключить SQL Server'), findsOneWidget);
     expect(find.text('Дубли'), findsOneWidget);
+    expect(find.text('Обзор'), findsOneWidget);
     expect(find.text('Отсутствующие связи'), findsOneWidget);
     expect(find.text('Загрузка ГАР'), findsOneWidget);
   });

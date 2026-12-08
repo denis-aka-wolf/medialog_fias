@@ -43,7 +43,65 @@ const addressClassifierTables = <AddressClassifierTable>[
   ),
 ];
 
+class AddressTableGroup {
+  const AddressTableGroup({required this.name, required this.tables});
+
+  final String name;
+  final List<String> tables;
+}
+
+const addressTableGroups = <AddressTableGroup>[
+  AddressTableGroup(
+    name: 'Основные таблицы',
+    tables: [
+      'ADR_GOROD',
+      'ADR_OBLAST',
+      'ADR_PLAN_ELEMENT',
+      'ADR_REGION',
+      'ADR_STREET',
+    ],
+  ),
+  AddressTableGroup(
+    name: 'Внутренние ФИАС',
+    tables: [
+      'FIAC_ADDROBJ',
+      'FIAC_CENTERST',
+      'FIAC_CURENTST',
+      'FIAC_DADDROBJ',
+      'FIAC_OPERSTAT',
+      'FIAC_PARAMTYPES',
+      'FIAC_SOCRBASE',
+    ],
+  ),
+  AddressTableGroup(
+    name: 'Резервные таблицы',
+    tables: [
+      'ADR_GOROD_BACKUP',
+      'ADR_OBLAST_BACKUP',
+      'ADR_PLAN_ELEMENT_BACKUP',
+      'ADR_REGION_BACKUP',
+      'ADR_STREET_BACKUP',
+    ],
+  ),
+];
+
 enum AddressDuplicateKind { aoguid, objectId }
+
+class AddressTableStorageSummary {
+  const AddressTableStorageSummary({
+    required this.tableName,
+    required this.groupName,
+    required this.exists,
+    required this.rowCount,
+    required this.sizeBytes,
+  });
+
+  final String tableName;
+  final String groupName;
+  final bool exists;
+  final int rowCount;
+  final int sizeBytes;
+}
 
 class AddressDuplicateRecord {
   const AddressDuplicateRecord({
@@ -197,6 +255,60 @@ class MssqlAddressDataDiagnostics {
             distinctObjectId: _intValue(row['distinct_objectid']),
           );
         })
+        .toList(growable: false);
+  }
+
+  /// Reads row counts and allocated storage from SQL Server catalog views.
+  Future<List<AddressTableStorageSummary>> loadTableInventory() async {
+    final expectedTables = <String>[
+      for (final group in addressTableGroups)
+        for (final table in group.tables)
+          "SELECT '$table' AS table_name, N'${group.name}' AS group_name",
+    ].join('\nUNION ALL\n');
+    final rows = await database.connection.queryRows('''
+      WITH expected_tables AS (
+        $expectedTables
+      ),
+      row_counts AS (
+        SELECT object_id, SUM(CONVERT(bigint, rows)) AS row_count
+        FROM sys.partitions
+        WHERE index_id IN (0, 1)
+        GROUP BY object_id
+      ),
+      table_sizes AS (
+        SELECT p.object_id,
+               SUM(CONVERT(bigint, au.used_pages)) * 8192 AS size_bytes
+        FROM sys.partitions AS p
+        INNER JOIN sys.allocation_units AS au
+          ON (au.type IN (1, 3) AND au.container_id = p.hobt_id)
+          OR (au.type = 2 AND au.container_id = p.partition_id)
+        GROUP BY p.object_id
+      )
+      SELECT e.table_name, e.group_name,
+             CASE WHEN t.object_id IS NULL THEN 0 ELSE 1 END AS table_exists,
+             ISNULL(rc.row_count, 0) AS row_count,
+             ISNULL(ts.size_bytes, 0) AS size_bytes
+      FROM expected_tables AS e
+      LEFT JOIN sys.tables AS t
+        ON t.schema_id = SCHEMA_ID('dbo') AND t.name = e.table_name
+      LEFT JOIN row_counts AS rc ON rc.object_id = t.object_id
+      LEFT JOIN table_sizes AS ts ON ts.object_id = t.object_id
+      ORDER BY CASE e.group_name
+                 WHEN N'Основные таблицы' THEN 1
+                 WHEN N'Внутренние ФИАС' THEN 2
+                 ELSE 3
+               END, e.table_name
+    ''');
+    return rows
+        .map(
+          (row) => AddressTableStorageSummary(
+            tableName: row['table_name']?.toString() ?? '',
+            groupName: row['group_name']?.toString() ?? '',
+            exists: _intValue(row['table_exists']) == 1,
+            rowCount: _intValue(row['row_count']),
+            sizeBytes: _intValue(row['size_bytes']),
+          ),
+        )
         .toList(growable: false);
   }
 

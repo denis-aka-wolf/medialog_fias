@@ -35,10 +35,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   MssqlDatabase? _database;
   MssqlAddressDataDiagnostics? _diagnostics;
   List<AddressTableDiagnosticSummary> _summary = [];
+  List<AddressTableStorageSummary> _tableInventory = [];
   List<AddressDuplicateRecord> _duplicates = [];
   List<AddressUnmatchedRecord> _unmatched = [];
   bool _busy = false;
   String? _error;
+  String? _inventoryError;
   String _table = 'Все таблицы';
   String _kind = 'Все идентификаторы';
   String _query = '';
@@ -50,7 +52,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     Future<void>.microtask(_autoConnect);
   }
 
@@ -151,11 +153,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       }
       final service = MssqlAddressDataDiagnostics(db);
       final summary = await service.loadSummary();
+      List<AddressTableStorageSummary> tableInventory = [];
+      String? inventoryError;
+      try {
+        tableInventory = await service.loadTableInventory();
+      } catch (error) {
+        inventoryError = 'Не удалось прочитать размеры таблиц: $error';
+      }
       final saveWarning = await _saveConnection(result, _settingsService);
       final old = _database;
       _database = db;
       _diagnostics = service;
       _summary = summary;
+      _tableInventory = tableInventory;
+      _inventoryError = inventoryError;
       _duplicates = [];
       _unmatched = [];
       _duplicateOffset = 0;
@@ -236,6 +247,29 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
+  Future<void> _reloadTableInventory() async {
+    final service = _diagnostics;
+    if (service == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final inventory = await service.loadTableInventory();
+      if (mounted) {
+        setState(() {
+          _tableInventory = inventory;
+          _inventoryError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _inventoryError = 'Не удалось прочитать размеры таблиц: $error',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   List<AddressDuplicateRecord> get _filteredDuplicates => _duplicates.where((
     r,
   ) {
@@ -253,6 +287,21 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         r.recordId.toString().contains(q);
     return tableOk && kindOk && textOk;
   }).toList();
+
+  List<_DuplicateGroup> get _filteredDuplicateGroups {
+    final groups = <String, List<AddressDuplicateRecord>>{};
+    for (final record in _filteredDuplicates) {
+      final key = [
+        record.tableName,
+        record.duplicateKind.name,
+        record.duplicateValue,
+      ].join('\u0000');
+      groups.putIfAbsent(key, () => []).add(record);
+    }
+    return groups.values
+        .map((records) => _DuplicateGroup(records.first, records))
+        .toList(growable: false);
+  }
 
   List<AddressUnmatchedRecord> get _filteredUnmatched => _unmatched.where((r) {
     final tableOk = _table == 'Все таблицы' || r.tableName == _table;
@@ -319,6 +368,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         bottom: TabBar(
           controller: _tabs,
           tabs: const [
+            Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),
             Tab(icon: Icon(Icons.copy_all), text: 'Дубли'),
             Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
           ],
@@ -343,24 +393,15 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                 ),
               ],
             ),
-          if (_summary.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Wrap(
-                spacing: 10,
-                children: [
-                  _metric('Всего записей', total.toString()),
-                  _metric('Повторные идентификаторы', dupes.toString()),
-                  for (final s in _summary)
-                    _metric(s.tableName, s.totalRows.toString()),
-                ],
-              ),
-            ),
           Expanded(
             child: connected
                 ? TabBarView(
                     controller: _tabs,
-                    children: [_duplicatesTab(), _unmatchedTab()],
+                    children: [
+                      _overviewTab(total, dupes),
+                      _duplicatesTab(),
+                      _unmatchedTab(),
+                    ],
                   )
                 : _welcome(),
           ),
@@ -369,21 +410,182 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     );
   }
 
-  Widget _metric(String label, String value) => SizedBox(
-    width: 190,
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _overviewTab(int totalRows, int duplicateOccurrences) {
+    final countsByTable = {
+      for (final table in _summary) table.tableName: table.totalRows,
+    };
+    final inventoryByTable = {
+      for (final table in _tableInventory) table.tableName: table,
+    };
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
           children: [
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-            Text(value, style: Theme.of(context).textTheme.titleLarge),
+            _overviewMetric(
+              'Строк в основных таблицах',
+              _formatCount(totalRows),
+              Icons.table_rows_outlined,
+            ),
+            _overviewMetric(
+              'Повторные идентификаторы',
+              _formatCount(duplicateOccurrences),
+              Icons.copy_all_outlined,
+            ),
+          ],
+        ),
+        if (_inventoryError != null) ...[
+          const SizedBox(height: 12),
+          MaterialBanner(
+            content: Text(_inventoryError!),
+            actions: [
+              TextButton(
+                onPressed: _busy ? null : _reloadTableInventory,
+                child: const Text('Повторить'),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        for (final group in addressTableGroups) ...[
+          Text(group.name, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          if (group.name == 'Внутренние ФИАС')
+            const Text(
+              'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
+            )
+          else if (group.name == 'Резервные таблицы')
+            const Text(
+              'Рекомендуется очистить и не использовать. При необходимости '
+              'перезаполните справочники из ПО Medialog ФИАС.',
+            ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final columns = ((constraints.maxWidth + spacing) / 220)
+                  .floor()
+                  .clamp(1, group.tables.length);
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: group.tables.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent: 112,
+                ),
+                itemBuilder: (context, index) {
+                  final tableName = group.tables[index];
+                  final storage = inventoryByTable[tableName];
+                  final count = countsByTable[tableName];
+                  return _tableCard(
+                    tableName,
+                    count ?? storage?.rowCount ?? 0,
+                    storage,
+                  );
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+        ],
+      ],
+    );
+  }
+
+  Widget _overviewMetric(String label, String value, IconData icon) => SizedBox(
+    width: 245,
+    height: 82,
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(value, style: Theme.of(context).textTheme.titleLarge),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     ),
   );
+
+  Widget _tableCard(
+    String tableName,
+    int rows,
+    AddressTableStorageSummary? storage,
+  ) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            tableName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          if (storage == null && _inventoryError != null)
+            Text(
+              '${_formatCount(rows)} строк · размер недоступен',
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else if (storage == null || !storage.exists)
+            const Text('Таблица не найдена', maxLines: 1)
+          else ...[
+            Text('${_formatCount(rows)} строк', maxLines: 1),
+            Text(
+              _formatStorageSize(storage.sizeBytes),
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  static String _formatCount(int value) {
+    final digits = value.toString();
+    final output = StringBuffer();
+    for (var index = 0; index < digits.length; index++) {
+      if (index > 0 && (digits.length - index) % 3 == 0) output.write(' ');
+      output.write(digits[index]);
+    }
+    return output.toString();
+  }
+
+  static String _formatStorageSize(int bytes) {
+    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+    var size = bytes.toDouble();
+    var unit = 0;
+    while (size >= 1024 && unit < units.length - 1) {
+      size /= 1024;
+      unit++;
+    }
+    return unit == 0
+        ? '${size.toInt()} ${units[unit]} занято'
+        : '${size.toStringAsFixed(1).replaceAll('.', ',')} '
+              '${units[unit]} занято';
+  }
 
   Widget _filters(bool duplicates) => Padding(
     padding: const EdgeInsets.all(12),
@@ -455,18 +657,30 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   );
 
   Widget _duplicatesTab() {
-    final rows = _filteredDuplicates;
+    final groups = _filteredDuplicateGroups;
     return Column(
       children: [
         _filters(true),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Найдено групп: ${groups.length} · '
+              'загружено записей: ${_duplicates.length}',
+            ),
+          ),
+        ),
         Expanded(
-          child: rows.isEmpty
-              ? _empty('Дубли не найдены в загруженной выборке')
+          child: groups.isEmpty
+              ? _empty('Группы дублей не найдены в загруженной выборке')
               : ListView.builder(
-                  itemCount: rows.length,
+                  itemCount: groups.length,
                   itemBuilder: (ctx, i) {
-                    final r = rows[i];
-                    final kind = r.duplicateKind == AddressDuplicateKind.aoguid
+                    final group = groups[i];
+                    final first = group.first;
+                    final kind =
+                        first.duplicateKind == AddressDuplicateKind.aoguid
                         ? 'AOGUID'
                         : 'OBJECTID';
                     return Card(
@@ -474,14 +688,58 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         horizontal: 12,
                         vertical: 4,
                       ),
-                      child: ListTile(
-                        leading: const Icon(Icons.copy_all),
-                        title: Text(r.name ?? 'Без названия'),
-                        subtitle: Text(
-                          '${r.tableName} · ID ${r.recordId}\n'
-                          '$kind: ${r.duplicateValue} · в группе: ${r.groupSize}',
+                      child: ExpansionTile(
+                        key: ValueKey(
+                          '${first.tableName}:$kind:${first.duplicateValue}',
                         ),
-                        isThreeLine: true,
+                        leading: const Icon(Icons.copy_all),
+                        title: Text('${first.tableName} · $kind'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              first.duplicateValue,
+                              style: const TextStyle(fontFamily: 'monospace'),
+                            ),
+                            Text(
+                              '${first.groupSize} записей в группе · '
+                              '${group.records.length} загружено',
+                            ),
+                          ],
+                        ),
+                        children: [
+                          for (final record in group.records)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.fiber_manual_record),
+                              title: Text(record.name ?? 'Без названия'),
+                              subtitle: Text(
+                                'ID ${record.recordId} · '
+                                'AOGUID ${record.aoguid ?? '—'} · '
+                                'OBJECTID ${record.objectId ?? '—'}',
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Копировать ID записи',
+                                icon: const Icon(Icons.content_copy),
+                                onPressed: () => Clipboard.setData(
+                                  ClipboardData(
+                                    text: record.recordId.toString(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () => Clipboard.setData(
+                                ClipboardData(text: first.duplicateValue),
+                              ),
+                              icon: const Icon(Icons.copy),
+                              label: Text('Копировать $kind'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                       ),
                     );
                   },
@@ -633,6 +891,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       ),
     ),
   );
+}
+
+class _DuplicateGroup {
+  const _DuplicateGroup(this.first, this.records);
+
+  final AddressDuplicateRecord first;
+  final List<AddressDuplicateRecord> records;
 }
 
 class _ConnectionFormResult {

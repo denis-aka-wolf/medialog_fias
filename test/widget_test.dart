@@ -9,6 +9,22 @@ void main() {
     expect(find.text('Подключить SQL Server'), findsOneWidget);
     expect(find.text('Дубли'), findsOneWidget);
     expect(find.text('Отсутствующие связи'), findsOneWidget);
+    expect(find.text('Загрузка ГАР'), findsOneWidget);
+  });
+
+  testWidgets('открывает экран ручной загрузки ГАР', (tester) async {
+    await tester.pumpWidget(const MedialogFiasApp());
+
+    await tester.tap(find.text('Загрузка ГАР'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Каталог ФНС'), findsOneWidget);
+    expect(find.text('Проверить каталог ФНС'), findsOneWidget);
+    expect(
+      find.textContaining('Загрузка выполняется независимо от SQL Server'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('показывает диалог подключения до завершения чтения настроек', (

@@ -637,9 +637,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             SelectableText('Местоположение: ${local.file.path}'),
             if (package != null) SelectableText('SHA-256: ${package.sha256}'),
           ],
+          if (_activeReleaseId == release.id && _operationStatus != null) ...[
+            const SizedBox(height: 8),
+            Text(_operationStatus!),
+          ],
           if (active) ...[
             const SizedBox(height: 8),
-            Text(_operationStatus ?? 'Выполняется операция...'),
             LinearProgressIndicator(
               value: _total != null && _total! > 0
                   ? (_received / _total!).clamp(0.0, 1.0)
@@ -723,10 +726,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   }
 
   Widget _updatesTab() {
-    final progress = _total != null && _total! > 0
-        ? (_received / _total!).clamp(0.0, 1.0)
-        : null;
-
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -734,9 +733,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           child: Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'Здесь можно проверить каталог ФНС и скачать отдельную дельту. '
-              'Полная выгрузка не скачивается. SQL Server не используется. '
-              'Дельта распаковывается и проверяется, но пока не применяется к базе.',
+              'Здесь можно проверить каталог ФНС, скачать дельту или полную '
+              'выгрузку. Полный архив сохраняется отдельно и пока не распаковывается. '
+              'SQL Server не используется, данные в базу не записываются.',
             ),
           ),
         ),

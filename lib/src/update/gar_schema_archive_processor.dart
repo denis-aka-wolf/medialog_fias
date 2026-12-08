@@ -39,9 +39,7 @@ class GarSchemaArchiveProcessor {
 
     final expectedHash = package.sha256.trim().toLowerCase();
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedHash)) {
-      throw const GarSchemaArchiveException(
-        'Некорректная SHA-256 архива XSD.',
-      );
+      throw const GarSchemaArchiveException('Некорректная SHA-256 архива XSD.');
     }
     final actualHash = (await sha256.bind(archiveFile.openRead()).first)
         .toString();
@@ -139,9 +137,7 @@ class GarSchemaArchiveProcessor {
       }
 
       if (xsdCount == 0) {
-        throw const GarSchemaArchiveException(
-          'В архиве не найдены файлы XSD.',
-        );
+        throw const GarSchemaArchiveException('В архиве не найдены файлы XSD.');
       }
 
       final committed = await work.rename(target.path);

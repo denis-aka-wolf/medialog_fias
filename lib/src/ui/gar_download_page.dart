@@ -57,7 +57,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       setState(() => _rootDirectory = root.path);
       await _refreshStorage();
     } catch (error) {
-      if (mounted) setState(() => _error = 'Не удалось определить хранилище: ' + error.toString());
+      if (mounted)
+        setState(
+          () => _error = 'Не удалось определить хранилище: ' + error.toString(),
+        );
     }
   }
 
@@ -65,16 +68,32 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     if (_scanning) return;
     setState(() => _scanning = true);
     try {
-      final root = Directory(_rootDirectory ?? (await _settings.directory).path);
+      final root = Directory(
+        _rootDirectory ?? (await _settings.directory).path,
+      );
       final candidates = <({String title, Directory directory, bool source})>[
-        (title: 'Архивы загрузок', directory: Directory(p.join(root.path, 'downloads')), source: false),
-        (title: 'Распакованные XSD-схемы', directory: Directory(p.join(root.path, 'schemas')), source: false),
-        (title: 'Дельты и промежуточные данные', directory: Directory(p.join(root.path, 'delta_staging')), source: false),
+        (
+          title: 'Архивы загрузок',
+          directory: Directory(p.join(root.path, 'downloads')),
+          source: false,
+        ),
+        (
+          title: 'Распакованные XSD-схемы',
+          directory: Directory(p.join(root.path, 'schemas')),
+          source: false,
+        ),
+        (
+          title: 'Дельты и промежуточные данные',
+          directory: Directory(p.join(root.path, 'delta_staging')),
+          source: false,
+        ),
       ];
 
       // docs/schemas — исходный каталог репозитория. В установленной сборке
       // он может отсутствовать, поэтому проверяем его наличие.
-      final repositorySchemas = Directory(p.join(Directory.current.path, 'docs', 'schemas'));
+      final repositorySchemas = Directory(
+        p.join(Directory.current.path, 'docs', 'schemas'),
+      );
       if (await repositorySchemas.exists()) {
         candidates.add((
           title: 'Исходные схемы проекта (docs/schemas)',
@@ -87,33 +106,44 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       for (final candidate in candidates) {
         final files = <_StorageFile>[];
         if (await candidate.directory.exists()) {
-          await for (final entity in candidate.directory.list(recursive: true, followLinks: false)) {
+          await for (final entity in candidate.directory.list(
+            recursive: true,
+            followLinks: false,
+          )) {
             if (entity is! File) continue;
             try {
               final stat = await entity.stat();
-              files.add(_StorageFile(
-                name: p.basename(entity.path),
-                path: entity.path,
-                bytes: stat.size,
-                modified: stat.modified,
-              ));
+              files.add(
+                _StorageFile(
+                  name: p.basename(entity.path),
+                  path: entity.path,
+                  bytes: stat.size,
+                  modified: stat.modified,
+                ),
+              );
             } on FileSystemException {
               // Файл мог стать недоступен во время сканирования.
             }
           }
         }
         files.sort((a, b) => b.modified.compareTo(a.modified));
-        areas.add(_StorageArea(
-          title: candidate.title,
-          path: candidate.directory.path,
-          files: files,
-          isSource: candidate.source,
-        ));
+        areas.add(
+          _StorageArea(
+            title: candidate.title,
+            path: candidate.directory.path,
+            files: files,
+            isSource: candidate.source,
+          ),
+        );
       }
       if (!mounted) return;
       setState(() => _storageAreas = areas);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Не удалось просканировать хранилище: ' + error.toString());
+      if (mounted)
+        setState(
+          () => _error =
+              'Не удалось просканировать хранилище: ' + error.toString(),
+        );
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -131,20 +161,29 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     try {
       final latest = await _catalog.findLatestRelease();
       final history = await _catalog.findReleaseHistory();
-      final deltas = history.where((release) => release.deltaDownloadUri != null).toList()
-        ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+      final deltas =
+          history.where((release) => release.deltaDownloadUri != null).toList()
+            ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
       final recentDeltas = deltas.take(20).toList();
       if (!mounted) return;
       setState(() {
         _deltaReleases = recentDeltas;
-        _selectedDeltaId = recentDeltas.any((item) => item.id == _selectedDeltaId)
+        _selectedDeltaId =
+            recentDeltas.any((item) => item.id == _selectedDeltaId)
             ? _selectedDeltaId
             : (recentDeltas.isEmpty ? null : recentDeltas.first.id);
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
-            : 'Последний выпуск: ' + latest.version + ' (VersionId ' + latest.id + '). '
-                'Найдено дельт: ' + deltas.length.toString() +
-                '. Показаны последние ' + recentDeltas.length.toString() + '.';
+            : 'Последний выпуск: ' +
+                  latest.version +
+                  ' (VersionId ' +
+                  latest.id +
+                  '). '
+                      'Найдено дельт: ' +
+                  deltas.length.toString() +
+                  '. Показаны последние ' +
+                  recentDeltas.length.toString() +
+                  '.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -177,7 +216,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final matches = _deltaReleases.where((item) => item.id == id);
     final release = matches.isEmpty ? null : matches.first;
     if (release == null || release.deltaDownloadUri == null) {
-      setState(() => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.');
+      setState(
+        () => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.',
+      );
       return;
     }
 
@@ -225,10 +266,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() {
-        _downloading = false;
-        _processing = false;
-      });
+      if (mounted)
+        setState(() {
+          _downloading = false;
+          _processing = false;
+        });
     }
   }
 
@@ -245,26 +287,35 @@ class _GarDownloadPageState extends State<GarDownloadPage>
 
   String _formatDate(DateTime value) {
     final local = value.toLocal();
-    return local.day.toString().padLeft(2, '0') + '.' +
-        local.month.toString().padLeft(2, '0') + '.' +
-        local.year.toString() + ' ' +
-        local.hour.toString().padLeft(2, '0') + ':' +
+    return local.day.toString().padLeft(2, '0') +
+        '.' +
+        local.month.toString().padLeft(2, '0') +
+        '.' +
+        local.year.toString() +
+        ' ' +
+        local.hour.toString().padLeft(2, '0') +
+        ':' +
         local.minute.toString().padLeft(2, '0');
   }
 
   Future<void> _copyPath(String path) async {
     await Clipboard.setData(ClipboardData(text: path));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Путь скопирован')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Путь скопирован')));
     }
   }
 
   Widget _storageTab() {
     final managed = _storageAreas.where((area) => !area.isSource).toList();
-    final totalBytes = managed.fold<int>(0, (sum, area) => sum + area.totalBytes);
-    final totalFiles = managed.fold<int>(0, (sum, area) => sum + area.files.length);
+    final totalBytes = managed.fold<int>(
+      0,
+      (sum, area) => sum + area.totalBytes,
+    );
+    final totalFiles = managed.fold<int>(
+      0,
+      (sum, area) => sum + area.files.length,
+    );
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -275,15 +326,22 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Локальное хранилище', style: Theme.of(context).textTheme.titleLarge),
+                Text(
+                  'Локальное хранилище',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
                 const SizedBox(height: 8),
                 SelectableText(_rootDirectory ?? 'Определение каталога...'),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(child: _metric('Занято', _formatBytes(totalBytes))),
+                    Expanded(
+                      child: _metric('Занято', _formatBytes(totalBytes)),
+                    ),
                     Expanded(child: _metric('Файлов', totalFiles.toString())),
-                    Expanded(child: _metric('Разделов', managed.length.toString())),
+                    Expanded(
+                      child: _metric('Разделов', managed.length.toString()),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -292,7 +350,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   child: OutlinedButton.icon(
                     onPressed: _scanning ? null : _refreshStorage,
                     icon: _scanning
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.refresh),
                     label: const Text('Обновить сведения'),
                   ),
@@ -331,11 +393,17 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final latest = area.files.isEmpty ? null : area.files.first.modified;
     return Card(
       child: ExpansionTile(
-        leading: Icon(area.isSource ? Icons.folder_copy_outlined : Icons.folder_outlined),
+        leading: Icon(
+          area.isSource ? Icons.folder_copy_outlined : Icons.folder_outlined,
+        ),
         title: Text(area.title),
         subtitle: Text(
-          area.files.length.toString() + ' файлов • ' + _formatBytes(area.totalBytes) +
-              (area.isSource ? '\nИсходный каталог репозитория' : '\nЛокальное хранилище приложения'),
+          area.files.length.toString() +
+              ' файлов • ' +
+              _formatBytes(area.totalBytes) +
+              (area.isSource
+                  ? '\nИсходный каталог репозитория'
+                  : '\nЛокальное хранилище приложения'),
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -350,11 +418,15 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               ),
             ],
           ),
-          if (latest != null) Text('Последнее изменение: ' + _formatDate(latest)),
+          if (latest != null)
+            Text('Последнее изменение: ' + _formatDate(latest)),
           if (area.files.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Align(alignment: Alignment.centerLeft, child: Text('Файлов пока нет')),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Файлов пока нет'),
+              ),
             )
           else ...[
             const Divider(),
@@ -369,13 +441,21 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                       ? Icons.description_outlined
                       : Icons.insert_drive_file_outlined,
                 ),
-                title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(
+                  file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(_formatDate(file.modified) + '\n' + file.path),
                 isThreeLine: true,
                 trailing: Text(_formatBytes(file.bytes)),
               ),
             if (area.files.length > 30)
-              Text('Показаны первые 30 из ' + area.files.length.toString() + ' файлов.'),
+              Text(
+                'Показаны первые 30 из ' +
+                    area.files.length.toString() +
+                    ' файлов.',
+              ),
           ],
         ],
       ),
@@ -407,7 +487,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Каталог выпусков ФНС', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Каталог выпусков ФНС',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 if (_message != null) ...[
                   const SizedBox(height: 8),
                   Text(_message!),
@@ -444,12 +527,16 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                           }),
                   ),
                   FilledButton.icon(
-                    onPressed: _busy || _selectedDeltaId == null ? null : _downloadDelta,
+                    onPressed: _busy || _selectedDeltaId == null
+                        ? null
+                        : _downloadDelta,
                     icon: const Icon(Icons.download),
                     label: const Text('Скачать выбранную дельту'),
                   ),
                 ] else if (!_checking) ...[
-                  const Text('Сначала проверь каталог ФНС, чтобы получить список дельт.'),
+                  const Text(
+                    'Сначала проверь каталог ФНС, чтобы получить список дельт.',
+                  ),
                 ],
               ],
             ),
@@ -462,15 +549,21 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Текущая операция', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Текущая операция',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 if (_busy) ...[
                   const SizedBox(height: 12),
                   LinearProgressIndicator(value: progress),
                   const SizedBox(height: 8),
                   Text(
                     _downloading
-                        ? 'Получено: ' + _formatBytes(_received) +
-                            (_total == null ? '' : ' из ' + _formatBytes(_total!))
+                        ? 'Получено: ' +
+                              _formatBytes(_received) +
+                              (_total == null
+                                  ? ''
+                                  : ' из ' + _formatBytes(_total!))
                         : 'Распаковка и проверка...',
                   ),
                 ],
@@ -484,16 +577,23 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 if (_deltaPrepared != null && _deltaValidation != null) ...[
                   const Divider(),
                   SelectableText('Staging: ' + _deltaPrepared!.directoryPath),
-                  Text('XML-файлов: ' + _deltaPrepared!.rowCounts.length.toString()),
+                  Text(
+                    'XML-файлов: ' +
+                        _deltaPrepared!.rowCounts.length.toString(),
+                  ),
                   Text(
                     'Записей верхнего уровня: ' +
-                    _deltaPrepared!.rowCounts.values.fold<int>(0, (a, b) => a + b).toString(),
+                        _deltaPrepared!.rowCounts.values
+                            .fold<int>(0, (a, b) => a + b)
+                            .toString(),
                   ),
                   for (final entry in _deltaPrepared!.rowCounts.entries)
                     Text(entry.key + ': ' + entry.value.toString()),
                   const SizedBox(height: 8),
                   Text(
-                    _deltaValidation!.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
+                    _deltaValidation!.isValid
+                        ? 'Проверка пройдена'
+                        : 'Ошибки проверки',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: _deltaValidation!.isValid
@@ -501,7 +601,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                           : Theme.of(context).colorScheme.error,
                     ),
                   ),
-                  for (final error in _deltaValidation!.errors) Text('Ошибка: ' + error),
+                  for (final error in _deltaValidation!.errors)
+                    Text('Ошибка: ' + error),
                   for (final warning in _deltaValidation!.warnings)
                     Text('Предупреждение: ' + warning),
                 ],
@@ -509,7 +610,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   const SizedBox(height: 8),
                   SelectableText(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
               ],
@@ -532,7 +635,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         ],
       ),
     ),
-    body: TabBarView(controller: _tabs, children: [_storageTab(), _updatesTab()]),
+    body: TabBarView(
+      controller: _tabs,
+      children: [_storageTab(), _updatesTab()],
+    ),
   );
 }
 

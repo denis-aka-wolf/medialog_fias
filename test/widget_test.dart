@@ -39,7 +39,9 @@ void main() {
       findsNothing,
     );
     expect(
-      find.textContaining('Полный архив сохраняется отдельно и пока не распаковывается'),
+      find.textContaining(
+        'Полный архив сохраняется отдельно и пока не распаковывается',
+      ),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

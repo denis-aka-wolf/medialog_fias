@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -34,10 +36,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   late final TabController _tabs;
   MssqlDatabase? _database;
   MssqlAddressDataDiagnostics? _diagnostics;
-  List<AddressTableDiagnosticSummary> _summary = [];
   List<AddressTableStorageSummary> _tableInventory = [];
   List<AddressDuplicateRecord> _duplicates = [];
   List<AddressUnmatchedRecord> _unmatched = [];
+  bool _duplicatesLoaded = false;
+  bool _unmatchedLoaded = false;
+  bool _inventoryLoading = false;
   bool _busy = false;
   String? _error;
   String? _inventoryError;
@@ -53,7 +57,19 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _tabs = TabController(length: 3, vsync: this);
+    _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);
+  }
+
+  void _handleTabChanged() {
+    if (_busy || _inventoryLoading || _database?.isConnected != true) {
+      return;
+    }
+    if (_tabs.index == 1 && !_duplicatesLoaded) {
+      _loadDuplicates(reset: true);
+    } else if (_tabs.index == 2 && !_unmatchedLoaded) {
+      _loadUnmatched(reset: true);
+    }
   }
 
   Future<void> _autoConnect() async {
@@ -152,23 +168,18 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         throw StateError('Схема базы не подходит:\n${missing.join('\n')}');
       }
       final service = MssqlAddressDataDiagnostics(db);
-      final summary = await service.loadSummary();
-      List<AddressTableStorageSummary> tableInventory = [];
-      String? inventoryError;
-      try {
-        tableInventory = await service.loadTableInventory();
-      } catch (error) {
-        inventoryError = 'Не удалось прочитать размеры таблиц: $error';
-      }
       final saveWarning = await _saveConnection(result, _settingsService);
       final old = _database;
       _database = db;
       _diagnostics = service;
-      _summary = summary;
-      _tableInventory = tableInventory;
-      _inventoryError = inventoryError;
+      _tableInventory = [];
+      _inventoryError = null;
+      _inventoryLoading = false;
       _duplicates = [];
       _unmatched = [];
+      _duplicatesLoaded = false;
+      _unmatchedLoaded = false;
+      _tabs.index = 0;
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
       if (old != null) await old.close();
@@ -186,8 +197,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   : null);
         });
       }
-      await _loadDuplicates(reset: true);
-      await _loadUnmatched(reset: true);
+      if (mounted) unawaited(_loadTableInventory());
     } catch (e) {
       final connectionError = db.isConnected
           ? e.toString()
@@ -217,6 +227,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       setState(() {
         _duplicates = reset ? rows : [..._duplicates, ...rows];
         _duplicateOffset = offset + rows.length;
+        _duplicatesLoaded = true;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -239,6 +250,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       setState(() {
         _unmatched = reset ? rows : [..._unmatched, ...rows];
         _unmatchedOffset = offset + _pageSize;
+        _unmatchedLoaded = true;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -248,25 +260,35 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Future<void> _reloadTableInventory() async {
+    await _loadTableInventory();
+  }
+
+  Future<void> _loadTableInventory() async {
     final service = _diagnostics;
-    if (service == null || _busy) return;
-    setState(() => _busy = true);
+    if (service == null || _inventoryLoading) return;
+    setState(() {
+      _inventoryLoading = true;
+      _inventoryError = null;
+    });
     try {
       final inventory = await service.loadTableInventory();
-      if (mounted) {
+      if (mounted && identical(_diagnostics, service)) {
         setState(() {
           _tableInventory = inventory;
           _inventoryError = null;
         });
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && identical(_diagnostics, service)) {
         setState(
           () => _inventoryError = 'Не удалось прочитать размеры таблиц: $error',
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(_diagnostics, service)) {
+        setState(() => _inventoryLoading = false);
+        _handleTabChanged();
+      }
     }
   }
 
@@ -317,12 +339,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   @override
   Widget build(BuildContext context) {
     final connected = _database?.isConnected == true;
-    final total = _summary.fold<int>(0, (s, r) => s + r.totalRows);
-    final dupes = _summary.fold<int>(
+    final total = _tableInventory.fold<int>(
       0,
-      (s, r) =>
-          s + r.duplicateAoguidOccurrences + r.duplicateObjectIdOccurrences,
+      (sum, table) => sum + (table.exists ? table.rowCount : 0),
     );
+    final existingTables = _tableInventory
+        .where((table) => table.exists)
+        .length;
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -398,7 +421,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                 ? TabBarView(
                     controller: _tabs,
                     children: [
-                      _overviewTab(total, dupes),
+                      _overviewTab(total, existingTables),
                       _duplicatesTab(),
                       _unmatchedTab(),
                     ],
@@ -410,10 +433,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     );
   }
 
-  Widget _overviewTab(int totalRows, int duplicateOccurrences) {
-    final countsByTable = {
-      for (final table in _summary) table.tableName: table.totalRows,
-    };
+  Widget _overviewTab(int totalRows, int existingTables) {
     final inventoryByTable = {
       for (final table in _tableInventory) table.tableName: table,
     };
@@ -425,14 +445,14 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           runSpacing: 12,
           children: [
             _overviewMetric(
-              'Строк в основных таблицах',
+              'Строк во всех таблицах',
               _formatCount(totalRows),
               Icons.table_rows_outlined,
             ),
             _overviewMetric(
-              'Повторные идентификаторы',
-              _formatCount(duplicateOccurrences),
-              Icons.copy_all_outlined,
+              'Таблиц найдено',
+              _inventoryLoading ? 'Загрузка…' : '$existingTables из 17',
+              Icons.storage_outlined,
             ),
           ],
         ),
@@ -442,7 +462,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             content: Text(_inventoryError!),
             actions: [
               TextButton(
-                onPressed: _busy ? null : _reloadTableInventory,
+                onPressed: _inventoryLoading ? null : _reloadTableInventory,
                 child: const Text('Повторить'),
               ),
             ],
@@ -450,7 +470,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ],
         const SizedBox(height: 16),
         for (final group in addressTableGroups) ...[
-          Text(group.name, style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 4),
           if (group.name == 'Внутренние ФИАС')
             const Text(
@@ -481,12 +504,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                 itemBuilder: (context, index) {
                   final tableName = group.tables[index];
                   final storage = inventoryByTable[tableName];
-                  final count = countsByTable[tableName];
-                  return _tableCard(
-                    tableName,
-                    count ?? storage?.rowCount ?? 0,
-                    storage,
-                  );
+                  return _tableCard(tableName, storage?.rowCount ?? 0, storage);
                 },
               );
             },
@@ -496,6 +514,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       ],
     );
   }
+
+  int _groupRowCount(String groupName) => _tableInventory
+      .where((table) => table.groupName == groupName && table.exists)
+      .fold<int>(0, (sum, table) => sum + table.rowCount);
 
   Widget _overviewMetric(String label, String value, IconData icon) => SizedBox(
     width: 245,
@@ -548,6 +570,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               maxLines: 1,
               style: Theme.of(context).textTheme.bodySmall,
             )
+          else if (storage == null && _inventoryLoading)
+            const Text('Загрузка статистики…', maxLines: 1)
           else if (storage == null || !storage.exists)
             const Text('Таблица не найдена', maxLines: 1)
           else ...[
@@ -673,7 +697,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ),
         Expanded(
           child: groups.isEmpty
-              ? _empty('Группы дублей не найдены в загруженной выборке')
+              ? _empty(
+                  (_busy || _inventoryLoading) && !_duplicatesLoaded
+                      ? 'Загрузка дублей...'
+                      : 'Группы дублей не найдены в загруженной выборке',
+                )
               : ListView.builder(
                   itemCount: groups.length,
                   itemBuilder: (ctx, i) {
@@ -758,7 +786,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         Expanded(
           child: rows.isEmpty
               ? _empty(
-                  'Несопоставленные записи не найдены в загруженной выборке',
+                  (_busy || _inventoryLoading) && !_unmatchedLoaded
+                      ? 'Загрузка связей...'
+                      : 'Несопоставленные записи не найдены в загруженной выборке',
                 )
               : ListView.builder(
                   itemCount: rows.length,

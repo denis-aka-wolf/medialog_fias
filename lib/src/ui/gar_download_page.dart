@@ -478,6 +478,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Widget _deltaReleaseTile(FiasRelease release) {
     final local = _localDeltaArchives[release.id];
     final downloaded = local != null && local.bytes > 0;
+    final localText = downloaded
+        ? 'Локальный архив: ${_formatBytes(local!.bytes)} · ${p.basename(local.file.path)}'
+        : 'Архив ещё не скачан';
     final date = _formatDate(release.publishedAt);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -490,8 +493,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         ),
         title: Text(release.version),
         subtitle: Text(
-          'VersionId ${release.id} · $date'
-          '${downloaded ? '\\nЛокальный архив: ${_formatBytes(local.bytes)} · ${p.basename(local.file.path)}' : '\\nАрхив ещё не скачан'}',
+          'VersionId ${release.id} · $date\n$localText',
         ),
         isThreeLine: true,
         trailing: downloaded

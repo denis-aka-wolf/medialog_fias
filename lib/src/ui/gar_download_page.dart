@@ -305,6 +305,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Future<void> _checkCatalog() async {
     setState(() {
       _checking = true;
+      _activeReleaseId = null;
+      _operationStatus = null;
       _error = null;
       _message = 'Получение списка выпусков ФНС...';
       _deltaPackage = null;
@@ -832,7 +834,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Каталог выпусков ФНС', style: Theme.of(context).textTheme.titleMedium),
-                if (_message != null) ...[
+                if (_message != null && _activeReleaseId == null) ...[
                   const SizedBox(height: 8),
                   Text(_message!),
                 ],

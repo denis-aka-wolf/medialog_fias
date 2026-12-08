@@ -347,8 +347,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
       await _scanLocalFullArchives(Directory(_rootDirectory!));
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    } finally {
+      if (mounted) setState(() => _error = error.toString());    } finally {
       if (mounted) setState(() => _checking = false);
     }
   }
@@ -697,8 +696,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                       : file.name.toLowerCase().endsWith('.xsd')
                       ? Icons.description_outlined
                       : Icons.insert_drive_file_outlined,
-                ),
-                title: Text(
+                ),                title: Text(
                   file.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -831,12 +829,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   icon: const Icon(Icons.delete_outline),
                   label: const Text('Удалить ZIP'),
                 ),
-              if (release.fullDownloadUri != null && !fullDownloaded)
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _downloadFull(release),
-                  icon: const Icon(Icons.download_for_offline_outlined),
-                  label: const Text('Скачать полный архив'),
-                ),
             ],
           ),
           if (release.fullDownloadUri != null) ...[
@@ -861,6 +853,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('Удалить полный ZIP'),
               ),
+            if (release.fullDownloadUri != null && !fullDownloaded) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _downloadFull(release),
+                icon: const Icon(Icons.download_for_offline_outlined),
+                label: const Text('Скачать полный архив'),
+              ),
+            ],
           ],
           if (_error != null && _activeReleaseId == release.id) ...[
             const SizedBox(height: 8),
@@ -994,36 +994,6 @@ class _LocalDeltaArchive {
 
   final String releaseId;
   final File file;
-  final int bytes;
-  final DateTime modified;
-}
-
-class _StorageArea {
-  const _StorageArea({
-    required this.title,
-    required this.path,
-    required this.files,
-    required this.isSource,
-  });
-
-  final String title;
-  final String path;
-  final List<_StorageFile> files;
-  final bool isSource;
-
-  int get totalBytes => files.fold<int>(0, (sum, file) => sum + file.bytes);
-}
-
-class _StorageFile {
-  const _StorageFile({
-    required this.name,
-    required this.path,
-    required this.bytes,
-    required this.modified,
-  });
-
-  final String name;
-  final String path;
   final int bytes;
   final DateTime modified;
 }

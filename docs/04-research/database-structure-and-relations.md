@@ -15,7 +15,7 @@
 - `DB_NAME()` вернул `medialog`;
 - `@@SERVERNAME` вернул `MEDIALOG\MSSQL`;
 - целевые таблицы находятся в схеме `dbo`;
-- обнаружены `ADR_OBLAST`, `ADR_REGION`, `ADR_GOROD`, `ADR_PLAN_ELEMENT`, `ADR_STREET`, все семь таблиц `FIAC_*`, а также `FM_ADR`, `FM_ORG_ADR` и `KLADR`;
+- обнаружены пять прикладных таблиц `ADR_*` и все семь таблиц `FIAC_*`;
 - в базе также присутствуют резервные таблицы `ADR_GOROD_BACKUP`, `ADR_OBLAST_BACKUP`, `ADR_PLAN_ELEMENT_BACKUP`, `ADR_REGION_BACKUP`, `ADR_STREET_BACKUP`;
 - проверка `INFORMATION_SCHEMA.COLUMNS` подтвердила в фактической базе перечисленные ниже столбцы и типы для пяти таблиц `ADR_*` и семи таблиц `FIAC_*`. Имена и типы проверенных полей совпали с предоставленной выгрузкой структуры.
 

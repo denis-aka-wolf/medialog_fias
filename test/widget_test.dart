@@ -32,6 +32,7 @@ void main() {
 
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(find.text('Проверить наличие обновлений'), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsNothing);
     expect(
       find.textContaining('Полная выгрузка не скачивается'),
       findsOneWidget,

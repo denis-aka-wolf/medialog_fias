@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -26,7 +27,7 @@ void main() {
     final package = DownloadedPackage(
       filePath: zip.path,
       byteLength: await zip.length(),
-      sha256: '0' * 64,
+      sha256: sha256.convert(bytes).toString(),
     );
 
     final result = await GarSchemaArchiveProcessor().extract(
@@ -54,7 +55,7 @@ void main() {
     final package = DownloadedPackage(
       filePath: zip.path,
       byteLength: await zip.length(),
-      sha256: '0' * 64,
+      sha256: sha256.convert(bytes).toString(),
     );
 
     await expectLater(
@@ -75,7 +76,7 @@ void main() {
     final package = DownloadedPackage(
       filePath: zip.path,
       byteLength: await zip.length(),
-      sha256: '0' * 64,
+      sha256: sha256.convert(bytes).toString(),
     );
 
     await expectLater(

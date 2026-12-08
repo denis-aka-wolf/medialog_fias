@@ -228,6 +228,35 @@ WHERE t.schema_id = SCHEMA_ID('dbo')
 ORDER BY t.name, c.column_id;
 ```
 
+
+### 5.3.1. Фактическая проверка DEFAULT для PK и полей связей
+
+Пользователь выполнил расширенную проверку sys.columns и sys.default_constraints в фактической базе medialog. В результате для всех выведенных строк IS_IDENTITY = 0, DEFAULT_DEFINITION = NULL.
+
+Для первичных ключей целевых таблиц это дополнительно подтверждает:
+- FIAC_ADDROBJ.FIAC_ADDROBJ_ID;
+- FIAC_DADDROBJ.FIAC_DADDROBJ_ID;
+- FIAC_CENTERST.FIAC_CENTERST_ID;
+- FIAC_CURENTST.FIAC_CURENTST_ID;
+- FIAC_OPERSTAT.FIAC_OPERSTAT_ID;
+- FIAC_PARAMTYPES.FIAC_PARAMTYPES_ID;
+- FIAC_SOCRBASE.FIAC_SOCRBASE_ID;
+- ADR_OBLAST.ADR_OBLAST_ID;
+- ADR_REGION.ADR_REGION_ID;
+- ADR_GOROD.ADR_GOROD_ID;
+- ADR_PLAN_ELEMENT.ADR_PLAN_ELEMENT_ID;
+- ADR_STREET.ADR_STREET_ID.
+
+Также запрос вернул поля связей без DEFAULT:
+- ADR_GOROD.ADR_OBLAST_ID, ADR_GOROD.ADR_REGION_ID;
+- ADR_REGION.ADR_OBLAST_ID;
+- ADR_PLAN_ELEMENT.ADR_GOROD_ID;
+- ADR_STREET.ADR_GOROD_ID, ADR_STREET.ADR_PLAN_ELEMENT_ID.
+
+В выдаче дополнительно присутствовали одноимённые ключевые/связующие столбцы пяти таблиц ADR_*_BACKUP и поля FP_ORG_INFO.ADR_OBLAST_ID, FP_ORG_INFO.ADR_GOROD_ID, FP_ORG_INFO.ADR_STREET_ID. Они попали в результат из-за фильтра по именам столбцов; это не означает, что резервные таблицы или FP_ORG_INFO входят в набор целевых таблиц загрузчика.
+
+Практический вывод: SQL Server не подставляет значения ни для внутренних PK, ни для перечисленных связей. При INSERT загрузчик должен явно передавать корректные внутренние ключи и FK. Отсутствие DEFAULT у FK не отменяет возможности NULL, если сам столбец допускает NULL; допустимость конкретной связи определяется схемой и правилами предметной модели. Вывод не распространяется автоматически на другие столбцы таблиц.
+
 ### 5.4. Триггеры целевых таблиц
 
 ```sql

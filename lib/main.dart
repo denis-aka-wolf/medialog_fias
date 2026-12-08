@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
+import 'src/ui/gar_download_page.dart';
 
 void main() => runApp(const MedialogFiasApp());
 
@@ -226,6 +227,17 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ],
         ),
         actions: [
+          TextButton.icon(
+            onPressed: _busy
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const GarDownloadPage(),
+                    ),
+                  ),
+            icon: const Icon(Icons.cloud_download),
+            label: const Text('Загрузка ГАР'),
+          ),
           if (connected) const Chip(label: Text('База подключена')),
           TextButton.icon(
             onPressed: _busy ? null : _connectDialog,

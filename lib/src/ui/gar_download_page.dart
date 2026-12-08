@@ -297,7 +297,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           final location = response.headers.value(HttpHeaders.locationHeader);
           await response.drain<void>();
           if (location == null || redirects == 5) return null;
-          uri = uri.resolve(location);          continue;
+          uri = uri.resolve(location);
+          continue;
         }
         final length = response.contentLength;
         await response.drain<void>();
@@ -346,7 +347,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
       await _scanLocalFullArchives(Directory(_rootDirectory!));
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());    } finally {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
       if (mounted) setState(() => _checking = false);
     }
   }
@@ -596,7 +598,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 Row(
                   children: [
                     Expanded(
-                      child: _metric('Занято', _formatBytes(totalBytes)),                    ),
+                      child: _metric('Занято', _formatBytes(totalBytes)),
+                    ),
                     Expanded(child: _metric('Файлов', totalFiles.toString())),
                     Expanded(
                       child: _metric('Разделов', managed.length.toString()),
@@ -694,7 +697,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                       : file.name.toLowerCase().endsWith('.xsd')
                       ? Icons.description_outlined
                       : Icons.insert_drive_file_outlined,
-                ),                title: Text(
+                ),
+                title: Text(
                   file.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -895,7 +899,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               children: [
                 Text(
                   'Каталог выпусков ФНС',
-                  style: Theme.of(context).textTheme.titleMedium,                ),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 if (_message != null && _activeReleaseId == null) ...[
                   const SizedBox(height: 8),
                   Text(_message!),

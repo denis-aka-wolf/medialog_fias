@@ -674,6 +674,20 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   );
 }
 
+class _LocalDeltaArchive {
+  const _LocalDeltaArchive({
+    required this.releaseId,
+    required this.file,
+    required this.bytes,
+    required this.modified,
+  });
+
+  final String releaseId;
+  final File file;
+  final int bytes;
+  final DateTime modified;
+}
+
 class _StorageArea {
   const _StorageArea({
     required this.title,

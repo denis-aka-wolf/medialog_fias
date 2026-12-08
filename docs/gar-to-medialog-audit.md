@@ -854,3 +854,109 @@ RM_LINKS также подтверждает наличие зарегистри
 - Семантика `COUNTRY_ID`, `CODE`, `ADRES_NE_KLADR` и `MANUAL_ADDRESS` пока не установлена.
 
 Следующий шаг — прочитать 20 строк `FM_ADR` вместе с разрешёнными названиями из `ADR_OBLAST`, `ADR_GOROD` и `ADR_STREET`. Это позволит увидеть, какие ссылки реально используются, и какие адреса хранятся преимущественно текстом.
+
+
+#### 5.7.20. Фактическая структура и заполненность FIAC_ADDROBJ
+
+Пользователь выполнил три read-only проверки фактической таблицы `[medialog].[dbo].[FIAC_ADDROBJ]`.
+
+**Проверка примеров (первые 20 строк по FIAC_ADDROBJ_ID):**
+- Во всех 20 показанных строках `AOID` совпадает с `AOGUID`.
+- `PREVID` и `NEXTID` в показанных строках NULL.
+- `PARENTOBJID` заполнен не во всех строках.
+- В отдельных строках `PREVID_INT` содержит ненулевое значение при NULL в `PREVID`.
+
+Эти 20 строк являются иллюстрацией, а не самостоятельным доказательством для всей таблицы.
+
+**Статистика по всей таблице на момент проверки:**
+
+| Показатель | Значение |
+|---|---:|
+| Всего строк | 1 643 611 |
+| AOID NULL | 0 |
+| AOGUID NULL | 0 |
+| AOID = AOGUID | 1 643 611 |
+| AOID <> AOGUID | 0 |
+| NULL PARENTOBJID | 148 340 |
+| Заполнен PARENTOBJID | 1 495 271 |
+| Заполнен PREVID | 0 |
+| Заполнен NEXTID | 0 |
+| PREVID_INT <> 0 | 315 824 |
+| NEXTID_INT <> 0 | 2 208 |
+| Различных AOID | 1 643 611 |
+| Различных AOGUID | 1 643 611 |
+| Различных OBJECTID | 1 643 611 |
+
+**Подтверждённые выводы:**
+1. В текущем снимке все строки имеют заполненные и уникальные `AOID`, `AOGUID` и `OBJECTID`; `AOID` и `AOGUID` совпадают во всех 1 643 611 строках.
+2. Это сильное свидетельство, что `AOGUID` является пригодным кандидатом на внешний GUID-идентификатор объекта для сопоставления существующих строк. Перед реализацией необходимо подтвердить семантику на исходных данных ГАР и на нескольких выпусках.
+3. Уникальность `OBJECTID` подтверждена только для текущего набора. Его стабильность между выпусками не проверена; не использовать его как единственный устойчивый ключ обновления без такой проверки.
+4. `PARENTOBJID` заполнен у 1 495 271 строк, NULL у 148 340 строк.
+5. Строковые `PREVID`/`NEXTID` полностью NULL, но числовые `PREVID_INT`/`NEXTID_INT` используются. Их смысл и соответствие полям/связям исходного ГАР ещё не установлены. Не заполнять и не пересчитывать их до отдельного исследования.
+6. Нельзя считать `PARENTOBJID`, `PREVID_INT` и `NEXTID_INT` взаимозаменяемыми: это разные поля, а фактическое использование различается.
+
+**Полная структура таблицы (48 столбцов) по фактической базе:**
+
+| № | Столбец | Тип | NULL |
+|---:|---|---|---|
+| 1 | FIAC_ADDROBJ_ID | INT | Нет |
+| 2 | ACTSTATUS | INT | Да |
+| 3 | AOGUID | VARCHAR(36) | Да |
+| 4 | AOID | VARCHAR(36) | Нет |
+| 5 | AOLEVEL | INT | Да |
+| 6 | AREACODE | VARCHAR(3) | Да |
+| 7 | AUTOCODE | VARCHAR(1) | Да |
+| 8 | CENTSTATUS | INT | Да |
+| 9 | CITYCODE | VARCHAR(3) | Да |
+| 10 | CODE | VARCHAR(17) | Да |
+| 11 | CURRSTATUS | INT | Да |
+| 12 | ENDDATE | DATETIME | Да |
+| 13 | FORMALNAME | VARCHAR(120) | Да |
+| 14 | IFNSFL | VARCHAR(4) | Да |
+| 15 | IFNSUL | VARCHAR(4) | Да |
+| 16 | NEXTID | VARCHAR(36) | Да |
+| 17 | OFFNAME | VARCHAR(120) | Да |
+| 18 | OKATO | VARCHAR(11) | Да |
+| 19 | OKTMO | VARCHAR(11) | Да |
+| 20 | OPERSTATUS | INT | Да |
+| 21 | PARENTGUID | VARCHAR(36) | Да |
+| 22 | PLACECODE | VARCHAR(3) | Да |
+| 23 | PLAINCODE | VARCHAR(15) | Да |
+| 24 | POSTALCODE | VARCHAR(6) | Да |
+| 25 | PREVID | VARCHAR(36) | Да |
+| 26 | REGIONCODE | VARCHAR(2) | Да |
+| 27 | SHORTNAME | VARCHAR(10) | Да |
+| 28 | STARTDATE | DATETIME | Да |
+| 29 | STREETCODE | VARCHAR(4) | Да |
+| 30 | TERRIFNSFL | VARCHAR(4) | Да |
+| 31 | TERRIFNSUL | VARCHAR(4) | Да |
+| 32 | UPDATEDATE | DATETIME | Да |
+| 33 | CTARCODE | VARCHAR(3) | Да |
+| 34 | EXTRCODE | VARCHAR(4) | Да |
+| 35 | SEXTCODE | VARCHAR(3) | Да |
+| 36 | NORMDOC | VARCHAR(36) | Да |
+| 37 | KRN_CREATE_DATE | DATETIME | Да |
+| 38 | KRN_CREATE_USER_ID | INT | Да |
+| 39 | KRN_MODIFY_DATE | DATETIME | Да |
+| 40 | KRN_MODIFY_USER_ID | INT | Да |
+| 41 | KRN_CREATE_DATABASE_ID | INT | Да |
+| 42 | KRN_MODIFY_DATABASE_ID | INT | Да |
+| 43 | KRN_GUID | VARCHAR(36) | Да |
+| 44 | PLANCODE | VARCHAR(4) | Да |
+| 45 | OBJECTID | INT | Да |
+| 46 | PARENTOBJID | INT | Да |
+| 47 | PREVID_INT | INT | Да |
+| 48 | NEXTID_INT | INT | Да |
+
+**Важные различия типов:** `FIAC_ADDROBJ_ID` — внутренний PK Medialog; `OBJECTID` — числовой внешний идентификатор; `AOID`/`AOGUID` — строковые GUID-поля. Не смешивать эти идентификаторы. Структурная nullable-метка не означает, что NULL реально встречается: например, `AOGUID` и `OBJECTID` nullable по схеме, но в текущем снимке статистика показывает заполненные значения для всех строк.
+
+**Кандидатные группы полей для дальнейшего сопоставления с ГАР:**
+- идентификаторы: `AOID`, `AOGUID`, `OBJECTID`;
+- иерархия: `PARENTGUID`, `PARENTOBJID`, `AOLEVEL`;
+- названия и тип: `FORMALNAME`, `OFFNAME`, `SHORTNAME`;
+- статусы: `ACTSTATUS`, `CURRSTATUS`, `CENTSTATUS`, `OPERSTATUS`;
+- даты: `STARTDATE`, `ENDDATE`, `UPDATEDATE`;
+- коды: `REGIONCODE`, `AREACODE`, `AUTOCODE`, `CITYCODE`, `PLACECODE`, `STREETCODE`, `PLANCODE`, `CTARCODE`, `EXTRCODE`, `SEXTCODE`, `PLAINCODE`, `POSTALCODE`, `OKATO`, `OKTMO`, `IFNSFL`, `IFNSUL`, `TERRIFNSFL`, `TERRIFNSUL`, `NORMDOC`.
+- служебные поля Medialog: `FIAC_ADDROBJ_ID` и все `KRN_*`; их нельзя напрямую заполнять из XML ГАР или безусловно перезаписывать.
+
+Наличие похожих названий полей ещё не подтверждает точное соответствие полям XML. Следующий этап аудита должен проверить фактические значения ключевых атрибутов и их распределение, а затем сверить их с конкретными полями и справочниками официального пакета ГАР. В частности, требуется выяснить соответствия статусов и уровней, а также назначение `PREVID_INT`/`NEXTID_INT`. До этого запись/обновление таблицы не реализовывать.

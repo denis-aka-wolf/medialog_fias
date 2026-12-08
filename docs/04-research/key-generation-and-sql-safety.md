@@ -182,10 +182,10 @@ ORDER BY table_name, trigger_name;
 Следствие: обычный UPDATE этих таблиц автоматически меняет KRN-поля. Импортёр не должен пытаться вручную подменять эти значения и должен учитывать, что триггер зависит от контекста сессии и наличия локальной записи в `RM_DATABASES`.
 
 **DELETE: защита используемых адресов и журналирование**
-- `ADR_GOROD`: удаление блокируется, если ID используется в `DATA_ADDR_WORKPL_CHANGE`, `DATA_PMT_PATIENTS_HISTORY`, `FM_ADR`, `FP_ORG_INFO` или перечисленных полях `PATIENTS).
-- `ADR_OBLAST`: удаление блокируется при ссылках из `DATA_EST_CERT_ADR`, `DATA_PMT_PATIENTS_HISTORY`, `FM_ADR`, `FP_ORG_INFO` и перечисленных полей `PATIENTS).
+- `ADR_GOROD`: удаление блокируется, если ID используется в `DATA_ADDR_WORKPL_CHANGE`, `DATA_PMT_PATIENTS_HISTORY` `FP_ORG_INFO` или перечисленных полях `PATIENTS).
+- `ADR_OBLAST`: удаление блокируется при ссылках из `DATA_EST_CERT_ADR`, `DATA_PMT_PATIENTS_HISTORY` `FP_ORG_INFO` и перечисленных полей `PATIENTS).
 - `ADR_REGION`: удаление блокируется при ссылках из `DATA_ADDR_WORKPL_CHANGE`, `DATA_PMT_PATIENTS_HISTORY` и перечисленных полей `PATIENTS).
-- `ADR_STREET`: удаление блокируется при ссылках из `DATA_ADDR_WORKPL_CHANGE`, `DATA_PMT_PATIENTS_HISTORY`, `FM_ADR`, `FP_ORG_INFO` и перечисленных полей `PATIENTS).
+- `ADR_STREET`: удаление блокируется при ссылках из `DATA_ADDR_WORKPL_CHANGE`, `DATA_PMT_PATIENTS_HISTORY` `FP_ORG_INFO` и перечисленных полей `PATIENTS).
 - `ADR_PLAN_ELEMENT` и `FIAC_ADDROBJ`: в показанных DELETE-триггерах проверок ссылок нет.
 
 Все шесть DELETE-триггеров записывают удалённую строку в `KRN_SYS_DELETE_TRACE_REALTIME`, передавая имя таблицы, внутренний ID, KRN_GUID, пользователя из параметра сессии и KRN_CREATE_DATABASE_ID.
@@ -217,21 +217,6 @@ ORDER BY table_name, trigger_name;
 Других процедур, функций или представлений, содержащих указанные имена ключевых столбцов, запрос не обнаружил. По одному имени нельзя установить назначение функции и исключить её участие в адресной логике; требуется изучить определение. Сам факт обнаружения функции не подтверждает наличие в ней механизма генерации внутренних ID.
 
 Следующий шаг аудита: получить текст определения dbo.fmAdrToString и проверить, выполняет ли функция только форматирование адреса или содержит дополнительную логику.
-
-
-#### 5.5.1. Изучение dbo.fmAdrToString
-
-Пользователь предоставил определение скалярной функции dbo.fmAdrToString(@FM_ADR_ID INT), возвращающей VARCHAR(255).
-
-Функция читает строку FM_ADR по FM_ADR_ID и присоединяет:
-- ADR_OBLAST по FM_ADR.region_id = ADR_OBLAST.ADR_OBLAST_ID;
-- ADR_GOROD по FM_ADR.town_id = ADR_GOROD.ADR_GOROD_ID;
-- родительский город по ADR_GOROD.PARENT_GOROD_ID;
-- ADR_STREET по FM_ADR.street_id = ADR_STREET.ADR_STREET_ID.
-
-Если FM_ADR.ADRES_NE_KLADR = 1, результатом становится текст FM_ADR.ADR. Иначе функция формирует адрес из названия области (с проверкой совпадения первых 11 символов CODE), родительского/основного города, улицы и полей DOM, korpus, stroenie. Результат ограничивается 255 символами; для чтения таблиц используются WITH (NOLOCK).
-
-Функция не содержит INSERT, UPDATE, DELETE или логики выдачи новых ключей. Она использует внутренние ID как условия соединения и относится к форматированию пользовательского адреса. Следовательно, обнаружение dbo.fmAdrToString не закрывает вопрос о механизме генерации PK.
 
 
 #### 5.6. Поиск SQL-модулей с операциями записи или вычисления ID

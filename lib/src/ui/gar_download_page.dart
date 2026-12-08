@@ -482,10 +482,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await _scanLocalFullArchives(Directory(root));
       await _refreshStorage();
     } catch (error) {
-      if (mounted) setState(() {
-        _operationStatus = 'Загрузка полного архива завершилась ошибкой';
-        _error = error.toString();
-      });
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка полного архива завершилась ошибкой';
+          _error = error.toString();
+        });
+      }
     } finally {
       if (mounted) setState(() => _fullDownloading = false);
     }
@@ -692,6 +694,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final deltaSize = _remoteDeltaSizes[release.id];
     final fullSize = _remoteFullSizes[release.id];
     final date = _formatDate(release.publishedAt);
+    final prepared = _deltaPrepared;
+    final validation = _deltaValidation;
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -712,8 +716,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         title: Text(release.version),
         subtitle: Text(
           'VersionId ${release.id} · $date\n'
-          '${downloaded ? 'Дельта скачана: ${_formatBytes(local!.bytes)}' : 'Дельта ещё не скачана'}'
-          '${fullDownloaded ? ' · Полный архив: ${_formatBytes(fullLocal!.bytes)}' : ''}',
+          '${downloaded ? 'Дельта скачана: ${_formatBytes(local.bytes)}' : 'Дельта ещё не скачана'}'
+          '${fullDownloaded ? ' · Полный архив: ${_formatBytes(fullLocal.bytes)}' : ''}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -744,25 +748,27 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}',
             ),
           ],
-          if (_deltaPrepared?.release.id == release.id && _deltaValidation != null) ...[
+          if (prepared != null &&
+              prepared.release.id == release.id &&
+              validation != null) ...[
             const Divider(),
-            SelectableText('Staging: ${_deltaPrepared.directoryPath}'),
-            Text('XML-файлов: ${_deltaPrepared.rowCounts.length}'),
-            Text('Записей верхнего уровня: ${_deltaPrepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}'),
-            for (final entry in _deltaPrepared.rowCounts.entries)
+            SelectableText('Staging: ${prepared.directoryPath}'),
+            Text('XML-файлов: ${prepared.rowCounts.length}'),
+            Text('Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}'),
+            for (final entry in prepared.rowCounts.entries)
               Text('${entry.key}: ${entry.value}'),
             const SizedBox(height: 8),
             Text(
-              _deltaValidation!.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
+              validation.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: _deltaValidation!.isValid
+                color: validation.isValid
                     ? Theme.of(context).colorScheme.primary
                     : Theme.of(context).colorScheme.error,
               ),
             ),
-            for (final error in _deltaValidation!.errors) Text('Ошибка: $error'),
-            for (final warning in _deltaValidation!.warnings) Text('Предупреждение: $warning'),
+            for (final error in validation.errors) Text('Ошибка: $error'),
+            for (final warning in validation.warnings) Text('Предупреждение: $warning'),
           ],
           const SizedBox(height: 8),
           Wrap(

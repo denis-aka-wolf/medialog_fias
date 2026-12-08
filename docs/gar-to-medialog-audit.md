@@ -419,6 +419,24 @@ ORDER BY table_name, trigger_name;
 
 Следующий этап: изучить структуру dbo.COUNTERS, затем её данные и SQL-код, который к ней обращается. До подтверждения назначения не изменять эти таблицы и не использовать их для выдачи ID.
 
+
+#### 5.7.1. Структура dbo.COUNTERS
+
+Пользователь проверил столбцы dbo.COUNTERS в фактической базе. Таблица содержит 19 столбцов:
+- COUNTERS_ID: INT NOT NULL, не IDENTITY;
+- NAME: VARCHAR(100) NOT NULL;
+- TEMPLATE: VARCHAR(50) NULL;
+- KEY_NAME: VARCHAR(30) NOT NULL;
+- LAST_RESET_DATE: DATETIME NULL;
+- RESET_HOUR, RESET_PERIOD, INITIAL_VALUE, LAST_VALUE: INT NULL;
+- RESET_PERIOD_MEASURE: VARCHAR(1) NULL;
+- IS_SYSTEM, IS_AUTOCREATED: BIT NULL;
+- KRN_CREATE_DATE, KRN_CREATE_USER_ID, KRN_MODIFY_DATE, KRN_MODIFY_USER_ID, KRN_CREATE_DATABASE_ID, KRN_MODIFY_DATABASE_ID, KRN_GUID: служебные поля KRN.
+
+Для COUNTERS_ID не задан IDENTITY и не обнаружен DEFAULT. NAME и KEY_NAME обязательны; у ряда параметров счётчика допускается NULL. Для KRN-полей в структуре обнаружены DEFAULT-функции: TruncDateTimeToSeconds(), GetExternalUserID(), GetHostDataBaseID(), pmt_guid().
+
+Структура совместима с гипотезой, что COUNTERS хранит именованные счётчики с шаблоном, ключом, последним/начальным значением и параметрами сброса. Однако назначение KEY_NAME, правила изменения LAST_VALUE, способ получения следующего значения и связь с адресными PK пока не доказаны. Не выполнять INSERT/UPDATE и не использовать таблицу для генерации ключей до изучения её строк и кода, который к ней обращается.
+
 ## 6. Условие перехода к SQL-импортёру
 
 Реализацию SQL-записи начинаем только после:

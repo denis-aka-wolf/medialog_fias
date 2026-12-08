@@ -38,10 +38,7 @@ class WorkerOptions {
     }
 
     if (helpRequested) {
-      return WorkerOptions(
-        WorkerCommand.help,
-        helpFor: selected,
-      );
+      return WorkerOptions(WorkerCommand.help, helpFor: selected);
     }
 
     return WorkerOptions(selected!);

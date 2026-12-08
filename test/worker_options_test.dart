@@ -36,7 +36,10 @@ void main() {
     });
 
     test('распознаёт короткие псевдонимы команд', () {
-      expect(WorkerOptions.parse(const ['-c']).command, WorkerCommand.checkCatalog);
+      expect(
+        WorkerOptions.parse(const ['-c']).command,
+        WorkerCommand.checkCatalog,
+      );
       expect(WorkerOptions.parse(const ['-o']).command, WorkerCommand.runOnce);
       expect(WorkerOptions.parse(const ['-s']).command, WorkerCommand.runOnce);
       expect(WorkerOptions.parse(const ['-v']).command, WorkerCommand.version);
@@ -47,10 +50,7 @@ void main() {
       final options = WorkerOptions.parse(const ['--check-catalog', '--help']);
       expect(options.command, WorkerCommand.help);
       expect(options.helpFor, WorkerCommand.checkCatalog);
-      expect(
-        WorkerOptions.usageFor(options.helpFor),
-        contains('VPN'),
-      );
+      expect(WorkerOptions.usageFor(options.helpFor), contains('VPN'));
     });
 
     test('отклоняет неизвестные аргументы', () {

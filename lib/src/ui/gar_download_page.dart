@@ -209,18 +209,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final deltas =
           history.where((release) => release.deltaDownloadUri != null).toList()
             ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-      final recentDeltas = deltas.take(20).toList();
       if (!mounted) return;
       setState(() {
-        _deltaReleases = recentDeltas;
-        _selectedDeltaId =
-            recentDeltas.any((item) => item.id == _selectedDeltaId)
-            ? _selectedDeltaId
-            : (recentDeltas.isEmpty ? null : recentDeltas.first.id);
+        _deltaReleases = deltas;
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
-            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). Найдено дельт: ${deltas.length}. Показаны последние ${recentDeltas.length}.';
+            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено дельт: ${deltas.length}.';
       });
+      await _scanLocalDeltaArchives(Directory(_rootDirectory!));
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -245,13 +241,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     },
   );
 
-  Future<void> _downloadDelta() async {
-    final id = _selectedDeltaId;
+  Future<void> _downloadDelta(FiasRelease release) async {
     final root = _rootDirectory;
-    if (root == null || id == null) return;
-    final matches = _deltaReleases.where((item) => item.id == id);
-    final release = matches.isEmpty ? null : matches.first;
-    if (release == null || release.deltaDownloadUri == null) {
+    if (root == null) return;
+    if (release.deltaDownloadUri == null) {
       setState(
         () => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.',
       );
@@ -482,6 +475,36 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     );
   }
 
+  Widget _deltaReleaseTile(FiasRelease release) {
+    final local = _localDeltaArchives[release.id];
+    final downloaded = local != null && local.bytes > 0;
+    final date = _formatDate(release.publishedAt);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: ListTile(
+        leading: Icon(
+          downloaded ? Icons.check_circle : Icons.cloud_download_outlined,
+          color: downloaded
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        title: Text(release.version),
+        subtitle: Text(
+          'VersionId ${release.id} · $date'
+          '${downloaded ? '\\nЛокальный архив: ${_formatBytes(local.bytes)} · ${p.basename(local.file.path)}' : '\\nАрхив ещё не скачан'}',
+        ),
+        isThreeLine: true,
+        trailing: downloaded
+            ? const Chip(label: Text('Скачана'))
+            : FilledButton.tonalIcon(
+                onPressed: _busy ? null : () => _downloadDelta(release),
+                icon: const Icon(Icons.download),
+                label: const Text('Скачать'),
+              ),
+      ),
+    );
+  }
+
   Widget _updatesTab() {
     final progress = _total != null && _total! > 0
         ? (_received / _total!).clamp(0.0, 1.0)
@@ -523,40 +546,36 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 ),
                 if (_deltaReleases.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Text('Доступные дельта-выпуски'),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: _selectedDeltaId,
-                    items: [
-                      for (final release in _deltaReleases)
-                        DropdownMenuItem(
-                          value: release.id,
-                          child: Text(
-                            '${release.version} • VersionId ${release.id}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Дельта-выпуски')),
+                      Text('${_deltaReleases.length} в каталоге'),
                     ],
-                    onChanged: _busy
-                        ? null
-                        : (value) => setState(() {
-                            _selectedDeltaId = value;
-                            _deltaPackage = null;
-                            _deltaPrepared = null;
-                            _deltaValidation = null;
-                          }),
                   ),
-                  FilledButton.icon(
-                    onPressed: _busy || _selectedDeltaId == null
-                        ? null
-                        : _downloadDelta,
-                    icon: const Icon(Icons.download),
-                    label: const Text('Скачать выбранную дельту'),
-                  ),
+                  const SizedBox(height: 8),
+                  for (final release in _deltaReleases)
+                    _deltaReleaseTile(release),
                 ] else if (!_checking) ...[
                   const Text(
                     'Сначала проверь каталог ФНС, чтобы получить список дельт.',
                   ),
+                ],
+                if (_localArchivesOutsideCatalog.isNotEmpty) ...[
+                  const Divider(height: 28),
+                  Text(
+                    'Локальные архивы вне текущего каталога',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  for (final archive in _localArchivesOutsideCatalog)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.inventory_2_outlined),
+                      title: Text('VersionId ${archive.releaseId}'),
+                      subtitle: Text(
+                        '${p.basename(archive.file.path)} · ${_formatBytes(archive.bytes)}',
+                      ),
+                      trailing: const Chip(label: Text('Локальный файл')),
+                    ),
                 ],
               ],
             ),

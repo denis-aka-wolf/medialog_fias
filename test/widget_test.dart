@@ -16,7 +16,10 @@ void main() {
     await tester.pumpWidget(const MedialogFiasApp());
 
     await tester.tap(find.text('Загрузка ГАР'));
-    await tester.pumpAndSettle();
+    // Экран сканирует локальное хранилище и показывает indeterminate progress.
+    // pumpAndSettle здесь не подходит: анимация индикатора не завершается.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Данные ГАР'), findsOneWidget);
     expect(find.text('Локальные данные'), findsOneWidget);
@@ -24,7 +27,8 @@ void main() {
     expect(find.text('Локальное хранилище'), findsOneWidget);
 
     await tester.tap(find.text('Обновления'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(find.text('Проверить наличие обновлений'), findsOneWidget);

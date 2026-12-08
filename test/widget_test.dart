@@ -18,9 +18,16 @@ void main() {
     await tester.tap(find.text('Загрузка ГАР'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Данные ГАР'), findsOneWidget);
+    expect(find.text('Локальные данные'), findsOneWidget);
+    expect(find.text('Обновления'), findsOneWidget);
+    expect(find.text('Локальное хранилище'), findsOneWidget);
+
+    await tester.tap(find.text('Обновления'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
-    expect(find.text('Скачать и распаковать XSD-схемы'), findsOneWidget);
-    expect(find.text('Получить список дельт ФНС'), findsOneWidget);
+    expect(find.text('Проверить наличие обновлений'), findsOneWidget);
     expect(
       find.textContaining('Полная выгрузка не скачивается'),
       findsOneWidget,

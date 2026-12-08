@@ -479,7 +479,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final local = _localDeltaArchives[release.id];
     final downloaded = local != null && local.bytes > 0;
     final localText = downloaded
-        ? 'Локальный архив: ${_formatBytes(local!.bytes)} · ${p.basename(local.file.path)}'
+        ? 'Локальный архив: ${_formatBytes(local!.bytes)} · ${p.basename(local!.file.path)}'
         : 'Архив ещё не скачан';
     final date = _formatDate(release.publishedAt);
     return Card(

@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
+import 'package:path/path.dart' as p;
 
-/// Загрузка XSD-схем и отдельных дельта-выпусков ГАР без SQL Server.
+/// Экран локального хранилища и загрузки дельта-выпусков ГАР.
 class GarDownloadPage extends StatefulWidget {
   const GarDownloadPage({super.key});
 
@@ -11,51 +13,109 @@ class GarDownloadPage extends StatefulWidget {
   State<GarDownloadPage> createState() => _GarDownloadPageState();
 }
 
-class _GarDownloadPageState extends State<GarDownloadPage> {
-  static final Uri _schemaArchiveUri = Uri.https(
-    'fias.nalog.ru',
-    '/docs/gar_schemas.zip',
-  );
-
+class _GarDownloadPageState extends State<GarDownloadPage>
+    with SingleTickerProviderStateMixin {
   final _settings = AppSettingsService();
   final _catalog = FiasReleaseCatalogClient();
+  late final TabController _tabs;
 
+  List<_StorageArea> _storageAreas = const [];
   List<FiasRelease> _deltaReleases = const [];
   String? _selectedDeltaId;
-  GarSchemaArchiveResult? _schemas;
-  DownloadedPackage? _schemaPackage;
   DownloadedPackage? _deltaPackage;
   PreparedImport? _deltaPrepared;
   ImportValidation? _deltaValidation;
   String? _error;
   String? _message;
-  String? _downloadDirectory;
+  String? _rootDirectory;
   int _received = 0;
   int? _total;
   bool _checking = false;
   bool _downloading = false;
   bool _processing = false;
+  bool _scanning = false;
 
   bool get _busy => _checking || _downloading || _processing;
 
   @override
   void initState() {
     super.initState();
-    _loadDirectory();
+    _tabs = TabController(length: 2, vsync: this);
+    _initializeStorage();
   }
 
-  Future<void> _loadDirectory() async {
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initializeStorage() async {
     try {
       final root = await _settings.directory;
-      final downloads = Directory(
-        '${root.path}${Platform.pathSeparator}downloads',
-      );
-      await downloads.create(recursive: true);
       if (!mounted) return;
-      setState(() => _downloadDirectory = downloads.path);
+      setState(() => _rootDirectory = root.path);
+      await _refreshStorage();
     } catch (error) {
+      if (mounted) setState(() => _error = 'Не удалось определить хранилище: ' + error.toString());
+    }
+  }
+
+  Future<void> _refreshStorage() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+    try {
+      final root = Directory(_rootDirectory ?? (await _settings.directory).path);
+      final candidates = <({String title, Directory directory, bool source})>[
+        (title: 'Архивы загрузок', directory: Directory(p.join(root.path, 'downloads')), source: false),
+        (title: 'Распакованные XSD-схемы', directory: Directory(p.join(root.path, 'schemas')), source: false),
+        (title: 'Дельты и промежуточные данные', directory: Directory(p.join(root.path, 'delta_staging')), source: false),
+      ];
+
+      // docs/schemas — исходный каталог репозитория. В установленной сборке
+      // он может отсутствовать, поэтому проверяем его наличие.
+      final repositorySchemas = Directory(p.join(Directory.current.path, 'docs', 'schemas'));
+      if (await repositorySchemas.exists()) {
+        candidates.add((
+          title: 'Исходные схемы проекта (docs/schemas)',
+          directory: repositorySchemas,
+          source: true,
+        ));
+      }
+
+      final areas = <_StorageArea>[];
+      for (final candidate in candidates) {
+        final files = <_StorageFile>[];
+        if (await candidate.directory.exists()) {
+          await for (final entity in candidate.directory.list(recursive: true, followLinks: false)) {
+            if (entity is! File) continue;
+            try {
+              final stat = await entity.stat();
+              files.add(_StorageFile(
+                name: p.basename(entity.path),
+                path: entity.path,
+                bytes: stat.size,
+                modified: stat.modified,
+              ));
+            } on FileSystemException {
+              // Файл мог стать недоступен во время сканирования.
+            }
+          }
+        }
+        files.sort((a, b) => b.modified.compareTo(a.modified));
+        areas.add(_StorageArea(
+          title: candidate.title,
+          path: candidate.directory.path,
+          files: files,
+          isSource: candidate.source,
+        ));
+      }
       if (!mounted) return;
-      setState(() => _error = 'Не удалось подготовить каталог загрузок: $error');
+      setState(() => _storageAreas = areas);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Не удалось просканировать хранилище: ' + error.toString());
+    } finally {
+      if (mounted) setState(() => _scanning = false);
     }
   }
 
@@ -71,9 +131,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     try {
       final latest = await _catalog.findLatestRelease();
       final history = await _catalog.findReleaseHistory();
-      final deltas = history
-          .where((release) => release.deltaDownloadUri != null)
-          .toList()
+      final deltas = history.where((release) => release.deltaDownloadUri != null).toList()
         ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
       final recentDeltas = deltas.take(20).toList();
       if (!mounted) return;
@@ -81,12 +139,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         _deltaReleases = recentDeltas;
         _selectedDeltaId = recentDeltas.any((item) => item.id == _selectedDeltaId)
             ? _selectedDeltaId
-            : (deltas.isEmpty ? null : deltas.first.id);
+            : (recentDeltas.isEmpty ? null : recentDeltas.first.id);
         _message = latest == null
-            ? 'Каталог ФНС доступен, но последний выпуск не найден.'
-            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). '
-                'В истории найдено дельт: ${deltas.length}. '
-                'Показаны последние ${recentDeltas.length}.';
+            ? 'Последний выпуск в каталоге не найден.'
+            : 'Последний выпуск: ' + latest.version + ' (VersionId ' + latest.id + '). '
+                'Найдено дельт: ' + deltas.length.toString() +
+                '. Показаны последние ' + recentDeltas.length.toString() + '.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -98,12 +156,11 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   FiasArchiveDownloader _downloader({
     required Directory downloads,
     required int maxBytes,
-    Duration timeout = const Duration(minutes: 30),
   }) => FiasArchiveDownloader(
     catalog: _catalog,
     storageDirectory: downloads,
     maxDownloadBytes: maxBytes,
-    timeout: timeout,
+    timeout: const Duration(minutes: 30),
     progress: (received, total) {
       if (!mounted) return;
       setState(() {
@@ -113,72 +170,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     },
   );
 
-  Future<void> _downloadSchemas() async {
-    final path = _downloadDirectory;
-    if (path == null) return;
-
-    setState(() {
-      _downloading = true;
-      _processing = false;
-      _error = null;
-      _message = 'Загрузка официального архива XSD-схем ГАР...';
-      _received = 0;
-      _total = null;
-      _schemas = null;
-    });
-
-    try {
-      final downloads = Directory(path);
-      final schemaRelease = FiasRelease(
-        id: 'gar-schemas',
-        version: 'XSD-схемы ГАР',
-        publishedAt: DateTime.utc(2020, 1, 1),
-        downloadUri: _schemaArchiveUri,
-        isDelta: false,
-      );
-      final package = await _downloader(
-        downloads: downloads,
-        maxBytes: 512 * 1024 * 1024,
-        timeout: const Duration(minutes: 10),
-      ).download(schemaRelease);
-
-      if (!mounted) return;
-      setState(() {
-        _schemaPackage = package;
-        _downloading = false;
-        _processing = true;
-        _message = 'Архив схем скачан. Проверка и распаковка XSD...';
-      });
-
-      final root = Directory(
-        '${downloads.parent.path}${Platform.pathSeparator}schemas',
-      );
-      final result = await GarSchemaArchiveProcessor().extract(
-        package,
-        destination: root,
-      );
-      if (!mounted) return;
-      setState(() {
-        _schemas = result;
-        _message = 'Схемы распакованы. Найдено XSD-файлов: ${result.xsdFileCount}.';
-      });
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    } finally {
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-          _processing = false;
-        });
-      }
-    }
-  }
-
   Future<void> _downloadDelta() async {
-    final path = _downloadDirectory;
     final id = _selectedDeltaId;
-    if (path == null || id == null) return;
-
+    final root = _rootDirectory;
+    if (root == null || id == null) return;
     final matches = _deltaReleases.where((item) => item.id == id);
     final release = matches.isEmpty ? null : matches.first;
     if (release == null || release.deltaDownloadUri == null) {
@@ -190,7 +185,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _downloading = true;
       _processing = false;
       _error = null;
-      _message = 'Загрузка дельты ${release.version}...';
+      _message = 'Загрузка дельты ' + release.version + '...';
       _received = 0;
       _total = null;
       _deltaPackage = null;
@@ -199,7 +194,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     });
 
     try {
-      final downloads = Directory(path);
+      final downloads = Directory(p.join(root, 'downloads'));
       final deltaRelease = release.forDeltaDownload();
       final package = await _downloader(
         downloads: downloads,
@@ -214,9 +209,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         _message = 'Дельта скачана. Распаковка и проверка XML...';
       });
 
-      final staging = Directory(
-        '${downloads.parent.path}${Platform.pathSeparator}delta_staging',
-      );
+      final staging = Directory(p.join(root, 'delta_staging'));
       final processor = FiasZipPackageProcessor(stagingDirectory: staging);
       final prepared = await processor.prepare(deltaRelease, package);
       final validation = await processor.validate(prepared);
@@ -226,17 +219,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         _deltaValidation = validation;
         _message = validation.isValid
             ? 'Дельта распакована. Структурная проверка завершена.'
-            : 'Дельта обработана, но проверка выявила ошибки.';
+            : 'Проверка дельты выявила ошибки.';
       });
+      await _refreshStorage();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-          _processing = false;
-        });
-      }
+      if (mounted) setState(() {
+        _downloading = false;
+        _processing = false;
+      });
     }
   }
 
@@ -248,92 +240,196 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       value /= 1024;
       unit++;
     }
-    return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
+    return value.toStringAsFixed(unit == 0 ? 0 : 2) + ' ' + units[unit];
   }
 
-  Widget _packageInfo(DownloadedPackage package) => Column(
+  String _formatDate(DateTime value) {
+    final local = value.toLocal();
+    return local.day.toString().padLeft(2, '0') + '.' +
+        local.month.toString().padLeft(2, '0') + '.' +
+        local.year.toString() + ' ' +
+        local.hour.toString().padLeft(2, '0') + ':' +
+        local.minute.toString().padLeft(2, '0');
+  }
+
+  Future<void> _copyPath(String path) async {
+    await Clipboard.setData(ClipboardData(text: path));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Путь скопирован')),
+      );
+    }
+  }
+
+  Widget _storageTab() {
+    final managed = _storageAreas.where((area) => !area.isSource).toList();
+    final totalBytes = managed.fold<int>(0, (sum, area) => sum + area.totalBytes);
+    final totalFiles = managed.fold<int>(0, (sum, area) => sum + area.files.length);
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Локальное хранилище', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                SelectableText(_rootDirectory ?? 'Определение каталога...'),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: _metric('Занято', _formatBytes(totalBytes))),
+                    Expanded(child: _metric('Файлов', totalFiles.toString())),
+                    Expanded(child: _metric('Разделов', managed.length.toString())),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _scanning ? null : _refreshStorage,
+                    icon: _scanning
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.refresh),
+                    label: const Text('Обновить сведения'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final area in _storageAreas) _storageAreaCard(area),
+        const SizedBox(height: 12),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Размеры вычисляются по фактическим файлам на диске. '
+              'Сканирование ничего не удаляет и не изменяет. Пустые разделы '
+              'тоже отображаются, чтобы было понятно, куда сохраняются данные.',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _metric(String label, String value) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SelectableText(package.filePath),
-      Text('Размер: ${_formatBytes(package.byteLength)}'),
-      SelectableText('SHA-256: ${package.sha256}'),
+      Text(label, style: Theme.of(context).textTheme.labelMedium),
+      const SizedBox(height: 4),
+      Text(value, style: Theme.of(context).textTheme.titleLarge),
     ],
   );
 
-  Widget _validationInfo(PreparedImport prepared, ImportValidation validation) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _storageAreaCard(_StorageArea area) {
+    final latest = area.files.isEmpty ? null : area.files.first.modified;
+    return Card(
+      child: ExpansionTile(
+        leading: Icon(area.isSource ? Icons.folder_copy_outlined : Icons.folder_outlined),
+        title: Text(area.title),
+        subtitle: Text(
+          area.files.length.toString() + ' файлов • ' + _formatBytes(area.totalBytes) +
+              (area.isSource ? '\nИсходный каталог репозитория' : '\nЛокальное хранилище приложения'),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Каталог staging: ${prepared.directoryPath}'),
-          Text('XML-файлов: ${prepared.rowCounts.length}'),
-          Text(
-            'Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
+          Row(
+            children: [
+              Expanded(child: SelectableText(area.path)),
+              IconButton(
+                tooltip: 'Копировать путь',
+                onPressed: () => _copyPath(area.path),
+                icon: const Icon(Icons.copy),
+              ),
+            ],
           ),
-          for (final entry in prepared.rowCounts.entries)
-            Text('${entry.key}: ${entry.value}'),
-          const SizedBox(height: 8),
-          Text(
-            validation.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: validation.isValid
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.error,
-            ),
-          ),
-          for (final error in validation.errors) Text('Ошибка: $error'),
-          for (final warning in validation.warnings)
-            Text('Предупреждение: $warning'),
+          if (latest != null) Text('Последнее изменение: ' + _formatDate(latest)),
+          if (area.files.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Файлов пока нет')),
+            )
+          else ...[
+            const Divider(),
+            for (final file in area.files.take(30))
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  file.name.toLowerCase().endsWith('.zip')
+                      ? Icons.archive_outlined
+                      : file.name.toLowerCase().endsWith('.xsd')
+                      ? Icons.description_outlined
+                      : Icons.insert_drive_file_outlined,
+                ),
+                title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(_formatDate(file.modified) + '\n' + file.path),
+                isThreeLine: true,
+                trailing: Text(_formatBytes(file.bytes)),
+              ),
+            if (area.files.length > 30)
+              Text('Показаны первые 30 из ' + area.files.length.toString() + ' файлов.'),
+          ],
         ],
-      );
+      ),
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _updatesTab() {
     final progress = _total != null && _total! > 0
         ? (_received / _total!).clamp(0.0, 1.0)
         : null;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Загрузка ГАР')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Здесь загружаются XSD-схемы и отдельные дельта-выпуски ГАР. '
-                'Полная выгрузка не скачивается. SQL Server не используется, '
-                'таблицы Medialog не читаются и не изменяются. Дельта только '
-                'распаковывается и проверяется, но не применяется к базе.',
-              ),
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Здесь можно проверить каталог ФНС и скачать отдельную дельту. '
+              'Полная выгрузка не скачивается. SQL Server не используется. '
+              'Дельта распаковывается и проверяется, но пока не применяется к базе.',
             ),
           ),
-          const SizedBox(height: 12),
-          _section(
-            'Каталог выпусков ФНС',
-            Column(
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_message != null) Text(_message!),
+                Text('Каталог выпусков ФНС', style: Theme.of(context).textTheme.titleMedium),
+                if (_message != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_message!),
+                ],
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : _checkCatalog,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Получить список дельт ФНС'),
+                  icon: const Icon(Icons.cloud_sync_outlined),
+                  label: const Text('Проверить наличие обновлений'),
                 ),
                 if (_deltaReleases.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Text('Выбери выпуск для загрузки дельты:'),
+                  const SizedBox(height: 16),
+                  const Text('Доступные дельта-выпуски'),
                   DropdownButton<String>(
                     isExpanded: true,
                     value: _selectedDeltaId,
                     items: [
-                      for (final release in _deltaReleases.take(20))
+                      for (final release in _deltaReleases)
                         DropdownMenuItem(
                           value: release.id,
                           child: Text(
-                            '${release.version}  •  VersionId ${release.id}',
+                            release.version + ' • VersionId ' + release.id,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -347,74 +443,68 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                             _deltaValidation = null;
                           }),
                   ),
-                  const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: _busy || _selectedDeltaId == null
-                        ? null
-                        : _downloadDelta,
+                    onPressed: _busy || _selectedDeltaId == null ? null : _downloadDelta,
                     icon: const Icon(Icons.download),
-                    label: const Text('Скачать выбранную дельту и проверить'),
+                    label: const Text('Скачать выбранную дельту'),
                   ),
                 ] else if (!_checking) ...[
-                  const Text('Список дельт ещё не загружен или дельты не найдены.'),
+                  const Text('Сначала проверь каталог ФНС, чтобы получить список дельт.'),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          _section(
-            'XSD-схемы ГАР',
-            Column(
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Схемы загружаются отдельным архивом с официального сайта ФНС. '
-                  'После проверки ZIP файлы XSD распаковываются в каталог schemas.',
-                ),
-                const SizedBox(height: 8),
-                SelectableText(_schemaArchiveUri.toString()),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _busy || _downloadDirectory == null
-                      ? null
-                      : _downloadSchemas,
-                  icon: const Icon(Icons.description),
-                  label: const Text('Скачать и распаковать XSD-схемы'),
-                ),
-                if (_schemaPackage != null) ...[
-                  const Divider(),
-                  _packageInfo(_schemaPackage!),
-                ],
-                if (_schemas != null) ...[
-                  const SizedBox(height: 8),
-                  Text('Распаковано XSD-файлов: ${_schemas!.xsdFileCount}'),
-                  SelectableText(_schemas!.directoryPath),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _section(
-            'Ход операции',
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                Text('Текущая операция', style: Theme.of(context).textTheme.titleMedium),
                 if (_busy) ...[
+                  const SizedBox(height: 12),
                   LinearProgressIndicator(value: progress),
                   const SizedBox(height: 8),
                   Text(
                     _downloading
-                        ? 'Получено: ${_formatBytes(_received)}'
-                              '${_total == null ? "" : " из ${_formatBytes(_total!)}"}'
-                        : 'Выполняется распаковка и проверка...',
+                        ? 'Получено: ' + _formatBytes(_received) +
+                            (_total == null ? '' : ' из ' + _formatBytes(_total!))
+                        : 'Распаковка и проверка...',
                   ),
                 ],
                 if (_deltaPackage != null) ...[
-                  _packageInfo(_deltaPackage!),
                   const Divider(),
+                  Text('Архив: ' + p.basename(_deltaPackage!.filePath)),
+                  Text('Размер: ' + _formatBytes(_deltaPackage!.byteLength)),
+                  SelectableText(_deltaPackage!.filePath),
+                  SelectableText('SHA-256: ' + _deltaPackage!.sha256),
                 ],
-                if (_deltaPrepared != null && _deltaValidation != null)
-                  _validationInfo(_deltaPrepared!, _deltaValidation!),
+                if (_deltaPrepared != null && _deltaValidation != null) ...[
+                  const Divider(),
+                  SelectableText('Staging: ' + _deltaPrepared!.directoryPath),
+                  Text('XML-файлов: ' + _deltaPrepared!.rowCounts.length.toString()),
+                  Text(
+                    'Записей верхнего уровня: ' +
+                    _deltaPrepared!.rowCounts.values.fold<int>(0, (a, b) => a + b).toString(),
+                  ),
+                  for (final entry in _deltaPrepared!.rowCounts.entries)
+                    Text(entry.key + ': ' + entry.value.toString()),
+                  const SizedBox(height: 8),
+                  Text(
+                    _deltaValidation!.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: _deltaValidation!.isValid
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  for (final error in _deltaValidation!.errors) Text('Ошибка: ' + error),
+                  for (final warning in _deltaValidation!.warnings)
+                    Text('Предупреждение: ' + warning),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   SelectableText(
@@ -422,30 +512,56 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     style: TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 ],
-                if (_downloadDirectory != null) ...[
-                  const SizedBox(height: 8),
-                  const Text('Каталог загрузок:'),
-                  SelectableText(_downloadDirectory!),
-                ],
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _section(String title, Widget child) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          child,
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Данные ГАР'),
+      bottom: TabBar(
+        controller: _tabs,
+        tabs: const [
+          Tab(icon: Icon(Icons.storage_outlined), text: 'Локальные данные'),
+          Tab(icon: Icon(Icons.cloud_download_outlined), text: 'Обновления'),
         ],
       ),
     ),
+    body: TabBarView(controller: _tabs, children: [_storageTab(), _updatesTab()]),
   );
+}
+
+class _StorageArea {
+  const _StorageArea({
+    required this.title,
+    required this.path,
+    required this.files,
+    required this.isSource,
+  });
+
+  final String title;
+  final String path;
+  final List<_StorageFile> files;
+  final bool isSource;
+
+  int get totalBytes => files.fold<int>(0, (sum, file) => sum + file.bytes);
+}
+
+class _StorageFile {
+  const _StorageFile({
+    required this.name,
+    required this.path,
+    required this.bytes,
+    required this.modified,
+  });
+
+  final String name;
+  final String path;
+  final int bytes;
+  final DateTime modified;
 }

@@ -92,14 +92,6 @@ flutter run -d windows
 
 ## Документация
 
-- [Архитектура: GUI и фоновый worker](docs/application-architecture.md)
-- [План реализации](docs/implementation-plan.md)
-- [Получение сведений о выпусках ФИАС/ГАР](docs/fias-release-catalog.md)
-- [Загрузка и распаковка архивов](docs/archive-download-and-extraction.md)
-- [Манифест XML-пакета ГАР](docs/gar-package-manifest.md)
-- [Сопоставление ГАР и Medialog](docs/gar-to-medialog-mapping.md)
-- [Аудит схемы и правила перед SQL-импортом](docs/gar-to-medialog-audit.md)
-- [Подключение и диагностика SQL Server](docs/sql-server-connection.md)
-- [Структура базы Medialog](docs/addr.sql)
+Полная навигация по материалам находится в [docs/README.md](docs/README.md). Документация сгруппирована по проекту, базе Medialog, формату ГАР, результатам исследований, реализации и эксплуатации.
 
 Вся документация проекта ведётся на русском языке.

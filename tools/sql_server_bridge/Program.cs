@@ -8,6 +8,7 @@ using Microsoft.Win32.SafeHandles;
 
 internal static class Program
 {
+    private static readonly TextWriter ProtocolOutput = Console.Out;
     private static SqlConnection? _connection;
     private static SqlTransaction? _transaction;
     private static SafeAccessTokenHandle? _windowsToken;
@@ -16,6 +17,11 @@ internal static class Program
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    static Program()
+    {
+        Console.SetOut(Console.Error);
+    }
 
     private static async Task<int> Main()
     {
@@ -92,10 +98,14 @@ internal static class Program
         if (port is < 1 or > 65535)
             throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
 
+        // SqlClient can fail to connect to dual-stack localhost by name even when
+        // the same SQL endpoint is reachable through either loopback address.
+        var connectionHosts = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            ? new[] { "127.0.0.1", "::1" }
+            : new[] { host };
         var authMode = GetString(args, "authMode") ?? "windowsCurrent";
         var builder = new SqlConnectionStringBuilder
         {
-            DataSource = $"tcp:{host},{port}",
             InitialCatalog = database,
             ApplicationName = "Medialog FIAS",
             ConnectTimeout = 15,
@@ -123,41 +133,70 @@ internal static class Program
             throw new InvalidOperationException($"Unsupported authentication mode '{authMode}'.");
         }
 
-        var connection = new SqlConnection(builder.ConnectionString);
-        try
+        if (authMode == "windowsOther")
         {
-            if (authMode == "windowsOther")
-            {
-                var username = RequiredString(args, "windowsUsername");
-                var password = RequiredString(args, "windowsPassword");
-                var (user, domain) = SplitWindowsAccount(username);
-                if (!OperatingSystem.IsWindows())
-                    throw new PlatformNotSupportedException("Windows account impersonation is available only on Windows.");
+            var username = RequiredString(args, "windowsUsername");
+            var password = RequiredString(args, "windowsPassword");
+            var (user, domain) = SplitWindowsAccount(username);
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("Windows account impersonation is available only on Windows.");
 
-                // NEW_CREDENTIALS uses the supplied identity for outbound network authentication
-                // without requiring that account to have local interactive logon rights. 
-                if (!LogonUser(user, domain, password, 9, 3, out var token))
-                    throw new InvalidOperationException(
-                        $"Windows sign-in failed (Win32 error {Marshal.GetLastWin32Error()}). " +
-                        "Check the account name, password and logon rights.");
+            // NEW_CREDENTIALS uses the supplied identity for outbound network authentication
+            // without requiring that account to have local interactive logon rights.
+            if (!LogonUser(user, domain, password, 9, 3, out var token))
+                throw new InvalidOperationException(
+                    $"Windows sign-in failed (Win32 error {Marshal.GetLastWin32Error()}). " +
+                    "Check the account name, password and logon rights.");
 
-                _windowsToken = token;
-                WindowsIdentity.RunImpersonated(token, connection.Open);
-            }
-            else
-            {
-                await connection.OpenAsync();
-            }
-
-            _connection = connection;
+            _windowsToken = token;
         }
-        catch
+
+        for (var index = 0; index < connectionHosts.Length; index++)
         {
-            await connection.DisposeAsync();
-            _windowsToken?.Dispose();
-            _windowsToken = null;
-            throw;
+            builder.DataSource = $"tcp:{connectionHosts[index]},{port}";
+            var connection = new SqlConnection(builder.ConnectionString);
+            try
+            {
+                if (authMode == "windowsOther")
+                {
+                    var token = _windowsToken
+                        ?? throw new InvalidOperationException("Windows credentials are not available.");
+                    WindowsIdentity.RunImpersonated(token, connection.Open);
+                }
+                else
+                {
+                    await connection.OpenAsync();
+                }
+
+                _connection = connection;
+                return;
+            }
+            catch (SqlException error) when (
+                index + 1 < connectionHosts.Length &&
+                IsNetworkConnectionFailure(error))
+            {
+                await connection.DisposeAsync();
+            }
+            catch
+            {
+                await connection.DisposeAsync();
+                _windowsToken?.Dispose();
+                _windowsToken = null;
+                throw;
+            }
         }
+    }
+
+    private static bool IsNetworkConnectionFailure(SqlException error)
+    {
+        foreach (SqlError item in error.Errors)
+        {
+            if (item.Number is 2 or 53 or 121 or 233 or 258 or
+                10053 or 10054 or 10060 or 10061 or 11001 or 1225)
+                return true;
+        }
+
+        return false;
     }
 
     private static async Task<object> QueryAsync(JsonElement args)
@@ -360,8 +399,8 @@ internal static class Program
     private static void WriteResponse(string id, bool ok, object? result, string? error)
     {
         var response = new { id, ok, result, error };
-        Console.Out.WriteLine(JsonSerializer.Serialize(response, JsonOptions));
-        Console.Out.Flush();
+        ProtocolOutput.WriteLine(JsonSerializer.Serialize(response, JsonOptions));
+        ProtocolOutput.Flush();
     }
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

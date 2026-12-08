@@ -37,13 +37,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   Future<void> _loadDirectory() async {
     try {
       final root = await _settings.directory;
-      final downloads = Directory('${root.path}${Platform.pathSeparator}downloads');
+      final downloads = Directory(
+        '${root.path}${Platform.pathSeparator}downloads',
+      );
       await downloads.create(recursive: true);
       if (!mounted) return;
       setState(() => _downloadDirectory = downloads.path);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = 'Не удалось подготовить каталог загрузок: $error');
+      setState(
+        () => _error = 'Не удалось подготовить каталог загрузок: $error',
+      );
     }
   }
 
@@ -193,8 +197,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   Text('Версия: ${release.version}'),
                   Text('VersionId: ${release.id}'),
                   Text('Дата: ${release.publishedAt.toLocal()}'),
-                  Text('Полная выгрузка: ${release.fullDownloadUri == null ? "не опубликована" : "доступна"}'),
-                  Text('Дельта: ${release.deltaDownloadUri == null ? "не опубликована" : "доступна"}'),
+                  Text(
+                    'Полная выгрузка: ${release.fullDownloadUri == null ? "не опубликована" : "доступна"}',
+                  ),
+                  Text(
+                    'Дельта: ${release.deltaDownloadUri == null ? "не опубликована" : "доступна"}',
+                  ),
                 ],
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -222,7 +230,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   Text(
                     _downloading
                         ? 'Получено: ${_formatBytes(_received)}'
-                            '${_total == null ? "" : " из ${_formatBytes(_total!)}"}'
+                              '${_total == null ? "" : " из ${_formatBytes(_total!)}"}'
                         : 'Выполняется распаковка и проверка XML...',
                   ),
                 ],
@@ -237,14 +245,18 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   const Divider(),
                   Text('Каталог staging: ${prepared.directoryPath}'),
                   Text('XML-файлов: ${prepared.rowCounts.length}'),
-                  Text('Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}'),
+                  Text(
+                    'Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
+                  ),
                   for (final entry in prepared.rowCounts.entries)
                     Text('${entry.key}: ${entry.value}'),
                 ],
                 if (validation != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    validation.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
+                    validation.isValid
+                        ? 'Проверка пройдена'
+                        : 'Ошибки проверки',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: validation.isValid
@@ -253,18 +265,22 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     ),
                   ),
                   for (final error in validation.errors) Text('Ошибка: $error'),
-                  for (final warning in validation.warnings) Text('Предупреждение: $warning'),
+                  for (final warning in validation.warnings)
+                    Text('Предупреждение: $warning'),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   SelectableText(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),
                 FilledButton.icon(
-                  onPressed: _busy || release == null || _downloadDirectory == null
+                  onPressed:
+                      _busy || release == null || _downloadDirectory == null
                       ? null
                       : _downloadAndInspect,
                   icon: const Icon(Icons.download),

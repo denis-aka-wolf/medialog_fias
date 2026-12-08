@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
+
 import 'src/ui/gar_download_page.dart';
 
 void main() => runApp(const MedialogFiasApp());

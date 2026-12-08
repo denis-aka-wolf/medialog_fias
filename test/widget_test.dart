@@ -18,10 +18,12 @@ void main() {
     await tester.tap(find.text('Загрузка ГАР'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Каталог ФНС'), findsOneWidget);
+    expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
+    expect(find.text('Скачать и распаковать XSD-схемы'), findsOneWidget);
+    expect(find.text('Получить список дельт ФНС'), findsOneWidget);
     expect(find.text('Проверить каталог ФНС'), findsOneWidget);
     expect(
-      find.textContaining('Загрузка выполняется независимо от SQL Server'),
+      find.textContaining('Полная выгрузка не скачивается'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

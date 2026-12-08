@@ -21,7 +21,7 @@ void main() {
       Archive()
         ..addFile(ArchiveFile('schemas/AS_ADDR_OBJ.xsd', 4, [1, 2, 3, 4]))
         ..addFile(ArchiveFile('schemas/common.xsd', 2, [5, 6])),
-    )!;
+    );
     final zip = File('${temp.path}/schemas.zip');
     await zip.writeAsBytes(bytes);
     final package = DownloadedPackage(
@@ -49,7 +49,7 @@ void main() {
   test('отклоняет архив без XSD-файлов', () async {
     final bytes = ZipEncoder().encode(
       Archive()..addFile(ArchiveFile('readme.txt', 2, [1, 2])),
-    )!;
+    );
     final zip = File('${temp.path}/no-xsd.zip');
     await zip.writeAsBytes(bytes);
     final package = DownloadedPackage(
@@ -70,7 +70,7 @@ void main() {
   test('отклоняет path traversal', () async {
     final bytes = ZipEncoder().encode(
       Archive()..addFile(ArchiveFile('../escape.xsd', 1, [1])),
-    )!;
+    );
     final zip = File('${temp.path}/unsafe.zip');
     await zip.writeAsBytes(bytes);
     final package = DownloadedPackage(

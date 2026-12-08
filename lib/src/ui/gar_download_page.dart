@@ -75,16 +75,18 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           .where((release) => release.deltaDownloadUri != null)
           .toList()
         ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+      final recentDeltas = deltas.take(20).toList();
       if (!mounted) return;
       setState(() {
-        _deltaReleases = deltas;
+        _deltaReleases = recentDeltas;
         _selectedDeltaId = deltas.any((item) => item.id == _selectedDeltaId)
             ? _selectedDeltaId
             : (deltas.isEmpty ? null : deltas.first.id);
         _message = latest == null
             ? 'Каталог ФНС доступен, но последний выпуск не найден.'
             : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). '
-                'В истории найдено дельт: ${deltas.length}.';
+                'В истории найдено дельт: ${deltas.length}. '
+                'Показаны последние ${recentDeltas.length}.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -177,7 +179,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final id = _selectedDeltaId;
     if (path == null || id == null) return;
 
-    final release = _deltaReleases.where((item) => item.id == id).firstOrNull;
+    final matches = _deltaReleases.where((item) => item.id == id);
+    final release = matches.isEmpty ? null : matches.first;
     if (release == null || release.deltaDownloadUri == null) {
       setState(() => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.');
       return;

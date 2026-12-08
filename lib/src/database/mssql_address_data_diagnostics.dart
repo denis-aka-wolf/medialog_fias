@@ -399,7 +399,7 @@ class MssqlAddressDataDiagnostics {
     final sql =
         '''
       WITH unmatched AS (
-        $branches
+        ${branches.join('\nUNION ALL\n')}
       ),
       numbered AS (
         SELECT *,

@@ -325,6 +325,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено выпусков: ${deltas.length}.';
       });
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
+      await _scanLocalFullArchives(Directory(_rootDirectory!));
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {

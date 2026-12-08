@@ -21,6 +21,13 @@ class SqlServerSettings {
   final int port;
   final String database;
 
+  /// TCP connects directly to a host and port; SQL Browser instance discovery
+  /// is not used, so discard an optional `\instance` suffix.
+  String get tcpHost {
+    final instanceSeparator = host.indexOf(r'\');
+    return instanceSeparator < 0 ? host : host.substring(0, instanceSeparator);
+  }
+
   /// true: Windows Authentication; false: SQL Server Authentication.
   final bool integratedSecurity;
 
@@ -41,7 +48,7 @@ class SqlServerSettings {
   final bool trustServerCertificate;
 
   Map<String, Object?> toBridgeArguments() => {
-    'host': host,
+    'host': tcpHost,
     'port': port,
     'database': database,
     'encrypt': encrypt,

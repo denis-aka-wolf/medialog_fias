@@ -770,8 +770,14 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       }
       if (_windowsPassword.text.isEmpty) return 'Укажи пароль Windows.';
     }
-    if (_server.text.contains(r'\')) {
-      return r'Именованные экземпляры (например, .\SQLEXPRESS) не поддерживаются. Укажи TCP-порт сервера.';
+    final server = _server.text.trim();
+    if (server.contains(r'\')) {
+      if (_port.text.trim().isEmpty) {
+        return r'Для именованного экземпляра укажи TCP-порт и имя компьютера, например MEDIALOG\MSSQL и 1433.';
+      }
+      if (!RegExp(r'^[^\\]+\\[^\\]+$').hasMatch(server)) {
+        return r'Укажи сервер и экземпляр в формате MEDIALOG\MSSQL.';
+      }
     }
     return null;
   }
@@ -906,7 +912,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                     _server,
                     'Сервер',
                     'localhost',
-                    'Имя компьютера или IP-адрес.',
+                    r'Имя компьютера/IP; экземпляр можно указать с TCP-портом.',
                   ),
                 ),
                 const SizedBox(width: 12),

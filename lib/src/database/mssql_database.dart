@@ -32,7 +32,7 @@ class MssqlDatabase {
     Socket? socket;
     try {
       socket = await Socket.connect(
-        settings.host,
+        settings.tcpHost,
         settings.port,
         timeout: const Duration(seconds: 4),
       );

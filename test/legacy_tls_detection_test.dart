@@ -33,6 +33,17 @@ void main() {
       expect(args['trustServerCertificate'], isFalse);
     });
 
+    test('uses the host name when an instance and TCP port are provided', () {
+      const settings = SqlServerSettings(
+        host: r'MEDIALOG\MSSQL',
+        port: 1433,
+        database: 'Medialog',
+      );
+
+      expect(settings.tcpHost, 'MEDIALOG');
+      expect(settings.toBridgeArguments()['host'], 'MEDIALOG');
+    });
+
     test('passes explicit Windows credentials only to the bridge process', () {
       const settings = SqlServerSettings(
         host: 'sql01',

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/main.dart';
 
@@ -33,7 +32,12 @@ void main() {
 
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(find.text('Проверить наличие обновлений'), findsOneWidget);
-    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
+      ),
+      findsNothing,
+    );
     expect(
       find.textContaining('Полная выгрузка не скачивается'),
       findsOneWidget,

@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   material_ui: ^1.12.0
   archive: ^4.7.1
   crypto: ^3.0.8
@@ -27,19 +29,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/fias-app-icon.png
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

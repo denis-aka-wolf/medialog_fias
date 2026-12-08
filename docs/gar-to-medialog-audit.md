@@ -1,0 +1,211 @@
+# Аудит сопоставления ГАР и Medialog
+
+## Назначение и источники
+
+Документ фиксирует первый аудит перед реализацией SQL-импортёра. Основа:
+- приложенная пользователем выгрузка структуры базы `Структура-базы-данных.txt`;
+- `docs/addr.sql` и текущая документация проекта;
+- нормативное описание формата выгрузки ГАР, приказ ФНС России от 13.05.2020 № ЕД-7-6/329@.
+
+Аудит структуры не заменяет проверку фактических данных в рабочей базе. Все SQL-запросы в конце документа предназначены только для чтения.
+
+## 1. Подтверждённая структура целевых таблиц
+
+### FIAC_ADDROBJ
+
+В приложенной структуре таблица содержит:
+- первичный ключ `FIAC_ADDROBJ_ID INT NOT NULL`;
+- `AOID VARCHAR(36) NOT NULL`, на него создан уникальный индекс `AOID_KEY`;
+- `AOGUID VARCHAR(36)`;
+- `OBJECTID INT`, `PARENTOBJID INT`;
+- `PREVID_INT INT`, `NEXTID_INT INT`;
+- исторические поля `PREVID VARCHAR(36)`, `NEXTID VARCHAR(36)`;
+- атрибуты `FORMALNAME`, `OFFNAME`, `SHORTNAME`, `AOLEVEL`, даты, коды и статусы.
+
+Следствия:
+1. `AOID` обязателен и уникален. Его нельзя оставлять NULL, заполнять константой, случайным GUID или автоматически копировать из другого поля ГАР.
+2. В схеме ГАР у записи AS_ADDR_OBJ есть три разных поля: `ID` (идентификатор записи), `OBJECTID` (числовой идентификатор объекта) и `OBJECTGUID` (GUID объекта). Ни одно из них нельзя объявить эквивалентом Medialog `AOID` без подтверждения происхождения старого поля.
+3. `OBJECTID` в приложенной базе имеет тип SQL `INT`, хотя формат ГАР описывает числовые идентификаторы длиной до 19 цифр. Значения за пределами диапазона SQL INT должны блокировать импорт соответствующей записи/пакета, а не обрезаться и не преобразовываться с потерей точности.
+4. Наличие `PREVID_INT` и `NEXTID_INT` позволяет отдельно хранить числовые ссылки ГАР, но назначать их можно только после проверки семантики и диапазона. Одноимённые строковые `PREVID`/`NEXTID` не являются местом для числового OBJECTID.
+5. `PARENTOBJID` относится к административной иерархии и не выводится из PREVID/NEXTID.
+
+### Прикладные ADR-таблицы
+
+Подтверждены пять таблиц:
+- `ADR_OBLAST`: `ADR_OBLAST_ID`, NAME(100), SOCR(10), CODE(20), INDEKS(6), OCATD(11), ARCHIVE, AOGUID, OBJECTID, CODE_sk;
+- `ADR_REGION`: `ADR_REGION_ID`, NAME(250), SOCR(20), CODE(20), INDEKS(6), ADR_OBLAST_ID, OCATD(11), ARCHIVE, AOGUID, OBJECTID;
+- `ADR_GOROD`: `ADR_GOROD_ID`, PARENT_GOROD_ID, NAME(250), CODE(100), SOCR(20), INDEKS(6), NO_STREET, ADR_OBLAST_ID, ADR_REGION_ID, OCATD(11), ARCHIVE, AOGUID, OBJECTID, NEW_FIELD;
+- `ADR_PLAN_ELEMENT`: `ADR_PLAN_ELEMENT_ID`, NAME(255), SOCR(20), CODE(20), INDEKS(6), ADR_GOROD_ID, OCATD(11), ARCHIVE, AOGUID, OBJECTID;
+- `ADR_STREET`: `ADR_STREET_ID`, NAME(255), SOCR(20), CODE(20), INDEKS(6), ADR_GOROD_ID, ADR_PLAN_ELEMENT_ID, OCATD(11), ARCHIVE, AOGUID, OBJECTID.
+
+Во всех пяти таблицах также присутствуют служебные поля KRN. Их нельзя заполнять значениями из ГАР или обнулять при обновлении существующей строки.
+
+Связи, подтверждённые триггерами схемы:
+- ADR_REGION.ADR_OBLAST_ID -> ADR_OBLAST.ADR_OBLAST_ID;
+- ADR_GOROD.ADR_OBLAST_ID -> ADR_OBLAST.ADR_OBLAST_ID;
+- ADR_GOROD.ADR_REGION_ID -> ADR_REGION.ADR_REGION_ID;
+- ADR_PLAN_ELEMENT.ADR_GOROD_ID -> ADR_GOROD.ADR_GOROD_ID;
+- ADR_STREET.ADR_GOROD_ID -> ADR_GOROD.ADR_GOROD_ID;
+- ADR_STREET.ADR_PLAN_ELEMENT_ID -> ADR_PLAN_ELEMENT.ADR_PLAN_ELEMENT_ID.
+
+Эти связи являются прикладной моделью Medialog. Их нельзя строить простым копированием PARENTOBJID в ADR_*_ID: сначала требуется классифицировать уровень объекта ГАР и пройти административную иерархию до соответствующих узлов.
+
+### Справочные FIAC-таблицы
+
+В приложенной структуре также есть:
+- `FIAC_DADDROBJ`: AOID обязателен, AOGUID, PARENTGUID, PLAINCODE;
+- `FIAC_CENTERST`: CENTERSTID (обязателен, уникальный индекс), NAME;
+- `FIAC_CURENTST`: CURENTSTID (обязателен, уникальный индекс), NAME;
+- `FIAC_OPERSTAT`: OPERSTATID (обязателен, уникальный индекс), NAME;
+- `FIAC_PARAMTYPES`: PARAM_ID, CODE, NAME, DESCRIPTION, UPDATEDATE, STARTDATE, ENDDATE, ARCHIVE;
+- `FIAC_SOCRBASE`: LEVEL_, SCNAME, SOCRNAME, KOD_T_ST.
+
+Соответствия этих таблиц справочникам ГАР должны быть оформлены отдельно. В частности, `OPERTYPEID` из AS_ADDR_OBJ/AS_OPERATION_TYPES не следует записывать в `OPERSTATUS` или `OPERSTATID`: это разные понятия. Справочник типов операций ГАР не подменяет справочник статусов старого ФИАС.
+
+### FM_ADR
+
+`FM_ADR` содержит пользовательские адреса и ссылки на прикладные ADR-таблицы. Он не является целевой таблицей загрузки. Загрузчик не выполняет в нём INSERT, UPDATE или DELETE, не меняет его ключи и не переписывает пользовательские адресные поля.
+
+## 2. Предварительная матрица сопоставления AS_ADDR_OBJ
+
+| Поле ГАР | Поле Medialog | Решение на текущем этапе |
+|---|---|---|
+| ID | Нет подтверждённого поля | Сохранять в staging как строку. Не использовать как AOID или внутренний PK |
+| OBJECTID | FIAC_ADDROBJ.OBJECTID; ADR_*.OBJECTID | Кандидат на соответствие. Проверять диапазон SQL INT и уникальность в контексте выпуска |
+| OBJECTGUID | FIAC_ADDROBJ.AOGUID; ADR_*.AOGUID | Семантически соответствующее GUID объекта. Не считать гарантированно уникальным ключом версии/строки ADR |
+| NAME | FIAC_ADDROBJ.FORMALNAME / OFFNAME; ADR_*.NAME | Не назначать до подтверждения правил выбора имени и ограничений длины |
+| TYPENAME | FIAC_ADDROBJ.SHORTNAME; ADR_*.SOCR | Кандидат. Проверить справочник типов и правила сокращений |
+| LEVEL | FIAC_ADDROBJ.AOLEVEL; классификация ADR_* | Сверить коды со справочником уровней ГАР. Не считать соответствие доказанным только по названию столбца |
+| OPERTYPEID | Нет прямого соответствия OPERSTATUS | Не переносить в OPERSTATUS/OPERSTATID |
+| PREVID / NEXTID | FIAC_ADDROBJ.PREVID_INT / NEXTID_INT | Только после проверки фактической семантики, формата и диапазона. Строковые PREVID/NEXTID не заполнять числами |
+| STARTDATE / ENDDATE / UPDATEDATE | Одноимённые даты FIAC_ADDROBJ | Кандидаты, проверить допустимость NULL, формат и историческую семантику |
+| ISACTUAL / ISACTIVE | ACTSTATUS / CURRSTATUS | Не сопоставлять без отдельной таблицы истинности и подтверждения исторического значения |
+| PARENTGUID | FIAC_ADDROBJ.PARENTGUID | Не брать из PREVID/NEXTID. Может быть разрешён через AS_ADM_HIERARCHY.PARENTOBJID -> AS_ADDR_OBJ.OBJECTID -> OBJECTGUID после проверки |
+| Нет прямого поля | FIAC_ADDROBJ.AOID | Блокирующий вопрос. Не заполнять автоматически |
+
+Ключевой источник родительских связей - AS_ADM_HIERARCHY. Для объекта из AS_ADDR_OBJ запись иерархии связывается по OBJECTID; родитель определяется через PARENTOBJID. Муниципальная иерархия AS_MUN_HIERARCHY остаётся отдельной и не должна подменять административную.
+
+## 3. Преобразование в ADR_*
+
+Прямой INSERT из AS_ADDR_OBJ в ADR_* запрещён. Алгоритм должен:
+1. Построить индекс объектов ГАР по OBJECTID и OBJECTGUID.
+2. Присоединить административную иерархию к объектам по OBJECTID.
+3. Определить прикладной тип Medialog по проверенной таблице соответствия LEVEL и родительских уровней.
+4. Определить родительские ключи Medialog через внутреннее отображение внешнего объекта ГАР -> ADR_*_ID.
+5. Существующую строку сопоставлять по подтверждённым внешним ключам, не полагаясь только на AOGUID или только на имя.
+6. Сохранять существующие ADR_*_ID и KRN_* поля.
+7. Для новых строк отдельно определить безопасный способ выдачи ADR_*_ID. В приложенном описании таблиц поля *_ID указаны как INT NOT NULL [PK], но как ID выделяется приложением/ядром Medialog, из дампа не установлено. Нельзя использовать MAX(ID)+1 без подтверждённого механизма блокировки и конкуренции.
+8. Не удалять строки, отсутствующие в новом пакете. Правила перевода в ARCHIVE требуют отдельной проверки.
+
+## 4. Что ещё не доказано
+
+До реализации записи в FIAC_ADDROBJ/ADR_* нужно закрыть вопросы:
+- происхождение и семантика AOID в существующей базе;
+- правила генерации FIAC_ADDROBJ_ID и ADR_*_ID;
+- таблица истинности для ISACTUAL/ISACTIVE и ACTSTATUS/CURRSTATUS;
+- соответствие LEVEL ГАР прикладным типам ADR_*;
+- выбор NAME/F​​ORMALNAME/OFFNAME и TYPENAME/SHORTNAME/SOCR;
+- назначение FIAC_DADDROBJ и точный источник её строк в ГАР;
+- источники и значения FIAC_CENTERST, FIAC_CURENTST, FIAC_OPERSTAT;
+- правила синхронизации FIAC_PARAMTYPES и FIAC_SOCRBASE;
+- наличие кодов/параметров в наборах AS_ADDR_OBJ_PARAMS и связанных справочниках;
+- поведение триггеров и KRN-полей при пакетной вставке/обновлении.
+
+## 5. Read-only SQL для проверки реальной базы
+
+Запросы совместимы с SQL Server 2012 и ничего не изменяют.
+
+### 5.1. Статистика AOID и связь с GUID
+
+```sql
+SELECT
+    COUNT(*) AS total_rows,
+    COUNT(DISTINCT AOID) AS distinct_aoid,
+    COUNT(AOGUID) AS rows_with_aoguid,
+    SUM(CASE WHEN AOID = AOGUID THEN 1 ELSE 0 END) AS aoid_equals_aoguid,
+    SUM(CASE WHEN AOID LIKE
+        '[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]%'
+        THEN 1 ELSE 0 END) AS aoid_guid_shape
+FROM dbo.FIAC_ADDROBJ;
+```
+
+### 5.2. Примеры существующих идентификаторов
+
+```sql
+SELECT TOP 30
+    FIAC_ADDROBJ_ID,
+    AOID,
+    AOGUID,
+    OBJECTID,
+    PARENTOBJID,
+    PREVID,
+    NEXTID,
+    PREVID_INT,
+    NEXTID_INT,
+    FORMALNAME,
+    OFFNAME,
+    SHORTNAME,
+    AOLEVEL,
+    ACTSTATUS,
+    CURRSTATUS,
+    OPERSTATUS
+FROM dbo.FIAC_ADDROBJ
+ORDER BY FIAC_ADDROBJ_ID;
+```
+
+Перед отправкой результата можно скрыть названия населённых пунктов, если это требуется. Идентификаторы и типовые соотношения полей важнее текстовых названий.
+
+### 5.3. Механизм генерации ключей и defaults
+
+```sql
+SELECT
+    t.name AS table_name,
+    c.name AS column_name,
+    c.is_identity,
+    dc.definition AS default_definition
+FROM sys.tables AS t
+INNER JOIN sys.columns AS c
+    ON c.object_id = t.object_id
+LEFT JOIN sys.default_constraints AS dc
+    ON dc.parent_object_id = c.object_id
+   AND dc.parent_column_id = c.column_id
+WHERE t.schema_id = SCHEMA_ID('dbo')
+  AND (
+       (t.name IN ('FIAC_ADDROBJ', 'FIAC_DADDROBJ')
+        AND c.name IN ('FIAC_ADDROBJ_ID', 'FIAC_DADDROBJ_ID'))
+    OR (t.name = 'ADR_OBLAST' AND c.name = 'ADR_OBLAST_ID')
+    OR (t.name = 'ADR_REGION' AND c.name = 'ADR_REGION_ID')
+    OR (t.name = 'ADR_GOROD' AND c.name = 'ADR_GOROD_ID')
+    OR (t.name = 'ADR_PLAN_ELEMENT' AND c.name = 'ADR_PLAN_ELEMENT_ID')
+    OR (t.name = 'ADR_STREET' AND c.name = 'ADR_STREET_ID')
+  )
+ORDER BY t.name, c.column_id;
+```
+
+### 5.4. Триггеры целевых таблиц
+
+```sql
+SELECT
+    OBJECT_NAME(parent_id) AS table_name,
+    name AS trigger_name,
+    is_disabled
+FROM sys.triggers
+WHERE parent_class = 1
+  AND OBJECT_NAME(parent_id) IN (
+      'FIAC_ADDROBJ', 'FIAC_DADDROBJ',
+      'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+      'ADR_PLAN_ELEMENT', 'ADR_STREET'
+  )
+ORDER BY table_name, trigger_name;
+```
+
+## 6. Условие перехода к SQL-импортёру
+
+Реализацию SQL-записи начинаем только после:
+- проверки фактических AOID и механизма выдачи внутренних ключей на тестовой базе;
+- утверждения таблиц соответствия LEVEL -> ADR_*;
+- утверждения правил статусов и выбора названий;
+- отдельного определения источников справочников FIAC_*;
+- определения поведения триггеров и служебных KRN-полей.
+
+До закрытия этих пунктов допустимы только staging, диагностические отчёты и тесты преобразования без записи в рабочие таблицы.

@@ -297,8 +297,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           final location = response.headers.value(HttpHeaders.locationHeader);
           await response.drain<void>();
           if (location == null || redirects == 5) return null;
-          uri = uri.resolve(location);
-          continue;
+          uri = uri.resolve(location);          continue;
         }
         final length = response.contentLength;
         await response.drain<void>();
@@ -597,8 +596,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 Row(
                   children: [
                     Expanded(
-                      child: _metric('Занято', _formatBytes(totalBytes)),
-                    ),
+                      child: _metric('Занято', _formatBytes(totalBytes)),                    ),
                     Expanded(child: _metric('Файлов', totalFiles.toString())),
                     Expanded(
                       child: _metric('Разделов', managed.length.toString()),
@@ -897,8 +895,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               children: [
                 Text(
                   'Каталог выпусков ФНС',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                  style: Theme.of(context).textTheme.titleMedium,                ),
                 if (_message != null && _activeReleaseId == null) ...[
                   const SizedBox(height: 8),
                   Text(_message!),
@@ -994,6 +991,36 @@ class _LocalDeltaArchive {
 
   final String releaseId;
   final File file;
+  final int bytes;
+  final DateTime modified;
+}
+
+class _StorageArea {
+  const _StorageArea({
+    required this.title,
+    required this.path,
+    required this.files,
+    required this.isSource,
+  });
+
+  final String title;
+  final String path;
+  final List<_StorageFile> files;
+  final bool isSource;
+
+  int get totalBytes => files.fold<int>(0, (sum, file) => sum + file.bytes);
+}
+
+class _StorageFile {
+  const _StorageFile({
+    required this.name,
+    required this.path,
+    required this.bytes,
+    required this.modified,
+  });
+
+  final String name;
+  final String path;
   final int bytes;
   final DateTime modified;
 }

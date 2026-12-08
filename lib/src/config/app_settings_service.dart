@@ -48,6 +48,8 @@ class AppSettingsService {
   Future<File> get _windowsCredentialsFile async =>
       File('${(await directory).path}/$windowsCredentialsFileName');
 
+  Future<bool> get hasSavedSettings async => (await _settingsFile).exists();
+
   Future<AppSettings> load() async {
     final file = await _settingsFile;
     if (!await file.exists()) return const AppSettings();

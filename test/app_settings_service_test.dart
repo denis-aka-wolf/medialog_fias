@@ -25,6 +25,7 @@ void main() {
 
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
+    expect(await service.hasSavedSettings, isFalse);
   });
 
   test('stores alternate Windows password in a separate DPAPI file', () async {
@@ -57,6 +58,7 @@ void main() {
       await service.save(settings);
       final loaded = await service.load();
 
+      expect(await service.hasSavedSettings, isTrue);
       expect(loaded.sqlServer, settings.sqlServer);
       expect(loaded.sqlPort, settings.sqlPort);
       expect(loaded.sqlDatabase, settings.sqlDatabase);

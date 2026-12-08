@@ -64,6 +64,7 @@ void main() {
     expect(find.text('База данных'), findsOneWidget);
     expect(find.text('Способ авторизации'), findsOneWidget);
     expect(find.text('Проверить подключение'), findsOneWidget);
+    expect(find.text('Сохранить настройки'), findsOneWidget);
     expect(find.text('Подключиться'), findsOneWidget);
 
     await tester.tap(find.text('Отмена'));

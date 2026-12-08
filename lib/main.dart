@@ -51,6 +51,64 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
+    Future<void>.microtask(_autoConnect);
+  }
+
+  Future<void> _autoConnect() async {
+    try {
+      if (!await _settingsService.hasSavedSettings) return;
+
+      final settings = await _settingsService.load();
+      final password = settings.sqlIntegratedSecurity
+          ? null
+          : await _settingsService.loadPassword();
+      final windowsPassword =
+          settings.sqlIntegratedSecurity &&
+              !settings.sqlWindowsUseCurrentAccount
+          ? await _settingsService.loadWindowsPassword()
+          : null;
+      if ((!settings.sqlIntegratedSecurity && password == null) ||
+          (settings.sqlIntegratedSecurity &&
+              !settings.sqlWindowsUseCurrentAccount &&
+              windowsPassword == null)) {
+        if (mounted) {
+          setState(() {
+            _error =
+                'Автоподключение невозможно: пароль не сохранён. '
+                'Откройте настройки подключения и сохраните пароль.';
+          });
+        }
+        return;
+      }
+
+      final authMode = !settings.sqlIntegratedSecurity
+          ? 'sqlServer'
+          : settings.sqlWindowsUseCurrentAccount
+          ? 'windowsCurrent'
+          : 'windowsOther';
+      await _connect(
+        _ConnectionFormResult(
+          server: settings.sqlServer,
+          port: settings.sqlPort,
+          database: settings.sqlDatabase,
+          authMode: authMode,
+          username: settings.sqlUsername,
+          password: password ?? '',
+          windowsUsername: settings.sqlWindowsUsername,
+          windowsPassword: windowsPassword ?? '',
+          rememberPassword: password != null,
+          rememberWindowsPassword: windowsPassword != null,
+          encrypt: settings.sqlEncrypt,
+          trustServerCertificate: settings.sqlTrustServerCertificate,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = 'Не удалось прочитать настройки подключения: $error',
+        );
+      }
+    }
   }
 
   @override
@@ -639,7 +697,7 @@ Future<String?> _saveConnection(
     }
     return null;
   } catch (error) {
-    return 'Подключение установлено, но общие настройки не удалось сохранить: $error';
+    return 'Не удалось сохранить настройки подключения: $error';
   }
 }
 
@@ -861,6 +919,34 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       } catch (_) {
         // Preserve the connection test result.
       }
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _saveSettings() async {
+    final validation = _validate();
+    if (validation != null) {
+      setState(() {
+        _testMessage = validation;
+        _testSucceeded = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _testing = true;
+      _testMessage = null;
+      _testSucceeded = false;
+    });
+    try {
+      final warning = await _saveConnection(_result(), widget.settingsService);
+      if (mounted) {
+        setState(() {
+          _testSucceeded = warning == null;
+          _testMessage = warning ?? 'Настройки подключения сохранены.';
+        });
+      }
+    } finally {
       if (mounted) setState(() => _testing = false);
     }
   }
@@ -1107,6 +1193,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
               )
             : const Icon(Icons.wifi_tethering),
         label: const Text('Проверить подключение'),
+      ),
+      TextButton(
+        onPressed: _testing ? null : _saveSettings,
+        child: const Text('Сохранить настройки'),
       ),
       FilledButton(
         onPressed: _testing ? null : _connectAndClose,

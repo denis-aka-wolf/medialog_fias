@@ -79,7 +79,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (!mounted) return;
       setState(() {
         _deltaReleases = recentDeltas;
-        _selectedDeltaId = deltas.any((item) => item.id == _selectedDeltaId)
+        _selectedDeltaId = recentDeltas.any((item) => item.id == _selectedDeltaId)
             ? _selectedDeltaId
             : (deltas.isEmpty ? null : deltas.first.id);
         _message = latest == null
@@ -378,7 +378,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   onPressed: _busy || _downloadDirectory == null
                       ? null
                       : _downloadSchemas,
-                  icon: const Icon(Icons.schema),
+                  icon: const Icon(Icons.description),
                   label: const Text('Скачать и распаковать XSD-схемы'),
                 ),
                 if (_schemaPackage != null) ...[

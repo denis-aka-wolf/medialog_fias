@@ -428,8 +428,11 @@ class MssqlAddressDataDiagnostics {
         FROM dbo.ADR_OBLAST AS a
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
         )
       ''',
       '''
@@ -446,8 +449,11 @@ class MssqlAddressDataDiagnostics {
           ON parent.ADR_OBLAST_ID = a.ADR_OBLAST_ID
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
         )
       ''',
       '''
@@ -466,8 +472,11 @@ class MssqlAddressDataDiagnostics {
           ON oblast.ADR_OBLAST_ID = a.ADR_OBLAST_ID
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
         )
       ''',
       '''
@@ -484,8 +493,11 @@ class MssqlAddressDataDiagnostics {
           ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
         )
       ''',
       '''
@@ -502,16 +514,38 @@ class MssqlAddressDataDiagnostics {
           ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE (a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID)
-             OR (a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID)
+          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
         )
       ''',
     ];
 
+    final boundedBranches = branches
+        .map(
+          (branch) =>
+              '''
+        SELECT *
+        FROM (
+          SELECT TOP (${offset + limit}) *
+          FROM (
+            $branch
+          ) AS branch_source (
+            table_name, record_id, record_name, socr, aoguid, objectid,
+            context_objectid, context_name
+          )
+          ORDER BY record_id
+        ) AS branch_page
+      ''',
+        )
+        .join('\nUNION ALL\n');
+
     final sql =
         '''
       WITH unmatched AS (
-        ${branches.join('\nUNION ALL\n')}
+        $boundedBranches
       ),
       numbered AS (
         SELECT *,
@@ -523,19 +557,9 @@ class MssqlAddressDataDiagnostics {
         FROM numbered
         WHERE row_number > $offset AND row_number <= ${offset + limit}
       )
-      SELECT
-        p.table_name, p.record_id, p.record_name, p.socr, p.aoguid, p.objectid,
-        p.context_objectid, p.context_name,
-        candidate.OBJECTID AS candidate_objectid,
-        candidate.AOGUID AS candidate_aoguid,
-        candidate.FORMALNAME AS candidate_name,
-        candidate.SHORTNAME AS candidate_short_name,
-        candidate.PARENTOBJID AS candidate_parent_objectid,
-        candidate.match_score,
-        candidate.match_reason
-      FROM page AS p
-      OUTER APPLY (
-        SELECT TOP 5
+      , candidate_matches AS (
+        SELECT
+          p.row_number AS page_row_number,
           f.OBJECTID,
           f.AOGUID,
           f.FORMALNAME,
@@ -563,25 +587,46 @@ class MssqlAddressDataDiagnostics {
              AND f.PARENTOBJID = p.context_objectid
               THEN N'; совпал родительский объект'
             ELSE N''
-          END AS match_reason
-        FROM dbo.FIAC_ADDROBJ AS f
-        WHERE NULLIF(LTRIM(RTRIM(p.record_name)), '') IS NOT NULL
-          AND UPPER(LTRIM(RTRIM(f.FORMALNAME))) =
-              UPPER(LTRIM(RTRIM(p.record_name)))
-        ORDER BY
-          CASE
-            WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
-                 UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
-                 AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-              THEN 0
-            ELSE 1
-          END,
-          CASE WHEN p.context_objectid IS NOT NULL
-                    AND f.PARENTOBJID = p.context_objectid
-               THEN 0 ELSE 1 END,
-          f.OBJECTID
-      ) AS candidate
-      ORDER BY p.row_number, candidate.match_score DESC, candidate.OBJECTID
+          END AS match_reason,
+          ROW_NUMBER() OVER (
+            PARTITION BY p.row_number
+            ORDER BY
+              CASE
+                WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
+                     UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
+                     AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
+                  THEN 0
+                ELSE 1
+              END,
+              CASE WHEN p.context_objectid IS NOT NULL
+                        AND f.PARENTOBJID = p.context_objectid
+                   THEN 0 ELSE 1 END,
+              f.OBJECTID
+          ) AS candidate_rank
+        FROM page AS p
+        INNER HASH JOIN dbo.FIAC_ADDROBJ AS f
+          ON NULLIF(LTRIM(RTRIM(p.record_name)), '') IS NOT NULL
+         AND UPPER(LTRIM(RTRIM(f.FORMALNAME))) =
+             UPPER(LTRIM(RTRIM(p.record_name)))
+      ),
+      candidates AS (
+        SELECT *
+        FROM candidate_matches
+        WHERE candidate_rank <= 5
+      )
+      SELECT
+        p.table_name, p.record_id, p.record_name, p.socr, p.aoguid, p.objectid,
+        p.context_objectid, p.context_name,
+        c.OBJECTID AS candidate_objectid,
+        c.AOGUID AS candidate_aoguid,
+        c.FORMALNAME AS candidate_name,
+        c.SHORTNAME AS candidate_short_name,
+        c.PARENTOBJID AS candidate_parent_objectid,
+        c.match_score,
+        c.match_reason
+      FROM page AS p
+      LEFT JOIN candidates AS c ON c.page_row_number = p.row_number
+      ORDER BY p.row_number, c.match_score DESC, c.OBJECTID
     ''';
 
     final rows = await database.connection.queryRows(sql);

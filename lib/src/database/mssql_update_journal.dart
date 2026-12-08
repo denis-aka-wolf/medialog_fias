@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../domain/fias_release.dart';
 import '../update/update_contracts.dart';
+import 'sql_server_bridge_client.dart';
 import 'mssql_database.dart';
 
 class MssqlUpdateJournal implements UpdateJournal {
@@ -44,7 +45,10 @@ class MssqlUpdateJournal implements UpdateJournal {
         'runId': runId,
         'phase': phase,
         'message': message,
-        'details': details.isEmpty ? null : jsonEncode(details),
+        'details': MssqlValue.varchar(
+          details.isEmpty ? null : jsonEncode(details),
+          size: 0,
+        ),
       },
     );
   }

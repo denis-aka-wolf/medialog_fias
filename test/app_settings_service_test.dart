@@ -25,6 +25,7 @@ void main() {
 
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
+    expect(settings.sqlAllowLegacyTlsLogin, isFalse);
     expect(await service.hasSavedSettings, isFalse);
   });
 
@@ -52,6 +53,7 @@ void main() {
         sqlWindowsUsername: r'DOMAIN\fias-user',
         sqlEncrypt: true,
         sqlTrustServerCertificate: false,
+        sqlAllowLegacyTlsLogin: true,
         schedule: <String, Object?>{'enabled': true, 'hour': 3},
       );
 
@@ -71,13 +73,14 @@ void main() {
       expect(loaded.sqlWindowsUsername, settings.sqlWindowsUsername);
       expect(loaded.sqlEncrypt, isTrue);
       expect(loaded.sqlTrustServerCertificate, isFalse);
+      expect(loaded.sqlAllowLegacyTlsLogin, isTrue);
       expect(loaded.schedule, settings.schedule);
 
       final rawJson = await File(
         '${directory.path}/${AppSettingsService.settingsFileName}',
       ).readAsString();
       expect(rawJson, isNot(contains('password')));
-      expect(rawJson, isNot(contains('allowLegacyTlsLogin')));
+      expect(rawJson, contains('"sqlAllowLegacyTlsLogin": true'));
     },
   );
 }

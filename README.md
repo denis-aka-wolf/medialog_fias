@@ -33,7 +33,7 @@
 - Flutter 3.50.0.
 - Dart 3.14.0.
 - Microsoft SQL Server 2012, уровень совместимости 100.
-- Клиент SQL Server: `Microsoft.Data.SqlClient` через встроенный Windows bridge (`Medialog.SqlBridge.exe`).
+- Клиент SQL Server: `Microsoft.Data.SqlClient` через встроенный Windows bridge; явный fallback на `mssql_native`/FreeTDS для старого TLS login handshake по выбору пользователя.
 - Целевая платформа первого этапа: Windows x64.
 
 ## Реализовано

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:mssql_native/mssql_native.dart' as legacy_sql;
+
 import 'sql_server_bridge_client.dart';
 import 'sql_server_settings.dart';
 
@@ -9,9 +11,19 @@ class MssqlDatabase {
 
   final SqlServerSettings settings;
   SqlServerBridgeClient? _bridge;
+  legacy_sql.MssqlConnection? _legacyConnection;
   MssqlSession? _connection;
+  bool _usedLegacyTlsLogin = false;
+  bool _legacyTlsFallbackAttempted = false;
 
   bool get isConnected => _connection != null;
+  bool get usedLegacyTlsLogin => _usedLegacyTlsLogin;
+
+  static bool isLegacyTlsLoginFailure(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('10054') &&
+        (message.contains('ssl provider') || message.contains('поставщик ssl'));
+  }
 
   /// Добавляет безопасную диагностику подключения, не раскрывая пароли.
   Future<String> describeConnectionFailure(Object error) async {
@@ -27,7 +39,9 @@ class MssqlDatabase {
             : settings.useCurrentWindowsAccount
             ? 'Windows (текущая учётная запись)'
             : 'Windows (указанная учётная запись)'}',
-      );
+      )
+      ..writeln('Encrypt: ${settings.encrypt}')
+      ..writeln('TrustServerCertificate: ${settings.trustServerCertificate}');
 
     Socket? socket;
     try {
@@ -47,7 +61,12 @@ class MssqlDatabase {
       ..writeln()
       ..writeln('Клиент SQL: Microsoft.Data.SqlClient')
       ..writeln('Транспорт: TCP')
-      ..writeln('Компонент: ${_bridge == null ? 'не запущен' : 'запущен'}');
+      ..writeln(
+        'SQL bridge: ${_bridge == null ? 'не запущен (закрыт после ошибки)' : 'запущен'}',
+      )
+      ..writeln(
+        'Legacy TLS fallback: ${_legacyTlsFallbackAttempted ? 'попытка выполнена' : 'не потребовался'}',
+      );
     return message.toString();
   }
 
@@ -58,15 +77,76 @@ class MssqlDatabase {
     try {
       await bridge.connect(settings);
       _bridge = bridge;
-      _connection = MssqlSession(bridge);
-    } catch (_) {
+      _connection = MssqlSession.fromBridge(bridge);
+    } catch (error, stackTrace) {
       try {
         await bridge.close();
       } catch (_) {
         // Preserve the original connection error.
       }
-      rethrow;
+      if (!isLegacyTlsLoginFailure(error)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+      if (!settings.allowLegacyTlsLogin) {
+        throw StateError(
+          'Обнаружен сброс SSL/TLS при входе. Для старого SQL Server можно '
+          'включить «Совместимость с устаревшим TLS login» в настройках '
+          'подключения. TLS 1.0 ослабляет защиту входа. Исходная ошибка: $error',
+        );
+      }
+      if (settings.encrypt) {
+        throw StateError(
+          'Обнаружен сброс SSL/TLS при входе, но режим совместимости старого '
+          'TLS login handshake не включён, потому что для подключения запрошено '
+          'шифрование сеанса. Исходная ошибка: $error',
+        );
+      }
+      if (settings.integratedSecurity && !settings.useCurrentWindowsAccount) {
+        throw StateError(
+          'Обнаружен сброс SSL/TLS при входе. Режим совместимости старого '
+          'TLS login handshake поддерживает SQL Server Authentication и '
+          'текущую учётную запись Windows, но не другую Windows-учётную запись. '
+          'Исходная ошибка: $error',
+        );
+      }
+      _legacyTlsFallbackAttempted = true;
+      try {
+        await _connectWithLegacyTlsLogin();
+      } catch (legacyError, legacyStackTrace) {
+        Error.throwWithStackTrace(
+          StateError(
+            'Обычное подключение через Microsoft.Data.SqlClient завершилось '
+            'ошибкой SSL/TLS, а попытка режима совместимости старого SQL Server '
+            'тоже не удалась: $legacyError',
+          ),
+          legacyStackTrace,
+        );
+      }
     }
+  }
+
+  Future<void> _connectWithLegacyTlsLogin() async {
+    await legacy_sql.MssqlRuntime.instance.initialize(
+      allowLegacyTlsLogin: true,
+    );
+    final connection = settings.integratedSecurity
+        ? await legacy_sql.MssqlConnection.connectIntegrated(
+            host: settings.tcpHost,
+            port: settings.port,
+            database: settings.database,
+            applicationName: 'Medialog FIAS (legacy TLS login)',
+          )
+        : await legacy_sql.MssqlConnection.connect(
+            host: settings.tcpHost,
+            port: settings.port,
+            database: settings.database,
+            username: settings.username,
+            password: settings.password,
+            applicationName: 'Medialog FIAS (legacy TLS login)',
+          );
+    _legacyConnection = connection;
+    _connection = MssqlSession.fromLegacyConnection(connection);
+    _usedLegacyTlsLogin = true;
   }
 
   MssqlSession get connection {
@@ -90,11 +170,16 @@ class MssqlDatabase {
 
   Future<void> close() async {
     final bridge = _bridge;
+    final legacyConnection = _legacyConnection;
     _bridge = null;
+    _legacyConnection = null;
     _connection = null;
     if (bridge != null) await bridge.close();
+    if (legacyConnection != null) await legacyConnection.close();
   }
 
-  /// Retained for existing application shutdown hooks.
-  static Future<void> shutdownRuntime() async {}
+  static Future<void> shutdownRuntime() async {
+    final runtime = legacy_sql.MssqlRuntime.instance;
+    if (runtime.isInitialized) await runtime.shutdown();
+  }
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mssql_native/mssql_native.dart' as legacy_sql;
+
 import 'sql_server_settings.dart';
 
 /// JSON-lines client for the bundled Microsoft.Data.SqlClient process.
@@ -238,17 +240,41 @@ class SqlServerParameter {
   };
 }
 
-/// Compatibility wrapper for the database services while the native driver
-/// is being replaced. All commands are executed by Microsoft.Data.SqlClient.
+/// Routes database operations through SqlClient or the narrowly scoped
+/// FreeTDS fallback for legacy TLS login handshakes.
 class MssqlSession {
-  MssqlSession(this._bridge);
+  MssqlSession.fromBridge(SqlServerBridgeClient bridge)
+    : _bridge = bridge,
+      _legacySession = null,
+      _legacyConnection = null;
 
-  final SqlServerBridgeClient _bridge;
+  MssqlSession.fromLegacyConnection(legacy_sql.MssqlConnection connection)
+    : _bridge = null,
+      _legacySession = connection,
+      _legacyConnection = connection;
+
+  MssqlSession._fromLegacyTransaction(legacy_sql.MssqlTransaction transaction)
+    : _bridge = null,
+      _legacySession = transaction,
+      _legacyConnection = null;
+
+  final SqlServerBridgeClient? _bridge;
+  final legacy_sql.MssqlSession? _legacySession;
+  final legacy_sql.MssqlConnection? _legacyConnection;
 
   Future<List<Map<String, Object?>>> queryRows(
     String sql, {
     Map<String, Object?> parameters = const {},
-  }) => _bridge.queryRows(sql, parameters: parameters);
+  }) {
+    final legacySession = _legacySession;
+    if (legacySession != null) {
+      return legacySession.queryRows(
+        sql,
+        parameters: _legacyParameters(parameters),
+      );
+    }
+    return _bridge!.queryRows(sql, parameters: parameters);
+  }
 
   Future<T?> queryScalar<T>(
     String sql, {
@@ -268,18 +294,82 @@ class MssqlSession {
   Future<int> execute(
     String sql, {
     Map<String, Object?> parameters = const {},
-  }) => _bridge.execute(sql, parameters: parameters);
+  }) {
+    final legacySession = _legacySession;
+    if (legacySession != null) {
+      return legacySession.execute(
+        sql,
+        parameters: _legacyParameters(parameters),
+      );
+    }
+    return _bridge!.execute(sql, parameters: parameters);
+  }
 
   Future<T> transaction<T>(Future<T> Function(MssqlSession tx) action) async {
-    await _bridge.beginTransaction();
+    final legacyConnection = _legacyConnection;
+    if (legacyConnection != null) {
+      return legacyConnection.transaction(
+        (transaction) =>
+            action(MssqlSession._fromLegacyTransaction(transaction)),
+      );
+    }
+    final bridge = _bridge!;
+    await bridge.beginTransaction();
     try {
       final result = await action(this);
-      await _bridge.commit();
+      await bridge.commit();
       return result;
     } catch (_) {
-      await _bridge.rollback();
+      await bridge.rollback();
       rethrow;
     }
+  }
+
+  static Map<String, Object?> _legacyParameters(
+    Map<String, Object?> parameters,
+  ) => parameters.map((key, value) {
+    if (value is! SqlServerParameter) return MapEntry(key, value);
+
+    final legacyValue = switch (value.type) {
+      'varchar' => legacy_sql.MssqlValue.varchar(
+        _stringParameter(value),
+        size: value.size ?? 0,
+      ),
+      'nvarchar' => legacy_sql.MssqlValue.nvarchar(
+        _stringParameter(value),
+        size: value.size ?? 0,
+      ),
+      'int' => legacy_sql.MssqlValue.int32(_intParameter(value)),
+      'bigint' => legacy_sql.MssqlValue.int64(_intParameter(value)),
+      'bit' => legacy_sql.MssqlValue.bit(_boolParameter(value)),
+      'uniqueidentifier' => legacy_sql.MssqlValue.uniqueIdentifier(
+        _stringParameter(value),
+      ),
+      _ => throw ArgumentError.value(
+        value.type,
+        'type',
+        'Unsupported SQL parameter type for legacy connection.',
+      ),
+    };
+    return MapEntry(key, legacyValue);
+  });
+
+  static String? _stringParameter(SqlServerParameter parameter) {
+    final value = parameter.value;
+    if (value == null || value is String) return value as String?;
+    throw ArgumentError.value(value, 'value', 'Expected a string parameter.');
+  }
+
+  static int? _intParameter(SqlServerParameter parameter) {
+    final value = parameter.value;
+    if (value == null || value is int) return value as int?;
+    throw ArgumentError.value(value, 'value', 'Expected an integer parameter.');
+  }
+
+  static bool? _boolParameter(SqlServerParameter parameter) {
+    final value = parameter.value;
+    if (value == null || value is bool) return value as bool?;
+    throw ArgumentError.value(value, 'value', 'Expected a boolean parameter.');
   }
 }
 
@@ -287,7 +377,7 @@ class MssqlSession {
 class MssqlValue extends SqlServerParameter {
   const MssqlValue(super.type, super.value, {super.size});
 
-  static MssqlValue varchar(String value, {required int size}) =>
+  static MssqlValue varchar(String? value, {required int size}) =>
       MssqlValue('varchar', value, size: size);
 
   static MssqlValue nvarchar(String value, {required int size}) =>

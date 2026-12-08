@@ -100,6 +100,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           rememberWindowsPassword: windowsPassword != null,
           encrypt: settings.sqlEncrypt,
           trustServerCertificate: settings.sqlTrustServerCertificate,
+          allowLegacyTlsLogin: settings.sqlAllowLegacyTlsLogin,
         ),
       );
     } catch (error) {
@@ -163,7 +164,15 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = saveWarning;
+          _error =
+              saveWarning ??
+              (db.usedLegacyTlsLogin
+                  ? 'Подключение установлено в режиме совместимости со старым '
+                        'SQL Server. Для входа использован TLS 1.0 и устаревший '
+                        'сертификат. При выключенном Encrypt приложение не '
+                        'запрашивает TLS для SQL-сеанса; если сервер принудительно '
+                        'требует шифрование, действует его настройка.'
+                  : null);
         });
       }
       await _loadDuplicates(reset: true);
@@ -640,6 +649,7 @@ class _ConnectionFormResult {
     required this.rememberWindowsPassword,
     required this.encrypt,
     required this.trustServerCertificate,
+    required this.allowLegacyTlsLogin,
     this.testedDatabase,
   });
 
@@ -647,6 +657,7 @@ class _ConnectionFormResult {
   final String username, password, windowsUsername, windowsPassword;
   final bool rememberPassword, rememberWindowsPassword;
   final bool encrypt, trustServerCertificate;
+  final bool allowLegacyTlsLogin;
   final MssqlDatabase? testedDatabase;
 
   SqlServerSettings get sqlSettings => SqlServerSettings(
@@ -661,6 +672,7 @@ class _ConnectionFormResult {
     windowsPassword: windowsPassword,
     encrypt: encrypt,
     trustServerCertificate: trustServerCertificate,
+    allowLegacyTlsLogin: allowLegacyTlsLogin,
   );
 }
 
@@ -683,6 +695,7 @@ Future<String?> _saveConnection(
             : '',
         sqlEncrypt: result.encrypt,
         sqlTrustServerCertificate: result.trustServerCertificate,
+        sqlAllowLegacyTlsLogin: result.allowLegacyTlsLogin,
       ),
     );
     if (sqlAuthentication && result.rememberPassword) {
@@ -722,6 +735,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
   String _authMode = 'windowsCurrent';
   bool _encrypt = false;
   bool _trustServerCertificate = true;
+  bool _allowLegacyTlsLogin = false;
   bool _rememberPassword = false;
   bool _rememberWindowsPassword = false;
   bool _testing = false, _testSucceeded = false;
@@ -770,6 +784,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         _rememberWindowsPassword = savedWindowsPassword != null;
         _encrypt = saved.sqlEncrypt;
         _trustServerCertificate = saved.sqlTrustServerCertificate;
+        _allowLegacyTlsLogin = saved.sqlAllowLegacyTlsLogin;
       });
     } catch (error) {
       if (!mounted || _userEdited) return;
@@ -806,12 +821,21 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         rememberWindowsPassword: _rememberWindowsPassword,
         encrypt: _encrypt,
         trustServerCertificate: _trustServerCertificate,
+        allowLegacyTlsLogin: _allowLegacyTlsLogin,
         testedDatabase: testedDatabase,
       );
 
   String? _validate() {
     if (_server.text.trim().isEmpty) return 'Укажи сервер SQL Server.';
     if (_database.text.trim().isEmpty) return 'Укажи имя базы данных.';
+    if (_allowLegacyTlsLogin && _encrypt) {
+      return 'Режим совместимости старого TLS login работает только при '
+          'выключенном шифровании сеанса.';
+    }
+    if (_allowLegacyTlsLogin && _authMode == 'windowsOther') {
+      return 'Режим совместимости старого TLS login поддерживает только '
+          'SQL Server или текущую учётную запись Windows.';
+    }
     if (_port.text.trim().isNotEmpty) {
       final value = int.tryParse(_port.text.trim());
       if (value == null || value < 1 || value > 65535) {
@@ -902,7 +926,10 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       if (mounted) {
         setState(() {
           _testSucceeded = true;
-          _testMessage = 'Подключение успешно. SQL Server ответил на запрос, база доступна.';
+          _testMessage = db.usedLegacyTlsLogin
+              ? 'Подключение успешно в режиме совместимости со старым SQL Server. '
+                    'Использован устаревший TLS 1.0 login handshake.'
+              : 'Подключение успешно. SQL Server ответил на запрос, база доступна.';
         });
       }
     } catch (error) {
@@ -1106,6 +1133,24 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _allowLegacyTlsLogin,
+              onChanged: (value) => setState(() {
+                _userEdited = true;
+                _allowLegacyTlsLogin = value ?? false;
+                _testMessage = null;
+                _testSucceeded = false;
+              }),
+              title: const Text('Совместимость со старым SQL Server'),
+              subtitle: const Text(
+                'Разрешает TLS 1.0 только для входа, если обычный TLS handshake '
+                'сброшен сервером. Поддерживается для SQL Server и текущей '
+                'учётной записи Windows; не работает при включённом '
+                '«Шифровать соединение».',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
             const SizedBox(height: 16),
             const Align(
               alignment: Alignment.centerLeft,

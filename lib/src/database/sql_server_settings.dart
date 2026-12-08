@@ -15,6 +15,7 @@ class SqlServerSettings {
     this.windowsPassword = '',
     this.encrypt = false,
     this.trustServerCertificate = true,
+    this.allowLegacyTlsLogin = false,
   });
 
   final String host;
@@ -46,6 +47,9 @@ class SqlServerSettings {
 
   /// Skip certificate-chain validation. Use only with trusted SQL Server endpoints.
   final bool trustServerCertificate;
+
+  /// Permit a legacy TLS 1.0 login handshake only after explicit user consent.
+  final bool allowLegacyTlsLogin;
 
   Map<String, Object?> toBridgeArguments() => {
     'host': tcpHost,

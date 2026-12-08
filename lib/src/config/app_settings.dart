@@ -10,6 +10,7 @@ class AppSettings {
     this.sqlWindowsUsername = '',
     this.sqlEncrypt = false,
     this.sqlTrustServerCertificate = true,
+    this.sqlAllowLegacyTlsLogin = false,
     this.schedule = const <String, Object?>{},
   });
 
@@ -28,6 +29,9 @@ class AppSettings {
   final bool sqlEncrypt;
   final bool sqlTrustServerCertificate;
 
+  /// Explicitly allow a weak TLS 1.0 handshake for legacy SQL Server login.
+  final bool sqlAllowLegacyTlsLogin;
+
   /// Reserved for the shared Windows Task Scheduler configuration.
   final Map<String, Object?> schedule;
 
@@ -43,6 +47,7 @@ class AppSettings {
     sqlEncrypt: json['sqlEncrypt'] as bool? ?? false,
     sqlTrustServerCertificate:
         json['sqlTrustServerCertificate'] as bool? ?? true,
+    sqlAllowLegacyTlsLogin: json['sqlAllowLegacyTlsLogin'] as bool? ?? false,
     schedule:
         (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
@@ -59,6 +64,7 @@ class AppSettings {
     'sqlWindowsUsername': sqlWindowsUsername,
     'sqlEncrypt': sqlEncrypt,
     'sqlTrustServerCertificate': sqlTrustServerCertificate,
+    'sqlAllowLegacyTlsLogin': sqlAllowLegacyTlsLogin,
     'schedule': schedule,
   };
 
@@ -72,6 +78,7 @@ class AppSettings {
     String? sqlWindowsUsername,
     bool? sqlEncrypt,
     bool? sqlTrustServerCertificate,
+    bool? sqlAllowLegacyTlsLogin,
     Map<String, Object?>? schedule,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
@@ -85,6 +92,8 @@ class AppSettings {
     sqlEncrypt: sqlEncrypt ?? this.sqlEncrypt,
     sqlTrustServerCertificate:
         sqlTrustServerCertificate ?? this.sqlTrustServerCertificate,
+    sqlAllowLegacyTlsLogin:
+        sqlAllowLegacyTlsLogin ?? this.sqlAllowLegacyTlsLogin,
     schedule: schedule ?? this.schedule,
   );
 }

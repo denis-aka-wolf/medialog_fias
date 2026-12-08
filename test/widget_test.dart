@@ -63,6 +63,7 @@ void main() {
     expect(find.text('Порт'), findsOneWidget);
     expect(find.text('База данных'), findsOneWidget);
     expect(find.text('Способ авторизации'), findsOneWidget);
+    expect(find.text('Совместимость со старым SQL Server'), findsOneWidget);
     expect(find.text('Проверить подключение'), findsOneWidget);
     expect(find.text('Сохранить настройки'), findsOneWidget);
     expect(find.text('Подключиться'), findsOneWidget);

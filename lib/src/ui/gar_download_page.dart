@@ -57,10 +57,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       setState(() => _rootDirectory = root.path);
       await _refreshStorage();
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _error = 'Не удалось определить хранилище: ' + error.toString(),
-        );
+      if (mounted) {
+        setState(() => _error = 'Не удалось определить хранилище: $error');
+      }
     }
   }
 
@@ -139,11 +138,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       if (!mounted) return;
       setState(() => _storageAreas = areas);
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _error =
-              'Не удалось просканировать хранилище: ' + error.toString(),
-        );
+      if (mounted) {
+        setState(() => _error = 'Не удалось просканировать хранилище: $error');
+      }
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -174,16 +171,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             : (recentDeltas.isEmpty ? null : recentDeltas.first.id);
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
-            : 'Последний выпуск: ' +
-                  latest.version +
-                  ' (VersionId ' +
-                  latest.id +
-                  '). '
-                      'Найдено дельт: ' +
-                  deltas.length.toString() +
-                  '. Показаны последние ' +
-                  recentDeltas.length.toString() +
-                  '.';
+            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). Найдено дельт: ${deltas.length}. Показаны последние ${recentDeltas.length}.';
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -226,7 +214,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _downloading = true;
       _processing = false;
       _error = null;
-      _message = 'Загрузка дельты ' + release.version + '...';
+      _message = 'Загрузка дельты ${release.version}...';
       _received = 0;
       _total = null;
       _deltaPackage = null;
@@ -266,11 +254,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _downloading = false;
           _processing = false;
         });
+      }
     }
   }
 
@@ -282,20 +271,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       value /= 1024;
       unit++;
     }
-    return value.toStringAsFixed(unit == 0 ? 0 : 2) + ' ' + units[unit];
+    return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
   }
 
   String _formatDate(DateTime value) {
     final local = value.toLocal();
-    return local.day.toString().padLeft(2, '0') +
-        '.' +
-        local.month.toString().padLeft(2, '0') +
-        '.' +
-        local.year.toString() +
-        ' ' +
-        local.hour.toString().padLeft(2, '0') +
-        ':' +
-        local.minute.toString().padLeft(2, '0');
+    return '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')}.${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> _copyPath(String path) async {
@@ -398,12 +379,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         ),
         title: Text(area.title),
         subtitle: Text(
-          area.files.length.toString() +
-              ' файлов • ' +
-              _formatBytes(area.totalBytes) +
-              (area.isSource
-                  ? '\nИсходный каталог репозитория'
-                  : '\nЛокальное хранилище приложения'),
+          '${area.files.length} файлов • ${_formatBytes(area.totalBytes)}${area.isSource ? '\nИсходный каталог репозитория' : '\nЛокальное хранилище приложения'}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -419,7 +395,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             ],
           ),
           if (latest != null)
-            Text('Последнее изменение: ' + _formatDate(latest)),
+            Text('Последнее изменение: ${_formatDate(latest)}'),
           if (area.files.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
@@ -446,16 +422,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(_formatDate(file.modified) + '\n' + file.path),
+                subtitle: Text('${_formatDate(file.modified)}\n${file.path}'),
                 isThreeLine: true,
                 trailing: Text(_formatBytes(file.bytes)),
               ),
             if (area.files.length > 30)
-              Text(
-                'Показаны первые 30 из ' +
-                    area.files.length.toString() +
-                    ' файлов.',
-              ),
+              Text('Показаны первые 30 из ${area.files.length} файлов.'),
           ],
         ],
       ),
@@ -512,7 +484,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                         DropdownMenuItem(
                           value: release.id,
                           child: Text(
-                            release.version + ' • VersionId ' + release.id,
+                            '${release.version} • VersionId ${release.id}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -559,36 +531,26 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   const SizedBox(height: 8),
                   Text(
                     _downloading
-                        ? 'Получено: ' +
-                              _formatBytes(_received) +
-                              (_total == null
-                                  ? ''
-                                  : ' из ' + _formatBytes(_total!))
+                        ? 'Получено: ${_formatBytes(_received)}${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
                         : 'Распаковка и проверка...',
                   ),
                 ],
                 if (_deltaPackage != null) ...[
                   const Divider(),
-                  Text('Архив: ' + p.basename(_deltaPackage!.filePath)),
-                  Text('Размер: ' + _formatBytes(_deltaPackage!.byteLength)),
+                  Text('Архив: ${p.basename(_deltaPackage!.filePath)}'),
+                  Text('Размер: ${_formatBytes(_deltaPackage!.byteLength)}'),
                   SelectableText(_deltaPackage!.filePath),
-                  SelectableText('SHA-256: ' + _deltaPackage!.sha256),
+                  SelectableText('SHA-256: ${_deltaPackage!.sha256}'),
                 ],
                 if (_deltaPrepared != null && _deltaValidation != null) ...[
                   const Divider(),
-                  SelectableText('Staging: ' + _deltaPrepared!.directoryPath),
+                  SelectableText('Staging: ${_deltaPrepared!.directoryPath}'),
+                  Text('XML-файлов: ${_deltaPrepared!.rowCounts.length}'),
                   Text(
-                    'XML-файлов: ' +
-                        _deltaPrepared!.rowCounts.length.toString(),
-                  ),
-                  Text(
-                    'Записей верхнего уровня: ' +
-                        _deltaPrepared!.rowCounts.values
-                            .fold<int>(0, (a, b) => a + b)
-                            .toString(),
+                    'Записей верхнего уровня: ${_deltaPrepared!.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
                   ),
                   for (final entry in _deltaPrepared!.rowCounts.entries)
-                    Text(entry.key + ': ' + entry.value.toString()),
+                    Text('${entry.key}: ${entry.value}'),
                   const SizedBox(height: 8),
                   Text(
                     _deltaValidation!.isValid
@@ -602,9 +564,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                     ),
                   ),
                   for (final error in _deltaValidation!.errors)
-                    Text('Ошибка: ' + error),
+                    Text('Ошибка: $error'),
                   for (final warning in _deltaValidation!.warnings)
-                    Text('Предупреждение: ' + warning),
+                    Text('Предупреждение: $warning'),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 8),

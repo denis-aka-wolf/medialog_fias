@@ -274,6 +274,51 @@ WHERE parent_class = 1
 ORDER BY table_name, trigger_name;
 ```
 
+
+#### 5.4.1. Фактический результат проверки триггеров
+
+Пользователь выполнил запрос 5.4 непосредственно в базе `medialog`. Получено 18 триггеров, все включены (`is_disabled = 0`):
+
+| Таблица | Триггеры | Количество |
+|---|---|---:|
+| ADR_GOROD | tD_ADR_GOROD, tI_ADR_GOROD, tU_ADR_GOROD | 3 |
+| ADR_OBLAST | tD_ADR_OBLAST, tI_ADR_OBLAST, tU_ADR_OBLAST | 3 |
+| ADR_PLAN_ELEMENT | tD_ADR_PLAN_ELEMENT, tI_ADR_PLAN_ELEMENT, tU_ADR_PLAN_ELEMENT | 3 |
+| ADR_REGION | tD_ADR_REGION, tI_ADR_REGION, tU_ADR_REGION | 3 |
+| ADR_STREET | tD_ADR_STREET, tI_ADR_STREET, tU_ADR_STREET | 3 |
+| FIAC_ADDROBJ | tD_FIAC_ADDROBJ, tI_FIAC_ADDROBJ, tU_FIAC_ADDROBJ | 3 |
+| FIAC_DADDROBJ | Не обнаружены | 0 |
+
+Все 18 найденных триггеров активны. На каждой из пяти прикладных таблиц ADR_* и на FIAC_ADDROBJ присутствуют отдельные триггеры INSERT, UPDATE и DELETE. На FIAC_DADDROBJ триггеры в рамках этой проверки не обнаружены.
+
+Архитектурные следствия:
+1. До изучения тел триггеров нельзя считать INSERT/UPDATE/DELETE в ADR_* и FIAC_ADDROBJ простыми операциями над одной таблицей.
+2. Перед проектированием пакетной записи необходимо выяснить, какие поля и связанные таблицы затрагивает каждый триггер, выполняет ли он генерацию/проверку ключей, аудит, каскадные действия или изменение служебных KRN-полей.
+3. Наличие триггеров само по себе не доказывает конкретное поведение. Решения о порядке загрузки, отключении триггеров или обходе их логики принимать нельзя до чтения определений и проверки зависимостей.
+4. Триггеры не являются подтверждённым механизмом генерации PK: их определения ещё не изучены.
+
+Для следующего этапа используется read-only запрос к определениям триггеров:
+
+```sql
+SELECT
+    OBJECT_NAME(t.parent_id) AS table_name,
+    t.name AS trigger_name,
+    m.definition
+FROM sys.triggers AS t
+INNER JOIN sys.sql_modules AS m
+    ON m.object_id = t.object_id
+WHERE t.parent_class = 1
+  AND t.is_disabled = 0
+  AND OBJECT_NAME(t.parent_id) IN (
+      'FIAC_ADDROBJ',
+      'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+      'ADR_PLAN_ELEMENT', 'ADR_STREET'
+  )
+ORDER BY table_name, trigger_name;
+```
+
+Запрос предназначен только для чтения. В выборку намеренно включены все 18 активных триггеров; определений может быть много, поэтому результат следует анализировать полностью, не ограничиваясь первыми строками.
+
 ## 6. Условие перехода к SQL-импортёру
 
 Реализацию SQL-записи начинаем только после:

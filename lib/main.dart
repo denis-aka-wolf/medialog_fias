@@ -12,7 +12,7 @@ class MedialogFiasApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Medialog ФИАС',
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    supportedLocales: GlobalMaterialLocalizations.supportedLocales,
+    supportedLocales: const [Locale('ru'), Locale('en')],
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
       useMaterial3: true,

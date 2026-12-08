@@ -11,6 +11,8 @@ class MedialogFiasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Medialog ФИАС',
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: GlobalMaterialLocalizations.supportedLocales,
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
       useMaterial3: true,

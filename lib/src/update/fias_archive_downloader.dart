@@ -50,6 +50,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   Future<DownloadedPackage> download(FiasRelease release) async {
     _validateUri(release.downloadUri);
     await storageDirectory.create(recursive: true);
+    final cachedPackage = await _findCachedPackage(release);
+    if (cachedPackage != null) return cachedPackage;
     final tempDirectory = await storageDirectory.createTemp('.fias_download_');
     final partFile = File(
       '${tempDirectory.path}${Platform.pathSeparator}package.part',
@@ -111,6 +113,37 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         await tempDirectory.delete(recursive: true);
       }
     }
+  }
+
+  Future<DownloadedPackage?> _findCachedPackage(FiasRelease release) async {
+    final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final expectedSha = release.sha256?.trim().toLowerCase();
+    final prefix = safeId + '_';
+    await for (final entity in storageDirectory.list(followLinks: false)) {
+      if (entity is! File ||
+          await FileSystemEntity.type(entity.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+        continue;
+      }
+      final name = entity.uri.pathSegments.last;
+      if (!name.startsWith(prefix) || !name.toLowerCase().endsWith('.zip')) {
+        continue;
+      }
+      final digest = (await sha256.bind(entity.openRead()).first)
+          .toString()
+          .toLowerCase();
+      if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
+        continue;
+      }
+      final expectedName = prefix + digest.substring(0, 16) + '.zip';
+      if (name != expectedName) continue;
+      return DownloadedPackage(
+        filePath: entity.path,
+        byteLength: await entity.length(),
+        sha256: digest,
+      );
+    }
+    return null;
   }
 
   Future<_DownloadResult> _downloadToFile(Uri initialUri, File target) async {

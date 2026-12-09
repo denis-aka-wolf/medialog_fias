@@ -17,11 +17,15 @@ class GarPackageValidationReport {
     this.duplicateHierarchyObjectIds = 0,
     this.unresolvedParentReferenceCount = 0,
     this.parentReferenceCheckPerformed = false,
+    this.municipalHierarchyCount = 0,
+    this.duplicateMunicipalHierarchyObjectIds = 0,
+    this.unresolvedMunicipalParentReferenceCount = 0,
   });
 
   final bool isValid;
   final int addressObjectCount;
   final int administrativeHierarchyCount;
+  final int municipalHierarchyCount;
   final List<String> errors;
   final List<String> warnings;
 
@@ -42,6 +46,12 @@ class GarPackageValidationReport {
 
   /// Отличает нулевое число ошибок от пропущенной проверки (например, для дельты).
   final bool parentReferenceCheckPerformed;
+
+  /// Повторные OBJECTID в AS_MUN_HIERARCHY.
+  final int duplicateMunicipalHierarchyObjectIds;
+
+  /// Ссылки PARENTOBJID муниципальной иерархии без адресного OBJECTID.
+  final int unresolvedMunicipalParentReferenceCount;
 }
 
 /// Проверяет диапазон SQL Server int и диагностирует повторы OBJECTID.
@@ -67,10 +77,13 @@ class GarPackageValidator {
     final warnings = <String>[];
     var addressObjectCount = 0;
     var hierarchyCount = 0;
+    var municipalHierarchyCount = 0;
     var outOfRangeCount = 0;
     var duplicateAddressObjectIds = 0;
     var duplicateHierarchyObjectIds = 0;
+    var duplicateMunicipalHierarchyObjectIds = 0;
     var unresolvedParentReferenceCount = 0;
+    var unresolvedMunicipalParentReferenceCount = 0;
 
     final analysisDirectory = await Directory.systemTemp.createTemp(
       'gar_package_validation_',
@@ -145,6 +158,56 @@ class GarPackageValidator {
           addressSortedFile,
         );
       }
+
+      final municipalParentFile = File(
+        '${analysisDirectory.path}/municipal_parents_sorted.txt',
+      );
+      final municipalParentAnalyzer = _ExternalDuplicateIdAnalyzer(
+        directory: Directory('${analysisDirectory.path}/municipal_parents'),
+        chunkSize: duplicateSortChunkSize,
+      );
+      final municipalHierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
+        directory: Directory('${analysisDirectory.path}/municipal_hierarchy'),
+        chunkSize: duplicateSortChunkSize,
+      );
+      await for (final record in reader.readMunicipalHierarchy(prepared)) {
+        municipalHierarchyCount++;
+        if (!_fitsSqlInt(record.objectId)) {
+          outOfRangeCount++;
+          if (errors.length < maximumErrorSamples) {
+            errors.add(
+              'AS_MUN_HIERARCHY.XML: OBJECTID вне диапазона SQL int '
+              'в записи $municipalHierarchyCount: ${record.objectId}.',
+            );
+          }
+        }
+        if (!_fitsSqlInt(record.parentObjectId)) {
+          outOfRangeCount++;
+          if (errors.length < maximumErrorSamples) {
+            errors.add(
+              'AS_MUN_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
+              'в записи $municipalHierarchyCount: ${record.parentObjectId}.',
+            );
+          }
+        }
+        await municipalHierarchyAnalyzer.add(record.objectId);
+        if (!prepared.release.isDelta &&
+            BigInt.parse(record.parentObjectId) != BigInt.zero) {
+          await municipalParentAnalyzer.add(record.parentObjectId);
+        }
+      }
+      duplicateMunicipalHierarchyObjectIds =
+          await municipalHierarchyAnalyzer.finish();
+      if (!prepared.release.isDelta && municipalHierarchyCount > 0) {
+        await municipalParentAnalyzer.finish(
+          sortedOutput: municipalParentFile,
+        );
+        unresolvedMunicipalParentReferenceCount =
+            await _countMissingReferences(
+              municipalParentFile,
+              addressSortedFile,
+            );
+      }
     } finally {
       if (await analysisDirectory.exists()) {
         await analysisDirectory.delete(recursive: true);
@@ -163,13 +226,24 @@ class GarPackageValidator {
         'Связность PARENTOBJID не проверялась: дельта-выпуск не содержит '
         'обязательного полного набора адресных объектов.',
       );
-    } else if (unresolvedParentReferenceCount > 0) {
-      warnings.add(
-        'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
-        '$unresolvedParentReferenceCount ссылок PARENTOBJID. '
-        'Это диагностическое предупреждение, а не автоматический запрет '
-        'импорта.',
-      );
+    } else if (unresolvedParentReferenceCount > 0 ||
+        unresolvedMunicipalParentReferenceCount > 0) {
+      if (unresolvedParentReferenceCount > 0) {
+        warnings.add(
+          'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
+          '$unresolvedParentReferenceCount ссылок PARENTOBJID. '
+          'Это диагностическое предупреждение, а не автоматический запрет '
+          'импорта.',
+        );
+      }
+      if (unresolvedMunicipalParentReferenceCount > 0) {
+        warnings.add(
+          'AS_MUN_HIERARCHY.XML: не найден OBJECTID для '
+          '$unresolvedMunicipalParentReferenceCount ссылок PARENTOBJID. '
+          'Это диагностическое предупреждение, а не автоматический запрет '
+          'импорта.',
+        );
+      }
     }
 
     if (duplicateAddressObjectIds > 0) {
@@ -184,6 +258,13 @@ class GarPackageValidator {
         'AS_ADM_HIERARCHY.XML: обнаружено $duplicateHierarchyObjectIds '
         'повторных вхождений OBJECTID. Это диагностическое предупреждение, '
         'а не автоматический запрет импорта.',
+      );
+    }
+    if (duplicateMunicipalHierarchyObjectIds > 0) {
+      warnings.add(
+        'AS_MUN_HIERARCHY.XML: обнаружено '
+        '$duplicateMunicipalHierarchyObjectIds повторных вхождений OBJECTID. '
+        'Это диагностическое предупреждение, а не автоматический запрет импорта.',
       );
     }
 
@@ -201,10 +282,15 @@ class GarPackageValidator {
       isValid: outOfRangeCount == 0,
       addressObjectCount: addressObjectCount,
       administrativeHierarchyCount: hierarchyCount,
+      municipalHierarchyCount: municipalHierarchyCount,
       duplicateAddressObjectIds: duplicateAddressObjectIds,
       duplicateHierarchyObjectIds: duplicateHierarchyObjectIds,
       unresolvedParentReferenceCount: unresolvedParentReferenceCount,
       parentReferenceCheckPerformed: !prepared.release.isDelta,
+      duplicateMunicipalHierarchyObjectIds:
+          duplicateMunicipalHierarchyObjectIds,
+      unresolvedMunicipalParentReferenceCount:
+          unresolvedMunicipalParentReferenceCount,
       errors: List<String>.unmodifiable(errors),
       warnings: List<String>.unmodifiable(warnings),
     );

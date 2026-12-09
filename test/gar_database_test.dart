@@ -69,6 +69,39 @@ void main() {
       }
     });
 
+    test('восстанавливает активную базу из последней резервной копии', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'gar_database_recovery_',
+      );
+      final backupDirectory = Directory(
+        '${directory.path}/classifier/backups',
+      );
+      await backupDirectory.create(recursive: true);
+      final backup = GarDatabase.open(
+        '${backupDirectory.path}/gar_9999999999999999.sqlite',
+      );
+      backup.setMetadata('current_release_id', 'restored-release');
+      backup.checkpointAndClose();
+
+      try {
+        final restored = GarDatabase.openInDataDirectory(directory);
+        try {
+          expect(
+            restored.getMetadata('current_release_id'),
+            'restored-release',
+          );
+          expect(
+            File('${directory.path}/classifier/gar.sqlite').existsSync(),
+            isTrue,
+          );
+        } finally {
+          restored.checkpointAndClose();
+        }
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
+
     test('сохраняет и обновляет метаданные', () {
       database.setMetadata('last_test', 'first');
       database.setMetadata('last_test', 'second');

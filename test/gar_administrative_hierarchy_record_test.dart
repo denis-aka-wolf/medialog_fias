@@ -4,25 +4,38 @@ import 'package:medialog_fias/medialog_fias.dart';
 void main() {
   group('GarAdministrativeHierarchyRecord', () {
     final validAttributes = <String, String>{
+      'ID': '987654321',
       'OBJECTID': '123456789',
-      'PARENTOBJID': '987654321',
+      'PARENTOBJID': '456789',
       'CHANGEID': '456789',
       'ISACTIVE': '1',
       'UPDATEDATE': '2022-02-16',
       'STARTDATE': '2022-02-16',
       'ENDDATE': '2079-01-01',
+      'PATH': '1/2/3',
     };
 
-    test('разбирает идентификатор объекта и родителя', () {
+    test('разбирает поля, обязательные по XSD', () {
       final record = GarAdministrativeHierarchyRecord.parse(validAttributes);
 
+      expect(record.id, '987654321');
       expect(record.objectId, '123456789');
-      expect(record.parentObjectId, '987654321');
+      expect(record.parentObjectId, '456789');
       expect(record.changeId, '456789');
       expect(record.isActive, '1');
+      expect(record.path, '1/2/3');
     });
 
-    test('сохраняет числовые идентификаторы строками', () {
+    test('принимает запись без необязательного PARENTOBJID', () {
+      final source = Map<String, String>.from(validAttributes)
+        ..remove('PARENTOBJID');
+
+      final record = GarAdministrativeHierarchyRecord.parse(source);
+
+      expect(record.parentObjectId, isNull);
+    });
+
+    test('сохраняет длинные идентификаторы строками', () {
       final source = Map<String, String>.from(validAttributes)
         ..['OBJECTID'] = '0000123'
         ..['PARENTOBJID'] = '0000456';
@@ -33,9 +46,8 @@ void main() {
       expect(record.parentObjectId, '0000456');
     });
 
-    test('отклоняет отсутствие родителя', () {
-      final source = Map<String, String>.from(validAttributes)
-        ..remove('PARENTOBJID');
+    test('отклоняет отсутствие обязательного PATH', () {
+      final source = Map<String, String>.from(validAttributes)..remove('PATH');
 
       expect(
         () => GarAdministrativeHierarchyRecord.parse(source),
@@ -43,7 +55,7 @@ void main() {
       );
     });
 
-    test('отклоняет нечисловой идентификатор родителя', () {
+    test('отклоняет нечисловой необязательный PARENTOBJID', () {
       final source = Map<String, String>.from(validAttributes)
         ..['PARENTOBJID'] = 'parent';
 

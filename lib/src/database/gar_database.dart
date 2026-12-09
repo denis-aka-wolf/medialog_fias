@@ -34,6 +34,14 @@ class GarDatabase {
     }
   }
 
+  /// Открывает базу в стандартном подкаталоге каталога данных приложения.
+  ///
+  /// Фактический путь: <dataDirectory>/classifier/gar.sqlite.
+  factory GarDatabase.openInDataDirectory(Directory dataDirectory) =>
+      GarDatabase.open(
+        p.join(dataDirectory.path, 'classifier', 'gar.sqlite'),
+      );
+
   /// Создаёт временную базу в памяти, преимущественно для тестов.
   factory GarDatabase.openInMemory() {
     final database = sqlite3.openInMemory();
@@ -311,7 +319,7 @@ class GarDatabase {
     _database.execute(
       '''
       INSERT INTO gar_metadata(key, value, updated_at)
-      VALUES ('storage_mode', 'full_pending_review', ?)
+      VALUES ('storage_mode', 'pending_review', ?)
       ''',
       [DateTime.now().toUtc().toIso8601String()],
     );

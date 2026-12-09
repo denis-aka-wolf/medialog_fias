@@ -72,6 +72,11 @@ void main() {
     expect(find.text('Загружать данные в ADR_*'), findsOneWidget);
     expect(find.text('Использовать FIAC_*'), findsOneWidget);
     expect(find.text('Муниципальная'), findsOneWidget);
+    await tester.tap(find.text('Муниципальная'));
+    await tester.pumpAndSettle();
+    expect(find.text('Административная'), findsOneWidget);
+    await tester.tap(find.text('Административная'));
+    await tester.pumpAndSettle();
     expect(find.text('Административная'), findsOneWidget);
     expect(find.text('Загружать квартиры (AS_APARTMENTS)'), findsOneWidget);
 

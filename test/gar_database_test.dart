@@ -15,7 +15,7 @@ void main() {
       database.close();
     });
 
-    test('создаёт схему первой версии', () {
+    test('создаёт схему актуальной версии', () {
       expect(database.schemaVersion, garDatabaseSchemaVersion);
       expect(database.getMetadata('storage_mode'), 'pending_review');
       expect(database.addressObjectCount, 0);

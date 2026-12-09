@@ -21,6 +21,7 @@ export 'src/update/fias_archive_downloader.dart';
 export 'src/update/fias_zip_package_processor.dart';
 export 'src/update/gar_address_object_record.dart';
 export 'src/update/gar_administrative_hierarchy_record.dart';
+export 'src/update/gar_municipal_hierarchy_record.dart';
 export 'src/update/gar_staging_reader.dart';
 export 'src/update/gar_package_validator.dart';
 export 'src/update/gar_package_manifest.dart';

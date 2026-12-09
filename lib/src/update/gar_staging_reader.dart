@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'gar_address_object_record.dart';
 import 'gar_administrative_hierarchy_record.dart';
+import 'gar_municipal_hierarchy_record.dart';
 import 'update_contracts.dart';
 
 /// Потоковое чтение и типизация JSONL-записей подготовленного выпуска ГАР.
@@ -42,7 +43,11 @@ class GarStagingReader {
   Stream<GarAdministrativeHierarchyRecord> readAdministrativeHierarchy(
     PreparedImport prepared,
   ) async* {
-    final xmlPaths = _findXmlPaths(prepared, _isAdministrativeHierarchyFile);
+    final xmlPaths = _findXmlPaths(
+      prepared,
+      _isAdministrativeHierarchyFile,
+      required: false,
+    );
     for (final xmlPath in xmlPaths) {
       _validateXmlShape(
         prepared,
@@ -53,6 +58,34 @@ class GarStagingReader {
       await for (final row in _readRows(prepared, xmlPath)) {
         try {
           yield GarAdministrativeHierarchyRecord.parse(row.attributes);
+        } on FormatException catch (error) {
+          throw FormatException(
+            '${p.basename(xmlPath)}, строка ${row.lineNumber}: '
+            '${error.message}',
+          );
+        }
+      }
+    }
+  }
+
+  Stream<GarMunicipalHierarchyRecord> readMunicipalHierarchy(
+    PreparedImport prepared,
+  ) async* {
+    final xmlPaths = _findXmlPaths(
+      prepared,
+      _isMunicipalHierarchyFile,
+      required: false,
+    );
+    for (final xmlPath in xmlPaths) {
+      _validateXmlShape(
+        prepared,
+        xmlPath,
+        expectedRoot: 'ITEMS',
+        expectedRecord: 'ITEM',
+      );
+      await for (final row in _readRows(prepared, xmlPath)) {
+        try {
+          yield GarMunicipalHierarchyRecord.parse(row.attributes);
         } on FormatException catch (error) {
           throw FormatException(
             '${p.basename(xmlPath)}, строка ${row.lineNumber}: '
@@ -184,14 +217,15 @@ class GarStagingReader {
 
   List<String> _findXmlPaths(
     PreparedImport prepared,
-    bool Function(String baseName) matches,
-  ) {
+    bool Function(String baseName) matches, {
+    bool required = true,
+  }) {
     final matchesFound =
         prepared.recordFiles.keys
             .where((path) => matches(p.basename(path).toUpperCase()))
             .toList(growable: false)
           ..sort();
-    if (matchesFound.isEmpty) {
+    if (required && matchesFound.isEmpty) {
       throw const FormatException(
         'В подготовленном выпуске не найден обязательный XML-набор ГАР.',
       );
@@ -207,6 +241,11 @@ class GarStagingReader {
       name == 'AS_ADM_HIERARCHY.XML' ||
       RegExp(r'^AS_ADM[.]HIERARCHY_[0-9]{8}_').hasMatch(name) ||
       RegExp(r'^AS_ADM_HIERARCHY_[0-9]{8}_').hasMatch(name);
+
+  bool _isMunicipalHierarchyFile(String name) =>
+      name == 'AS_MUN_HIERARCHY.XML' ||
+      RegExp(r'^AS_MUN[.]HIERARCHY_[0-9]{8}_').hasMatch(name) ||
+      RegExp(r'^AS_MUN_HIERARCHY_[0-9]{8}_').hasMatch(name);
 }
 
 class _StagedRecord {

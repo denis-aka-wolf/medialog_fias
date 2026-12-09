@@ -43,12 +43,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.drag(
-      find.byType(ListView).last,
-      const Offset(0, -900),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(find.text('Локальный классификатор'), findsOneWidget);
     expect(find.text('Автоматическое обновление'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
@@ -65,6 +59,13 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    await tester.drag(
+      find.byType(ListView).last,
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -87,8 +88,6 @@ void main() {
     await tester.tap(find.text('Муниципальная'));
     await tester.pumpAndSettle();
     expect(find.text('Административная'), findsOneWidget);
-    await tester.ensureVisible(find.text('Загружать квартиры (AS_APARTMENTS)'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Административная'));
     await tester.pumpAndSettle();
     expect(find.text('Административная'), findsOneWidget);

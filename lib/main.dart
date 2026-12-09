@@ -2223,19 +2223,31 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     try {
       final result = await Process.run(
         'powershell.exe',
-        ['-NoLogo', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', script],
+        [
+          '-NoLogo',
+          '-NoProfile',
+          '-STA',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          script,
+        ],
       );
       if (result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty) {
         _dataDirectoryController.text = result.stdout.toString().trim();
       } else if (result.exitCode != 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось выбрать каталог: ${result.stderr}')),
+          SnackBar(
+            content: Text('Не удалось выбрать каталог: ${result.stderr}'),
+          ),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось открыть выбор каталога: $error')),
+          SnackBar(
+            content: Text('Не удалось открыть выбор каталога: $error'),
+          ),
         );
       }
     }
@@ -2265,7 +2277,8 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     decoration: const InputDecoration(
                       labelText: 'Путь к каталогу',
                       border: OutlineInputBorder(),
-                      helperText: 'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
+                      helperText:
+                          'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
                     ),
                   ),
                 ),
@@ -2412,10 +2425,10 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               widget.initialSettings.copyWith(
                 dataDirectory: directory.absolute.path,
                 loadAdr: _loadAdr,
-            useFiac: _useFiac,
-            loadApartments: _loadApartments,
-            hierarchyKind: _hierarchyKind,
-            backupMode: _backupMode,
+                useFiac: _useFiac,
+                loadApartments: _loadApartments,
+                hierarchyKind: _hierarchyKind,
+                backupMode: _backupMode,
                 loggingLevel: _loggingLevel,
               ),
             );

@@ -57,7 +57,25 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   bool _scanning = false;
 
   bool get _busy =>
-      _checking || _downloading || _fullDownloading || _processing || _installing || _scheduleBusy;
+      _checking ||
+      _downloading ||
+      _fullDownloading ||
+      _processing ||
+      _installing ||
+      _scheduleBusy;
+
+  bool get _hasNewerRelease {
+    final latest = _latestRelease;
+    if (latest == null) return false;
+    if (latest.isDelta && latest.fullDownloadUri == null) return false;
+    final current = _currentReleaseId;
+    if (current == null) return true;
+    final latestId = BigInt.tryParse(latest.id);
+    final currentId = BigInt.tryParse(current);
+    return latestId != null && currentId != null
+        ? latestId > currentId
+        : latest.id != current;
+  }
 
   @override
   void initState() {
@@ -229,6 +247,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await lockHandle.lock(FileLock.exclusive);
       lockAcquired = true;
       _logOperation('Блокировка получена.');
+      await _loadCurrentVersion(root);
 
       final catalog = FiasReleaseCatalogClient();
       _setInstallPhase('Повторная проверка каталога ФНС');
@@ -1291,9 +1310,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 label: const Text('Проверить обновления'),
               ),
               FilledButton.tonalIcon(
-                onPressed: _busy ||
-                        _latestRelease == null ||
-                        _latestRelease!.id == _currentReleaseId
+                onPressed: _busy || !_hasNewerRelease
                     ? null
                     : _installLatestRelease,
                 icon: const Icon(Icons.download_done),

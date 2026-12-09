@@ -1091,7 +1091,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   static String? _appendWarning(String? current, String? next) {
     if (next == null || next.isEmpty) return current;
     if (current == null || current.isEmpty) return next;
-    return '$current\\n$next';
+    return '$current\n$next';
   }
 
   static String _formatCount(int value) {

@@ -103,11 +103,11 @@ class AppSettingsService {
     if (!await hasSavedSettings) {
       // FIAC is opt-in. On first configuration, schedule cleanup so an
       // existing Medialog database cannot retain an unnoticed old FIAC copy.
-      if (!settings.useFiac || settings.removeKladr) {
-        effective = settings.copyWith(
-          fiacCleanupPending: !settings.useFiac,
-          kladrCleanupPending: settings.removeKladr,
-        );
+      if (!settings.useFiac) {
+        effective = effective.copyWith(fiacCleanupPending: true);
+      }
+      if (settings.removeKladr) {
+        effective = effective.copyWith(kladrCleanupPending: true);
       }
     } else {
       final previous = await load();

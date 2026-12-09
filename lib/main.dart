@@ -253,7 +253,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             saved = await _settingsService.load();
             warning = _appendWarning(
               warning,
-              'KLADR очищен: удалено строк ${_formatCount(cleared.deletedRows)}.',
+              cleared.tableExists
+                  ? 'KLADR очищен: удалено строк ${_formatCount(cleared.deletedRows)}.'
+                  : 'Таблица dbo.KLADR отсутствует, очистка не требовалась.',
             );
           } catch (error) {
             warning = _appendWarning(
@@ -419,8 +421,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             final clearResult = await MssqlKladrMaintenanceService(db).clear();
             await _settingsService.markKladrCleanupCompleted();
             appSettings = await _settingsService.load();
-            kladrWarning =
-                'KLADR очищен: удалено строк ${_formatCount(clearResult.deletedRows)}.';
+            kladrWarning = clearResult.tableExists
+                ? 'KLADR очищен: удалено строк ${_formatCount(clearResult.deletedRows)}.'
+                : 'Таблица dbo.KLADR отсутствует, очистка не требовалась.';
           } catch (error) {
             kladrWarning =
                 'Очистка KLADR не выполнена. Запрос сохранён и будет предложен снова. $error';

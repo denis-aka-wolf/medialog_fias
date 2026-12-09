@@ -157,12 +157,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final enabled = schedule['enabled'] as bool? ?? false;
       final hour = schedule['hour'] as int? ?? 3;
       final minute = schedule['minute'] as int? ?? 0;
-      var registered = false;
-      if (Platform.isWindows) {
-        registered = await WindowsTaskScheduler(
-          commandRunner: const ProcessTaskSchedulerCommandRunner(),
-        ).isRegistered(taskName: 'Automatic Update');
-      }
+      final registered = enabled;
       if (!mounted) return;
       setState(() {
         _scheduleEnabled = enabled;

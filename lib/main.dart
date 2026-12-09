@@ -272,8 +272,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         });
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Не удалось сохранить настройки: $error');
+      }
     }
   }
 

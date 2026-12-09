@@ -38,6 +38,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   MssqlAddressDataDiagnostics? _diagnostics;
   List<AddressTableStorageSummary> _tableInventory = [];
   List<AddressDuplicateRecord> _duplicates = [];
+  final Map<String, Future<AddressDuplicateUsageSummary>> _duplicateUsageFutures = {};
   List<AddressUnmatchedRecord> _unmatched = [];
   bool _duplicatesLoaded = false;
   bool _unmatchedLoaded = false;
@@ -340,6 +341,73 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       if (mounted && identical(_diagnostics, service)) {
         setState(() => _inventoryLoading = false);
       }
+    }
+  }
+
+  Future<AddressDuplicateUsageSummary> _duplicateUsage(
+    AddressDuplicateRecord record,
+  ) {
+    final key = '${record.tableName}:${record.recordId}';
+    return _duplicateUsageFutures.putIfAbsent(
+      key,
+      () => _diagnostics!.loadDuplicateUsages(
+        tableName: record.tableName,
+        recordId: record.recordId,
+      ),
+    );
+  }
+
+  Future<void> _deleteDuplicateRecord(AddressDuplicateRecord record) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить запись?'),
+        content: Text(
+          'Будет удалена запись «${record.name ?? 'Без названия'}» '
+          'из таблицы ${record.tableName}, внутренний ID ${record.recordId}. '
+          'Проверка использований по RM_LINKS будет выполнена повторно.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final service = _diagnostics;
+    if (service == null) return;
+    final usageKey = '${record.tableName}:${record.recordId}';
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await service.deleteUnusedDuplicateRecord(
+        tableName: record.tableName,
+        recordId: record.recordId,
+      );
+      _duplicateUsageFutures.remove(usageKey);
+      await _fetchDuplicates(service, reset: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Запись удалена.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить запись: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -792,23 +860,106 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         ),
                         children: [
                           for (final record in group.records)
-                            ListTile(
-                              dense: true,
-                              leading: const Icon(Icons.fiber_manual_record),
-                              title: Text(record.name ?? 'Без названия'),
-                              subtitle: Text(
-                                'ID ${record.recordId} · '
-                                'AOGUID ${record.aoguid ?? '—'} · '
-                                'OBJECTID ${record.objectId ?? '—'}',
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
                               ),
-                              trailing: IconButton(
-                                tooltip: 'Копировать ID записи',
-                                icon: const Icon(Icons.content_copy),
-                                onPressed: () => Clipboard.setData(
-                                  ClipboardData(
-                                    text: record.recordId.toString(),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.fiber_manual_record),
+                                    title: Text(record.name ?? 'Без названия'),
+                                    subtitle: Text(
+                                      'ID ${record.recordId} · '
+                                      'AOGUID ${record.aoguid ?? '—'} · '
+                                      'OBJECTID ${record.objectId ?? '—'}',
+                                    ),
+                                    trailing: IconButton(
+                                      tooltip: 'Копировать ID записи',
+                                      icon: const Icon(Icons.content_copy),
+                                      onPressed: () => Clipboard.setData(
+                                        ClipboardData(
+                                          text: record.recordId.toString(),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  FutureBuilder<AddressDuplicateUsageSummary>(
+                                    future: _duplicateUsage(record),
+                                    builder: (context, snapshot) {
+                                      if (snapshot.connectionState ==
+                                          ConnectionState.waiting) {
+                                        return const Padding(
+                                          padding: EdgeInsets.only(left: 44),
+                                          child: LinearProgressIndicator(),
+                                        );
+                                      }
+                                      if (snapshot.hasError) {
+                                        return Padding(
+                                          padding: const EdgeInsets.only(left: 44),
+                                          child: Text(
+                                            'Не удалось проверить использования: ${snapshot.error}',
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.error,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      final usage = snapshot.data!;
+                                      if (usage.canDelete) {
+                                        return Padding(
+                                          padding: const EdgeInsets.only(left: 44),
+                                          child: Row(
+                                            children: [
+                                              const Expanded(
+                                                child: Text(
+                                                  'Использований по RM_LINKS не найдено. Запись можно удалить.',
+                                                ),
+                                              ),
+                                              FilledButton.tonalIcon(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () => _deleteDuplicateRecord(record),
+                                                icon: const Icon(Icons.delete_outline),
+                                                label: const Text('Удалить'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 44,
+                                          bottom: 8,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Найдено использований: ${_formatCount(usage.totalUsageCount)}',
+                                              style: Theme.of(context).textTheme.titleSmall,
+                                            ),
+                                            for (final item in usage.usages)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 3),
+                                                child: Text(
+                                                  '${item.tableName} · RM_TABLES_ID: '
+                                                  '${item.rmTablesIds.join(', ')} · '
+                                                  '${item.keyField}: '
+                                                  '${_formatCount(item.usageCount)}',
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const Divider(height: 16),
+                                ],
                               ),
                             ),
                           Align(

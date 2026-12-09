@@ -14,6 +14,7 @@ void main() {
       required String parentObjectId,
       int duplicateCount = 1,
       bool isDelta = false,
+      bool duplicateRecordId = false,
     }) async {
       const addressXml = 'GAR/AS_ADDR_OBJ.XML';
       const hierarchyXml = 'GAR/AS_ADM_HIERARCHY.XML';
@@ -51,11 +52,17 @@ void main() {
       };
       final addressRecords = List.generate(
         duplicateCount,
-        (index) => {...addressRecord, 'ID': '${index + 1}'},
+        (index) => {
+          ...addressRecord,
+          'ID': duplicateRecordId ? '1' : '${index + 1}',
+        },
       );
       final hierarchyRecords = List.generate(
         duplicateCount,
-        (_) => hierarchyRecord,
+        (index) => {
+          ...hierarchyRecord,
+          'ID': duplicateRecordId ? '10' : '${index + 10}',
+        },
       );
       final lineSeparator = String.fromCharCode(10);
       await addressFile.writeAsString(
@@ -152,6 +159,30 @@ void main() {
         );
       },
     );
+
+    test('отклоняет повторяющиеся ID записей, но не повторы OBJECTID', () async {
+      final prepared = await prepare(
+        objectId: '123',
+        parentObjectId: '0',
+        duplicateCount: 2,
+        duplicateRecordId: true,
+      );
+
+      final report = await const GarPackageValidator().validate(prepared);
+
+      expect(report.isValid, isFalse);
+      expect(report.duplicateAddressRecordIds, 1);
+      expect(report.duplicateAdministrativeHierarchyRecordIds, 1);
+      expect(
+        report.errors.any((error) => error.contains('AS_ADDR_OBJ.XML') &&
+            error.contains('ключей ID')),
+        isTrue,
+      );
+      expect(
+        report.errors.any((error) => error.contains('AS_ADM.HIERARCHY')),
+        isTrue,
+      );
+    });
 
     test('диагностирует отсутствующего родителя в полном выпуске', () async {
       final prepared = await prepare(objectId: '123', parentObjectId: '999');

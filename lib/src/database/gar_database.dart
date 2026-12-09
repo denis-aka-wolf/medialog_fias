@@ -4,7 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 /// Версия схемы локального хранилища ГАР.
-const int garDatabaseSchemaVersion = 1;
+const int garDatabaseSchemaVersion = 2;
 
 /// Открытая локальная база классификатора ГАР.
 class GarDatabase {
@@ -37,8 +37,35 @@ class GarDatabase {
   /// Открывает базу в стандартном подкаталоге каталога данных приложения.
   ///
   /// Фактический путь: <dataDirectory>/classifier/gar.sqlite.
-  factory GarDatabase.openInDataDirectory(Directory dataDirectory) =>
-      GarDatabase.open(p.join(dataDirectory.path, 'classifier', 'gar.sqlite'));
+  factory GarDatabase.openInDataDirectory(Directory dataDirectory) {
+    final classifierDirectory = Directory(
+      p.join(dataDirectory.path, 'classifier'),
+    );
+    _restorePreviousDatabaseIfNeeded(classifierDirectory);
+    return GarDatabase.open(p.join(classifierDirectory.path, 'gar.sqlite'));
+  }
+
+  static void _restorePreviousDatabaseIfNeeded(Directory classifierDirectory) {
+    final active = File(p.join(classifierDirectory.path, 'gar.sqlite'));
+    if (active.existsSync()) return;
+
+    final backups = Directory(
+      p.join(classifierDirectory.path, 'backups'),
+    );
+    if (!backups.existsSync()) return;
+
+    final candidates = backups
+        .listSync()
+        .whereType<File>()
+        .where((file) => p.basename(file.path).startsWith('gar_') &&
+            p.extension(file.path).toLowerCase() == '.sqlite')
+        .toList()
+      ..sort((left, right) => right.path.compareTo(left.path));
+    if (candidates.isNotEmpty) {
+      classifierDirectory.createSync(recursive: true);
+      candidates.first.renameSync(active.path);
+    }
+  }
 
   /// Создаёт временную базу в памяти, преимущественно для тестов.
   factory GarDatabase.openInMemory() {
@@ -177,6 +204,12 @@ class GarDatabase {
       transaction(() {
         _createVersionOne();
         _database.execute('PRAGMA user_version = 1');
+      });
+    }
+    if (currentVersion <= 1) {
+      transaction(() {
+        _createVersionTwo();
+        _database.execute('PRAGMA user_version = 2');
       });
     }
   }
@@ -323,6 +356,45 @@ class GarDatabase {
       ''',
       [DateTime.now().toUtc().toIso8601String()],
     );
+  }
+
+  void _createVersionTwo() {
+    _database.execute('''
+      CREATE TABLE gar_family_records (
+        release_id TEXT NOT NULL,
+        family TEXT NOT NULL,
+        source_path TEXT NOT NULL,
+        row_number INTEGER NOT NULL,
+        record_id TEXT,
+        object_id TEXT,
+        parent_object_id TEXT,
+        attributes_json TEXT NOT NULL,
+        PRIMARY KEY (release_id, source_path, row_number),
+        FOREIGN KEY (release_id) REFERENCES gar_releases(release_id)
+          ON DELETE CASCADE
+      )
+    ''');
+    _database.execute(
+      'CREATE INDEX idx_gar_family_records_family '
+      'ON gar_family_records(family, record_id)',
+    );
+    _database.execute(
+      'CREATE INDEX idx_gar_family_records_object '
+      'ON gar_family_records(family, object_id)',
+    );
+    _database.execute(
+      'CREATE INDEX idx_gar_family_records_parent '
+      'ON gar_family_records(family, parent_object_id)',
+    );
+  }
+
+  /// Принудительно сбрасывает WAL перед закрытием файла-кандидата.
+  void checkpointAndClose() {
+    _ensureOpen();
+    if (path != ':memory:') {
+      _database.select('PRAGMA wal_checkpoint(TRUNCATE)');
+    }
+    close();
   }
 
   void _ensureOpen() {

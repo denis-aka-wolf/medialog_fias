@@ -49,6 +49,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _unmatchedLoading = false;
   bool _inventoryLoading = false;
   bool _busy = false;
+  bool _useFiac = false;
+  bool _fiacCleanupPending = false;
   String? _error;
   String? _duplicatesError;
   String? _unmatchedError;
@@ -159,6 +161,31 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     if (result != null) await _connect(result);
   }
 
+  Future<bool> _confirmFiacCleanup() async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Очистить отключённый FIAC?'),
+          content: const Text(
+            'Использование FIAC выключено. Все данные из таблиц FIAC_* '
+            'будут удалены. После очистки приложение не будет обращаться '
+            'к FIAC, пока этот режим снова не включат.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Пока не очищать'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Очистить FIAC'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _connect(_ConnectionFormResult result) async {
     setState(() {
       _busy = true;
@@ -168,7 +195,36 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     try {
       await db.connect();
       await db.testConnection();
-      final schema = await MedialogSchemaInspector(db).inspect();
+
+      final saveWarning = await _saveConnection(result, _settingsService);
+      var appSettings = await _settingsService.load();
+      String? fiacWarning;
+
+      if (appSettings.fiacCleanupPending) {
+        final confirmed = mounted && await _confirmFiacCleanup();
+        if (confirmed) {
+          try {
+            final clearResult = await MssqlFiacMaintenanceService(db).clear();
+            await _settingsService.markFiacCleanupCompleted();
+            appSettings = await _settingsService.load();
+            fiacWarning =
+                'FIAC очищен: таблиц ${clearResult.clearedTableCount}, '
+                'удалено строк ${_formatCount(clearResult.totalDeleted)}.';
+          } catch (error) {
+            fiacWarning =
+                'FIAC отключён и не используется, но очистка не выполнена. '
+                'Запрос на очистку сохранён и будет предложен снова. $error';
+          }
+        } else {
+          fiacWarning =
+              'FIAC отключён и не используется. Очистка данных отложена; '
+              'приложение предложит её при следующем подключении.';
+        }
+      }
+
+      final schema = await MedialogSchemaInspector(db).inspect(
+        includeFiac: appSettings.isFiacAvailable,
+      );
       if (schema.missingTables.isNotEmpty || schema.missingColumns.isNotEmpty) {
         final missing = <String>[
           ...schema.missingTables.map((v) => 'Таблица: $v'),
@@ -178,8 +234,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ];
         throw StateError('Схема базы не подходит:\n${missing.join('\n')}');
       }
-      final service = MssqlAddressDataDiagnostics(db);
-      final saveWarning = await _saveConnection(result, _settingsService);
+      final service = MssqlAddressDataDiagnostics(
+        db,
+        useFiac: appSettings.isFiacAvailable,
+      );
       final old = _database;
       _database = db;
       _diagnostics = service;
@@ -193,10 +251,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicatesLoaded = false;
       _unmatchedLoaded = false;
       _duplicatesLoading = true;
-      _unmatchedLoading = true;
+      _unmatchedLoading = appSettings.isFiacAvailable;
       _duplicatesError = null;
       _unmatchedError = null;
       _inventoryLoading = true;
+      _useFiac = appSettings.isFiacAvailable;
+      _fiacCleanupPending = appSettings.fiacCleanupPending;
       _tabs.index = 0;
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
@@ -206,6 +266,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           _busy = false;
           _error =
               saveWarning ??
+              fiacWarning ??
               (db.usedLegacyTlsLogin
                   ? 'Подключение установлено в режиме совместимости со старым '
                         'SQL Server. Для входа использован TLS 1.0 и устаревший '
@@ -664,7 +725,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ),
         ],
         const SizedBox(height: 16),
-        for (final group in addressTableGroups) ...[
+        for (final group in addressTableGroups)
+          if (_useFiac || group.name != 'Внутренние ФИАС') ...[
           Text(
             '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
             style: Theme.of(context).textTheme.titleLarge,
@@ -1088,6 +1150,21 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Widget _unmatchedTab() {
+    if (!_useFiac) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            _fiacCleanupPending
+                ? 'FIAC отключён. Его данные ещё не очищены, но приложение '
+                    'не использует их. Подтвердите очистку при подключении.'
+                : 'FIAC отключён и не используется. Чтобы анализировать '
+                    'несопоставленные адреса, включите FIAC в настройках.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
     final rows = _filteredUnmatched;
     return Column(
       children: [

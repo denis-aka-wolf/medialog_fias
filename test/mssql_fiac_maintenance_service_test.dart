@@ -4,10 +4,7 @@ import 'package:medialog_fias/medialog_fias.dart';
 void main() {
   test('FIAC cleanup allowlist contains exactly the seven FIAC tables', () {
     expect(MssqlFiacMaintenanceService.fiacTables, hasLength(7));
-    expect(
-      MssqlFiacMaintenanceService.fiacTables.toSet(),
-      hasLength(7),
-    );
+    expect(MssqlFiacMaintenanceService.fiacTables.toSet(), hasLength(7));
     expect(
       MssqlFiacMaintenanceService.fiacTables,
       containsAll(const [

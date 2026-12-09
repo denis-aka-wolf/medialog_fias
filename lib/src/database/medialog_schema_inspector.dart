@@ -59,10 +59,9 @@ class MedialogSchemaInspector {
     'FIAC_SOCRBASE',
   };
 
-  static List<String> tablesFor({required bool includeFiac}) =>
-      requiredTables
-          .where((table) => includeFiac || !fiacTables.contains(table))
-          .toList(growable: false);
+  static List<String> tablesFor({required bool includeFiac}) => requiredTables
+      .where((table) => includeFiac || !fiacTables.contains(table))
+      .toList(growable: false);
 
   /// Минимальные поля, на наличие которых опираются анализ схемы и
   /// последующий импорт. Неизвестные и пользовательские поля не проверяются.

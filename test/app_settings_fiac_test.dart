@@ -62,30 +62,34 @@ void main() {
       }
     });
 
-    test('legacy settings without FIAC option request a one-time cleanup',
-        () async {
-      final file = File(
-        '${temporaryDirectory.path}/${AppSettingsService.settingsFileName}',
-      );
-      await temporaryDirectory.create(recursive: true);
-      await file.writeAsString('{"sqlServer":"legacy-server"}');
+    test(
+      'legacy settings without FIAC option request a one-time cleanup',
+      () async {
+        final file = File(
+          '${temporaryDirectory.path}/${AppSettingsService.settingsFileName}',
+        );
+        await temporaryDirectory.create(recursive: true);
+        await file.writeAsString('{"sqlServer":"legacy-server"}');
 
-      final settings = await service.load();
+        final settings = await service.load();
 
-      expect(settings.sqlServer, 'legacy-server');
-      expect(settings.useFiac, isFalse);
-      expect(settings.fiacCleanupPending, isTrue);
-    });
+        expect(settings.sqlServer, 'legacy-server');
+        expect(settings.useFiac, isFalse);
+        expect(settings.fiacCleanupPending, isTrue);
+      },
+    );
 
-    test('first-time opt-out schedules cleanup of pre-existing FIAC data',
-        () async {
-      await service.save(const AppSettings(useFiac: false));
+    test(
+      'first-time opt-out schedules cleanup of pre-existing FIAC data',
+      () async {
+        await service.save(const AppSettings(useFiac: false));
 
-      final settings = await service.load();
-      expect(settings.useFiac, isFalse);
-      expect(settings.fiacCleanupPending, isTrue);
-      expect(settings.isFiacAvailable, isFalse);
-    });
+        final settings = await service.load();
+        expect(settings.useFiac, isFalse);
+        expect(settings.fiacCleanupPending, isTrue);
+        expect(settings.isFiacAvailable, isFalse);
+      },
+    );
 
     test('disabling previously enabled FIAC schedules cleanup', () async {
       await service.save(const AppSettings(useFiac: true));
@@ -102,22 +106,26 @@ void main() {
       await service.save(const AppSettings(useFiac: true));
       await service.save(const AppSettings(useFiac: false));
 
-      await service.save((await service.load()).copyWith(loggingLevel: 'error'));
+      await service.save(
+        (await service.load()).copyWith(loggingLevel: 'error'),
+      );
 
       expect((await service.load()).fiacCleanupPending, isTrue);
     });
 
-    test('cleanup marker is cleared only after explicit acknowledgement',
-        () async {
-      await service.save(const AppSettings(useFiac: true));
-      await service.save(const AppSettings(useFiac: false));
+    test(
+      'cleanup marker is cleared only after explicit acknowledgement',
+      () async {
+        await service.save(const AppSettings(useFiac: true));
+        await service.save(const AppSettings(useFiac: false));
 
-      await service.markFiacCleanupCompleted();
+        await service.markFiacCleanupCompleted();
 
-      final settings = await service.load();
-      expect(settings.fiacCleanupPending, isFalse);
-      expect(settings.isFiacAvailable, isFalse);
-    });
+        final settings = await service.load();
+        expect(settings.fiacCleanupPending, isFalse);
+        expect(settings.isFiacAvailable, isFalse);
+      },
+    );
 
     test('re-enabling FIAC does not bypass a pending cleanup', () async {
       await service.save(const AppSettings(useFiac: true));

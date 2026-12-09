@@ -73,12 +73,14 @@ class MssqlFiacMaintenanceService {
       ''');
 
       if (foreignKeys.isNotEmpty) {
-        final descriptions = foreignKeys.map((row) {
-          final source = '${row['parent_schema']}.${row['parent_table']}';
-          final target = row['referenced_table']?.toString() ?? 'FIAC';
-          final name = row['foreign_key_name']?.toString() ?? 'unknown';
-          return '$source -> $target ($name)';
-        }).join('; ');
+        final descriptions = foreignKeys
+            .map((row) {
+              final source = '${row['parent_schema']}.${row['parent_table']}';
+              final target = row['referenced_table']?.toString() ?? 'FIAC';
+              final name = row['foreign_key_name']?.toString() ?? 'unknown';
+              return '$source -> $target ($name)';
+            })
+            .join('; ');
         throw StateError(
           'Очистка FIAC отменена: на таблицы FIAC ссылаются внешние ключи. '
           'Сначала требуется отдельная проверка зависимостей: $descriptions',
@@ -112,7 +114,9 @@ class MssqlFiacMaintenanceService {
 
       return FiacClearResult(
         clearedRowCounts: counts,
-        missingTables: fiacTables.where((table) => !existing.contains(table)).toList(),
+        missingTables: fiacTables
+            .where((table) => !existing.contains(table))
+            .toList(),
       );
     });
   }

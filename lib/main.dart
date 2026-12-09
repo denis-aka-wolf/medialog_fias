@@ -173,14 +173,15 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
 
     final db = _database;
     if (updated.useFiac && db != null) {
-      final schema = await MedialogSchemaInspector(db).inspect(
-        includeFiac: true,
-      );
+      final schema = await MedialogSchemaInspector(db)
+          .inspect(includeFiac: true);
       final missingFiacTables = schema.missingTables
           .where(MedialogSchemaInspector.fiacTables.contains)
           .toList();
       final missingFiacColumns = schema.missingColumns.entries
-          .where((entry) => MedialogSchemaInspector.fiacTables.contains(entry.key))
+          .where(
+            (entry) => MedialogSchemaInspector.fiacTables.contains(entry.key),
+          )
           .toList();
       if (missingFiacTables.isNotEmpty || missingFiacColumns.isNotEmpty) {
         final details = <String>[
@@ -191,7 +192,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ];
         if (mounted) {
           setState(() {
-            _error = 'Нельзя включить FIAC. Схема неполная:\n'
+            _error =
+                'Нельзя включить FIAC. Схема неполная:\n'
                 '${details.join('\n')}';
           });
         }
@@ -227,9 +229,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       }
 
       if (db != null) {
-        final schema = await MedialogSchemaInspector(db).inspect(
-          includeFiac: saved.isFiacAvailable,
-        );
+        final schema = await MedialogSchemaInspector(db)
+            .inspect(includeFiac: saved.isFiacAvailable);
         if (schema.missingTables.isNotEmpty ||
             schema.missingColumns.isNotEmpty) {
           throw StateError(
@@ -271,7 +272,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = 'Не удалось сохранить настройки: $error');
+      if (mounted)
+        setState(() => _error = 'Не удалось сохранить настройки: $error');
     }
   }
 
@@ -339,9 +341,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         }
       }
 
-      final schema = await MedialogSchemaInspector(db).inspect(
-        includeFiac: appSettings.isFiacAvailable,
-      );
+      final schema = await MedialogSchemaInspector(db)
+          .inspect(includeFiac: appSettings.isFiacAvailable);
       if (schema.missingTables.isNotEmpty || schema.missingColumns.isNotEmpty) {
         final missing = <String>[
           ...schema.missingTables.map((v) => 'Таблица: $v'),
@@ -828,7 +829,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             ),
             _overviewMetric(
               'Таблиц найдено',
-              _inventoryLoading ? 'Загрузка…' : '$existingTables из ${_useFiac ? 17 : 10}',
+              _inventoryLoading
+                  ? 'Загрузка…'
+                  : '$existingTables из ${_useFiac ? 17 : 10}',
               Icons.storage_outlined,
             ),
           ],
@@ -849,47 +852,51 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         const SizedBox(height: 16),
         for (final group in addressTableGroups)
           if (_useFiac || group.name != 'Внутренние ФИАС') ...[
-          Text(
-            '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 4),
-          if (group.name == 'Внутренние ФИАС')
-            const Text(
-              'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
-            )
-          else if (group.name == 'Резервные таблицы')
-            const Text(
-              'Рекомендуется очистить и не использовать. При необходимости '
-              'перезаполните справочники из ПО Medialog ФИАС.',
+            Text(
+              '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const spacing = 10.0;
-              final columns = ((constraints.maxWidth + spacing) / 220)
-                  .floor()
-                  .clamp(1, group.tables.length);
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: group.tables.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: spacing,
-                  mainAxisSpacing: spacing,
-                  mainAxisExtent: 112,
-                ),
-                itemBuilder: (context, index) {
-                  final tableName = group.tables[index];
-                  final storage = inventoryByTable[tableName];
-                  return _tableCard(tableName, storage?.rowCount ?? 0, storage);
-                },
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-        ],
+            const SizedBox(height: 4),
+            if (group.name == 'Внутренние ФИАС')
+              const Text(
+                'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
+              )
+            else if (group.name == 'Резервные таблицы')
+              const Text(
+                'Рекомендуется очистить и не использовать. При необходимости '
+                'перезаполните справочники из ПО Medialog ФИАС.',
+              ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const spacing = 10.0;
+                final columns = ((constraints.maxWidth + spacing) / 220)
+                    .floor()
+                    .clamp(1, group.tables.length);
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: group.tables.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: spacing,
+                    mainAxisSpacing: spacing,
+                    mainAxisExtent: 112,
+                  ),
+                  itemBuilder: (context, index) {
+                    final tableName = group.tables[index];
+                    final storage = inventoryByTable[tableName];
+                    return _tableCard(
+                      tableName,
+                      storage?.rowCount ?? 0,
+                      storage,
+                    );
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 18),
+          ],
       ],
     );
   }
@@ -1279,9 +1286,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           child: Text(
             _fiacCleanupPending
                 ? 'FIAC отключён. Его данные ещё не очищены, но приложение '
-                    'не использует их. Подтвердите очистку при подключении.'
+                      'не использует их. Подтвердите очистку при подключении.'
                 : 'FIAC отключён и не используется. Чтобы анализировать '
-                    'несопоставленные адреса, включите FIAC в настройках.',
+                      'несопоставленные адреса, включите FIAC в настройках.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -1394,7 +1401,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                   return Text(
                                     'Не удалось проверить использования: ${snapshot.error}',
                                     style: TextStyle(
-                                      color: Theme.of(context).colorScheme.error,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error,
                                     ),
                                   );
                                 }
@@ -1422,7 +1431,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                   children: [
                                     Text(
                                       'Всего использований: ${_formatCount(usage.totalUsageCount)}',
-                                      style: Theme.of(context).textTheme.titleSmall,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
                                     ),
                                     for (final item in usage.usages)
                                       Padding(
@@ -2225,9 +2236,8 @@ class _ApplicationSettingsDialogState
                   child: Text('Административная'),
                 ),
               ],
-              onChanged: (value) => setState(
-                () => _hierarchyKind = value ?? 'municipal',
-              ),
+              onChanged: (value) =>
+                  setState(() => _hierarchyKind = value ?? 'municipal'),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -2250,9 +2260,8 @@ class _ApplicationSettingsDialogState
                   child: Text('Резервная копия SQL Server'),
                 ),
               ],
-              onChanged: (value) => setState(
-                () => _backupMode = value ?? 'none',
-              ),
+              onChanged: (value) =>
+                  setState(() => _backupMode = value ?? 'none'),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -2263,12 +2272,17 @@ class _ApplicationSettingsDialogState
               ),
               items: const [
                 DropdownMenuItem(value: 'error', child: Text('Только ошибки')),
-                DropdownMenuItem(value: 'info', child: Text('Подробный журнал')),
-                DropdownMenuItem(value: 'none', child: Text('Не сохранять журнал')),
+                DropdownMenuItem(
+                  value: 'info',
+                  child: Text('Подробный журнал'),
+                ),
+                DropdownMenuItem(
+                  value: 'none',
+                  child: Text('Не сохранять журнал'),
+                ),
               ],
-              onChanged: (value) => setState(
-                () => _loggingLevel = value ?? 'info',
-              ),
+              onChanged: (value) =>
+                  setState(() => _loggingLevel = value ?? 'info'),
             ),
             const SizedBox(height: 8),
             CheckboxListTile(

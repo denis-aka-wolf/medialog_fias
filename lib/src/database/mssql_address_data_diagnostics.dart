@@ -1,4 +1,5 @@
 import 'mssql_database.dart';
+import 'sql_server_bridge_client.dart' show MssqlSession;
 
 /// Таблица прикладного адресного классификатора.
 class AddressClassifierTable {
@@ -243,9 +244,7 @@ class _DuplicateUsageMetadata {
 }
 
 /// Диагностика прикладных адресных таблиц относительно FIAC_ADDROBJ.
-///
-/// Сервис не выполняет INSERT, UPDATE или DELETE. Все имена таблиц и столбцов
-/// берутся только из внутреннего белого списка.
+/// Имена таблиц и столбцов для динамических запросов проверяются по схеме dbo.
 class MssqlAddressDataDiagnostics {
   MssqlAddressDataDiagnostics(this.database);
 

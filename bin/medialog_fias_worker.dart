@@ -34,7 +34,7 @@ Future<void> _runOnce() async {
   final settingsService = AppSettingsService();
   GarDatabase? currentDatabase;
   try {
-    final settings = await settingsService.load();
+    await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
     await dataDirectory.create(recursive: true);
 

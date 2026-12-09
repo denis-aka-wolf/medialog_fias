@@ -121,7 +121,7 @@ Future<void> _runOnce() async {
     final downloader = FiasArchiveDownloader(
       catalog: catalog,
       storageDirectory: Directory(
-        '${dataDirectory.path}${Platform.pathSeparator}downloads',
+        '${dataDirectory.path}${Platform.pathSeparator}full_downloads',
       ),
       maxDownloadBytes: 100 * 1024 * 1024 * 1024,
       progress: (received, total) {

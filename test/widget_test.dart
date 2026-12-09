@@ -1,5 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/main.dart';
+import 'package:medialog_fias/medialog_fias.dart';
+
+class _FakeAppSettingsService extends AppSettingsService {
+  @override
+  Future<bool> get hasSavedSettings async => false;
+
+  @override
+  Future<AppSettings> load() async => const AppSettings();
+
+  @override
+  Future<void> save(AppSettings settings) async {}
+}
 
 void main() {
   testWidgets('показывает стартовый экран диагностики', (tester) async {
@@ -49,14 +61,11 @@ void main() {
   });
 
   testWidgets('открывает настройки загрузки и FIAC', (tester) async {
-    await tester.pumpWidget(const MedialogFiasApp());
+    await tester.pumpWidget(
+      MedialogFiasApp(settingsService: _FakeAppSettingsService()),
+    );
 
-    // The settings handler reads settings.json before opening the dialog.
-    // Dispatch the tap in the real-async zone so the file operation can finish.
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Настройки'));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
+    await tester.tap(find.text('Настройки'));
     await tester.pumpAndSettle();
 
     expect(find.text('Настройки загрузки и хранения'), findsOneWidget);

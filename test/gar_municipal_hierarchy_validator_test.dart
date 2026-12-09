@@ -27,14 +27,14 @@ void main() {
           'TYPENAME': 'г.',
           'LEVEL': '4',
           'OPERTYPEID': '1',
-        })}\\n',
+        })}\n',
       );
       await municipalFile.writeAsString(
         '${jsonEncode({
           'OBJECTID': '123',
           'PARENTOBJID': '999',
           'ISACTIVE': '1',
-        })}\\n',
+        })}\n',
       );
       final prepared = PreparedImport(
         directoryPath: directory.path,

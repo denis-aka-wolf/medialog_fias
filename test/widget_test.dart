@@ -52,6 +52,11 @@ void main() {
     await tester.pumpWidget(const MedialogFiasApp());
 
     await tester.tap(find.text('Настройки'));
+    // Loading persisted settings performs real file I/O. Let it complete
+    // outside the widget test's fake-async clock before settling the dialog.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
     await tester.pumpAndSettle();
 
     expect(find.text('Настройки загрузки и хранения'), findsOneWidget);

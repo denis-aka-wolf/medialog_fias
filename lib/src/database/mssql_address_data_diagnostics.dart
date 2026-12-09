@@ -513,7 +513,7 @@ class MssqlAddressDataDiagnostics {
   static bool _isSafeSqlIdentifier(String value) =>
       RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(value);
 
-  /// Сводка по пяти таблицам. COUNT(DISTINCT) не считает NULL, поэтому
+  /// Сводка по доступным таблицам. COUNT(DISTINCT) не считает NULL, поэтому
   /// количество повторных вхождений рассчитывается только среди заполненных
   /// идентификаторов.
   Future<List<AddressTableDiagnosticSummary>> loadSummary() async {

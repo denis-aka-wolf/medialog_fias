@@ -1,6 +1,8 @@
 export 'src/config/app_settings.dart';
 export 'src/config/app_settings_service.dart';
 
+export 'src/database/gar_database.dart';
+export 'src/database/gar_classifier_repository.dart';
 export 'src/database/medialog_schema_inspector.dart';
 export 'src/database/mssql_backup_service.dart';
 export 'src/database/mssql_applied_version_store.dart';

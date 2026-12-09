@@ -72,8 +72,22 @@ void main() {
       expect(WorkerOptions.usage, contains('VPN'));
     });
 
-    test('справка предупреждает о пока отключённом импорте', () {
-      expect(WorkerOptions.usage, contains('не изменяет базу данных'));
+    test('распознаёт команды регистрации и удаления расписания', () {
+      expect(
+        WorkerOptions.parse(const ['--install-schedule']).command,
+        WorkerCommand.installSchedule,
+      );
+      expect(
+        WorkerOptions.parse(const ['--remove-schedule']).command,
+        WorkerCommand.removeSchedule,
+      );
+      expect(WorkerOptions.usage, contains('--install-schedule'));
+      expect(WorkerOptions.usage, contains('--remove-schedule'));
+    });
+
+    test('справка объясняет, что worker пока не синхронизирует Medialog', () {
+      expect(WorkerOptions.usage, contains('ADR/FIAC SQL Server'));
+      expect(WorkerOptions.usage, contains('Дельта-обновления пока не применяются'));
     });
   });
 }

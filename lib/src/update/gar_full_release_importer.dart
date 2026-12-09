@@ -10,6 +10,7 @@ import 'gar_address_object_record.dart';
 import 'gar_administrative_hierarchy_record.dart';
 import 'gar_municipal_hierarchy_record.dart';
 import 'gar_package_manifest.dart';
+import 'gar_package_validator.dart';
 import 'gar_staging_reader.dart';
 import 'update_contracts.dart';
 
@@ -26,14 +27,23 @@ class GarFullReleaseImporter {
 
   Future<GarFullReleaseImportResult> import({
     required PreparedImport prepared,
-    required ImportValidation validation,
+    required ImportValidation structuralValidation,
+    required GarPackageValidationReport validation,
     required Directory dataDirectory,
   }) async {
     if (prepared.release.isDelta) {
       throw StateError('Для дельта-выпуска нужен отдельный обработчик операций.');
     }
+    if (!structuralValidation.isValid) {
+      throw StateError(
+        'Структурная проверка staging не пройдена: ' +
+            structuralValidation.errors.join('; '),
+      );
+    }
     if (!validation.isValid) {
-      throw StateError('Пакет не прошёл проверку: ' + validation.errors.join('; '));
+      throw StateError(
+        'Логическая проверка ГАР не пройдена: ' + validation.errors.join('; '),
+      );
     }
     final manifest = prepared.manifest;
     if (manifest == null || !manifest.isValid) {
@@ -123,7 +133,7 @@ class GarFullReleaseImporter {
         );
       }
       await _recordSourceFiles(db, prepared, runId);
-      _recordWarnings(db, prepared, validation, runId);
+      _recordWarnings(db, prepared, structuralValidation, validation, runId);
 
       final integrity = db.verifyIntegrity();
       if (!integrity.isValid) {
@@ -176,6 +186,7 @@ class GarFullReleaseImporter {
         backupPath: backupPath,
         warnings: [
           ...manifest.warnings,
+          ...structuralValidation.warnings,
           ...validation.warnings,
           'Дополнительные семейства сохранены без семантической обработки.',
         ],
@@ -350,10 +361,15 @@ class GarFullReleaseImporter {
   void _recordWarnings(
     GarDatabase db,
     PreparedImport prepared,
-    ImportValidation validation,
+    ImportValidation structuralValidation,
+    GarPackageValidationReport validation,
     String runId,
   ) {
-    final warnings = [...prepared.manifest!.warnings, ...validation.warnings];
+    final warnings = [
+      ...prepared.manifest!.warnings,
+      ...structuralValidation.warnings,
+      ...validation.warnings,
+    ];
     if (warnings.isEmpty) return;
     db.transaction(() {
       for (final warning in warnings) {

@@ -17,6 +17,7 @@ dependencies:
   ffi: ^2.2.0
   mssql_native: ^0.2.0
   path: ^1.9.1
+  sqlite3: ^3.9.3
   xml: ^7.1.0
 
 dev_dependencies:

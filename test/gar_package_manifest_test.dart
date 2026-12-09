@@ -41,11 +41,13 @@ void main() {
       '01/AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS',
       '02/AS_ADDR_OBJ_20261204_2.xml': 'ADDRESSOBJECTS',
       '01/AS_ADM.HIERARCHY_20261204_1.xml': 'ITEMS',
+      '01/AS_MUN.HIERARCHY_20261204_1.xml': 'ITEMS',
     };
     final records = <String, String>{
       '01/AS_ADDR_OBJ_20261204_1.xml': 'OBJECT',
       '02/AS_ADDR_OBJ_20261204_2.xml': 'OBJECT',
       '01/AS_ADM.HIERARCHY_20261204_1.xml': 'ITEM',
+      '01/AS_MUN.HIERARCHY_20261204_1.xml': 'ITEM',
     };
 
     final manifest = GarPackageManifest.inspect(

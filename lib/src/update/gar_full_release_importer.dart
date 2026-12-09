@@ -117,7 +117,7 @@ class GarFullReleaseImporter {
         final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
         if (_isCore(family)) continue;
         otherFamilyCount += await _importRawFile(
-          db: db, prepared: prepared, runId: runId,
+          db: db, prepared: prepared,
           xmlPath: xmlPath, family: family.name,
         );
       }
@@ -226,7 +226,6 @@ class GarFullReleaseImporter {
   Future<int> _importRawFile({
     required GarDatabase db,
     required PreparedImport prepared,
-    required String runId,
     required String xmlPath,
     required String family,
   }) async {
@@ -328,6 +327,7 @@ class GarFullReleaseImporter {
         throw FormatException('Исходный XML отсутствует или небезопасен: ' + xmlPath);
       }
       final digest = (await sha256.bind(file.openRead()).first).toString();
+      final byteSize = await file.length();
       final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
       db.transaction(() {
         db.database.execute(
@@ -338,7 +338,7 @@ class GarFullReleaseImporter {
           ) VALUES (?, ?, ?, ?, ?, ?, 'valid')
           ''',
           [
-            runId, xmlPath, family.name, file.lengthSync(), digest,
+            runId, xmlPath, family.name, byteSize, digest,
             prepared.rowCounts[xmlPath] ?? 0,
           ],
         );

@@ -27,6 +27,64 @@ Future<void> main(List<String> arguments) async {
     case WorkerCommand.runOnce:
       await _runOnce();
       break;
+    case WorkerCommand.installSchedule:
+      await _installSchedule();
+      break;
+    case WorkerCommand.removeSchedule:
+      await _removeSchedule();
+      break;
+  }
+}
+
+Future<void> _installSchedule() async {
+  if (!Platform.isWindows) {
+    stderr.writeln('Планировщик Windows доступен только в Windows.');
+    exitCode = 64;
+    return;
+  }
+  try {
+    final executable = Platform.resolvedExecutable;
+    final releaseDirectory = Directory(
+      File(executable).parent.parent.path,
+    );
+    final scheduler = WindowsTaskScheduler(
+      commandRunner: const ProcessTaskSchedulerCommandRunner(),
+    );
+    await scheduler.register(
+      WindowsTaskScheduleConfig(
+        executablePath: executable,
+        workingDirectory: releaseDirectory.path,
+        arguments: const ['--scheduled'],
+      ),
+    );
+    stdout.writeln('Задача Medialog FIAS зарегистрирована.');
+    stdout.writeln('Расписание: ежедневно в 03:00.');
+    stdout.writeln('Учётная запись: текущий пользователь Windows.');
+    stdout.writeln(
+      'Задача выполняется при активном сеансе пользователя; '
+      'для работы без входа пользователя потребуется отдельная настройка.',
+    );
+  } catch (error) {
+    stderr.writeln('Не удалось зарегистрировать задачу: $error');
+    exitCode = 1;
+  }
+}
+
+Future<void> _removeSchedule() async {
+  if (!Platform.isWindows) {
+    stderr.writeln('Планировщик Windows доступен только в Windows.');
+    exitCode = 64;
+    return;
+  }
+  try {
+    final scheduler = WindowsTaskScheduler(
+      commandRunner: const ProcessTaskSchedulerCommandRunner(),
+    );
+    await scheduler.unregister(taskName: 'Automatic Update');
+    stdout.writeln('Задача Medialog FIAS удалена.');
+  } catch (error) {
+    stderr.writeln('Не удалось удалить задачу: $error');
+    exitCode = 1;
   }
 }
 

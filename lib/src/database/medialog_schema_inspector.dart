@@ -227,8 +227,9 @@ class MedialogSchemaInspector {
     for (final entry in columns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
       if (selectedProfile == MedialogSchemaProfile.legacy &&
-          entry.key == 'ADR_PLAN_ELEMENT')
+          entry.key == 'ADR_PLAN_ELEMENT') {
         continue;
+      }
       final actual = actualByTable[entry.key] ?? const <String>{};
       final absent =
           entry.value.where((column) => !actual.contains(column)).toList()

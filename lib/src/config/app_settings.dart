@@ -110,7 +110,7 @@ class AppSettings {
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'schemaVersion': 2,
+    'schemaVersion': 3,
     'sqlServer': sqlServer,
     'sqlPort': sqlPort,
     'sqlDatabase': sqlDatabase,

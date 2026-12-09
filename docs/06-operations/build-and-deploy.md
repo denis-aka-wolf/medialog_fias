@@ -136,9 +136,9 @@ flutter build windows --release
 
 ```powershell
 .\out\medialog_fias_vX.Y.Z\desktop\medialog_fias.exe
-.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --help
-.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --version
-.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --check-catalog
+.\out\medialog_fias_vX.Y.Z\medialog_fias_worker.exe --help
+.\out\medialog_fias_vX.Y.Z\medialog_fias_worker.exe --version
+.\out\medialog_fias_vX.Y.Z\medialog_fias_worker.exe --check-catalog
 ```
 
 Режим `--scheduled` выполняет обновление локальной SQLite из полного выпуска.

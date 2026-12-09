@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -2232,7 +2233,10 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           '-Command',
           script,
         ],
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
       );
+      if (!mounted) return;
       if (result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty) {
         _dataDirectoryController.text = result.stdout.toString().trim();
       } else if (result.exitCode != 0 && mounted) {

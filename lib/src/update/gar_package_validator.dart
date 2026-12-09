@@ -66,7 +66,7 @@ class GarPackageValidationReport {
   final int unresolvedMunicipalParentReferenceCount;
 }
 
-/// Проверяет диапазон SQL Server int и диагностирует повторы OBJECTID.
+/// Проверяет диапазон SQL Server int, уникальность ID и диагностирует повторы OBJECTID.
 ///
 /// Проверка потоковая. Для поиска повторов используется внешняя сортировка:
 /// в оперативной памяти находится только ограниченный блок идентификаторов,

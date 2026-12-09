@@ -102,12 +102,12 @@ void main() {
       expect(database.addressObjectCount, 0);
     });
 
-    test('очищает текущее состояние', () {
+    test('очищает сохранённые записи', () {
       repository.upsertAddressObject(
         GarAddressObjectRecord.parse(_addressAttributes(name: 'Тест')),
       );
 
-      database.transaction(repository.clearCurrentData);
+      database.transaction(repository.clearClassifierRecords);
 
       expect(database.addressObjectCount, 0);
     });

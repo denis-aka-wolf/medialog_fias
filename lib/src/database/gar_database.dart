@@ -136,17 +136,17 @@ class GarDatabase {
     );
   }
 
-  /// Количество строк в таблице текущих адресных объектов.
+  /// Количество сохранённых записей AS_ADDR_OBJ.
   int get addressObjectCount {
     _ensureOpen();
-    return _count('gar_addr_objects_current');
+    return _count('gar_addr_object_records');
   }
 
-  /// Количество строк выбранного типа иерархии.
+  /// Количество сохранённых записей выбранного типа иерархии.
   int hierarchyCount(String hierarchyKind) {
     _ensureOpen();
     final rows = _database.select(
-      'SELECT COUNT(*) AS row_count FROM gar_hierarchy_current '
+      'SELECT COUNT(*) AS row_count FROM gar_hierarchy_records '
       'WHERE hierarchy_kind = ?',
       [hierarchyKind],
     );
@@ -256,7 +256,7 @@ class GarDatabase {
     ''');
 
     _database.execute('''
-      CREATE TABLE gar_addr_objects_current (
+      CREATE TABLE gar_addr_object_records (
         record_id TEXT NOT NULL PRIMARY KEY,
         object_id TEXT NOT NULL,
         object_guid TEXT NOT NULL,
@@ -277,7 +277,7 @@ class GarDatabase {
     ''');
 
     _database.execute('''
-      CREATE TABLE gar_hierarchy_current (
+      CREATE TABLE gar_hierarchy_records (
         hierarchy_kind TEXT NOT NULL CHECK (
           hierarchy_kind IN ('administrative', 'municipal')
         ),
@@ -297,23 +297,23 @@ class GarDatabase {
 
     _database.execute(
       'CREATE INDEX idx_gar_addr_objects_object_id '
-      'ON gar_addr_objects_current(object_id)',
+      'ON gar_addr_object_records(object_id)',
     );
     _database.execute(
       'CREATE INDEX idx_gar_addr_objects_guid '
-      'ON gar_addr_objects_current(object_guid)',
+      'ON gar_addr_object_records(object_guid)',
     );
     _database.execute(
       'CREATE INDEX idx_gar_addr_objects_name '
-      'ON gar_addr_objects_current(name)',
+      'ON gar_addr_object_records(name)',
     );
     _database.execute(
       'CREATE INDEX idx_gar_hierarchy_object '
-      'ON gar_hierarchy_current(hierarchy_kind, object_id)',
+      'ON gar_hierarchy_records(hierarchy_kind, object_id)',
     );
     _database.execute(
       'CREATE INDEX idx_gar_hierarchy_parent '
-      'ON gar_hierarchy_current(hierarchy_kind, parent_object_id)',
+      'ON gar_hierarchy_records(hierarchy_kind, parent_object_id)',
     );
 
     _database.execute(

@@ -169,6 +169,14 @@ class GarFullReleaseImporter {
           'current_release_published_at',
           prepared.release.publishedAt.toUtc().toIso8601String(),
         );
+        final archiveVersion = prepared.archiveVersion;
+        if (archiveVersion != null) {
+          db.setMetadata('archive_version_label', archiveVersion.label);
+          db.setMetadata(
+            'archive_version_as_of_date',
+            archiveVersion.asOfDate.toUtc().toIso8601String(),
+          );
+        }
       });
 
       db.checkpointAndClose();

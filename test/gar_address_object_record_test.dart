@@ -48,6 +48,37 @@ void main() {
       expect(record.attributes['OBJECTGUID'], validAttributes['OBJECTGUID']);
     });
 
+    test('отклоняет отсутствие обязательных полей из XSD', () {
+      for (final field in [
+        'CHANGEID',
+        'UPDATEDATE',
+        'STARTDATE',
+        'ENDDATE',
+        'ISACTUAL',
+        'ISACTIVE',
+      ]) {
+        final source = Map<String, String>.from(validAttributes)..remove(field);
+
+        expect(
+          () => GarAddressObjectRecord.parse(source),
+          throwsA(isA<FormatException>()),
+          reason: 'Поле $field обязательно по XSD.',
+        );
+      }
+    });
+
+    test('отклоняет ISACTUAL и ISACTIVE вне диапазона 0/1', () {
+      for (final field in ['ISACTUAL', 'ISACTIVE']) {
+        final source = Map<String, String>.from(validAttributes)
+          ..[field] = '2';
+
+        expect(
+          () => GarAddressObjectRecord.parse(source),
+          throwsA(isA<FormatException>()),
+        );
+      }
+    });
+
     test('отклоняет отсутствие обязательного OBJECTGUID', () {
       final source = Map<String, String>.from(validAttributes)
         ..remove('OBJECTGUID');

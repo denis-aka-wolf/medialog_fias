@@ -20,7 +20,7 @@ void main() {
           'OBJECTID': '000123',
           'PARENTOBJID': '000789',
           'ISACTIVE': '1',
-        })}\\n',
+        })}\n',
       );
       final hash = (await sha256.bind(file.openRead()).first).toString();
       final prepared = PreparedImport(

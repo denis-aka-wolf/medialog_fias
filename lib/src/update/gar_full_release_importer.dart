@@ -6,6 +6,9 @@ import 'package:path/path.dart' as p;
 
 import '../database/gar_classifier_repository.dart';
 import '../database/gar_database.dart';
+import 'gar_address_object_record.dart';
+import 'gar_administrative_hierarchy_record.dart';
+import 'gar_municipal_hierarchy_record.dart';
 import 'gar_package_manifest.dart';
 import 'gar_staging_reader.dart';
 import 'update_contracts.dart';

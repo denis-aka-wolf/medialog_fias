@@ -238,8 +238,12 @@ Future<void> _runOnce() async {
       'Административная иерархия: '
       '${result.administrativeHierarchyCount}',
     );
-    activeLogger.info('Муниципальная иерархия: ${result.municipalHierarchyCount}');
-    activeLogger.info('Записей прочих семейств: ${result.otherFamilyRecordCount}');
+    activeLogger.info(
+      'Муниципальная иерархия: ${result.municipalHierarchyCount}',
+    );
+    activeLogger.info(
+      'Записей прочих семейств: ${result.otherFamilyRecordCount}',
+    );
     if (result.backupPath != null) {
       activeLogger.info('Предыдущая версия сохранена: ${result.backupPath}');
     }

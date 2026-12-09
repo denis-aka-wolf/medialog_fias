@@ -52,9 +52,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.textContaining(
-        'Кнопки скачивания не применяют архив к базе.',
-      ),
+      find.textContaining('Кнопки скачивания не применяют архив к базе.'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

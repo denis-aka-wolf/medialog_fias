@@ -111,9 +111,18 @@ Future<void> _runOnce() async {
       '${dataDirectory.path}${Platform.pathSeparator}classifier'
       '${Platform.pathSeparator}gar.sqlite',
     );
+    final backupDirectory = Directory(
+      '${dataDirectory.path}${Platform.pathSeparator}classifier'
+      '${Platform.pathSeparator}backups',
+    );
+    final hasBackup = await backupDirectory.exists() &&
+        backupDirectory
+            .listSync()
+            .whereType<File>()
+            .any((file) => file.path.toLowerCase().endsWith('.sqlite'));
     String? currentReleaseId;
-    if (await activeDatabaseFile.exists()) {
-      currentDatabase = GarDatabase.open(activeDatabaseFile.path);
+    if (await activeDatabaseFile.exists() || hasBackup) {
+      currentDatabase = GarDatabase.openInDataDirectory(dataDirectory);
       final integrity = currentDatabase.verifyIntegrity();
       if (!integrity.isValid) {
         throw StateError(

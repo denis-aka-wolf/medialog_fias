@@ -190,6 +190,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         rootElementNames: inspection.rootElementNames,
         recordElementNames: inspection.recordElementNames,
         archiveVersion: archiveVersion,
+        archiveSha256: package.sha256,
         manifest: GarPackageManifest.inspect(
           release: release,
           rowCounts: inspection.rowCounts,

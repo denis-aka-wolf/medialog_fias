@@ -121,6 +121,8 @@ class GarFullReleaseImporter {
           xmlPath: xmlPath, family: family.name,
         );
       }
+      await _recordSourceFiles(db, prepared, runId);
+      _recordWarnings(db, prepared, validation, runId);
 
       final integrity = db.verifyIntegrity();
       if (!integrity.isValid) {
@@ -306,24 +308,64 @@ class GarFullReleaseImporter {
       );
     }
 
-    final xmlAbsolute = p.normalize(p.absolute(p.join(root, xmlPath)));
-    if (!p.isWithin(root, xmlAbsolute)) {
-      throw FormatException('Путь исходного XML выходит за staging: ' + xmlPath);
-    }
-    final xmlFile = File(xmlAbsolute);
-    final byteSize = await xmlFile.exists() ? await xmlFile.length() : null;
-    db.transaction(() {
-      db.database.execute(
-        '''
-        INSERT INTO gar_source_files (
-          run_id, relative_path, family, byte_size, sha256,
-          record_count, validation_status
-        ) VALUES (?, ?, ?, ?, ?, ?, 'valid')
-        ''',
-        [runId, xmlPath, family, byteSize, expectedHash, rowNumber],
-      );
-    });
     return rowNumber;
+  }
+
+  Future<void> _recordSourceFiles(
+    GarDatabase db,
+    PreparedImport prepared,
+    String runId,
+  ) async {
+    final root = p.normalize(p.absolute(prepared.directoryPath));
+    for (final xmlPath in prepared.recordFiles.keys.toList()..sort()) {
+      final absolute = p.normalize(p.absolute(p.join(root, xmlPath)));
+      if (!p.isWithin(root, absolute)) {
+        throw FormatException('Путь XML выходит за staging: ' + xmlPath);
+      }
+      final file = File(absolute);
+      if (await FileSystemEntity.type(absolute, followLinks: false) !=
+          FileSystemEntityType.file) {
+        throw FormatException('Исходный XML отсутствует или небезопасен: ' + xmlPath);
+      }
+      final digest = (await sha256.bind(file.openRead()).first).toString();
+      final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
+      db.transaction(() {
+        db.database.execute(
+          '''
+          INSERT INTO gar_source_files (
+            run_id, relative_path, family, byte_size, sha256,
+            record_count, validation_status
+          ) VALUES (?, ?, ?, ?, ?, ?, 'valid')
+          ''',
+          [
+            runId, xmlPath, family.name, file.lengthSync(), digest,
+            prepared.rowCounts[xmlPath] ?? 0,
+          ],
+        );
+      });
+    }
+  }
+
+  void _recordWarnings(
+    GarDatabase db,
+    PreparedImport prepared,
+    ImportValidation validation,
+    String runId,
+  ) {
+    final warnings = [...prepared.manifest!.warnings, ...validation.warnings];
+    if (warnings.isEmpty) return;
+    db.transaction(() {
+      for (final warning in warnings) {
+        db.database.execute(
+          '''
+          INSERT INTO gar_validation_results (
+            run_id, severity, code, message, source_path, row_number, created_at
+          ) VALUES (?, 'warning', 'package_warning', ?, NULL, NULL, ?)
+          ''',
+          [runId, warning, DateTime.now().toUtc().toIso8601String()],
+        );
+      }
+    });
   }
 
   static int _countFamily(PreparedImport prepared, GarXmlFamily family) {

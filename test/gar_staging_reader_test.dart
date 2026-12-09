@@ -34,16 +34,16 @@ void main() {
       );
 
       await addressFile.writeAsString(
-        '${jsonEncode({'ID': '1001', 'OBJECTID': '000123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Ивантеевка', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1', 'UPDATEDATE': '2022-02-16'})}\n',
+        '${jsonEncode({'ID': '1001', 'OBJECTID': '000123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Ивантеевка', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1', 'CHANGEID': '1', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'ISACTUAL': '1', 'ISACTIVE': '1'})}\n',
       );
       await addressSplitFile.writeAsString(
-        '${jsonEncode({'ID': '1002', 'OBJECTID': '000124', 'OBJECTGUID': '213c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Москва', 'TYPENAME': 'г.', 'LEVEL': '1', 'OPERTYPEID': '1', 'UPDATEDATE': '2022-02-16'})}\n',
+        '${jsonEncode({'ID': '1002', 'OBJECTID': '000124', 'OBJECTGUID': '213c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Москва', 'TYPENAME': 'г.', 'LEVEL': '1', 'OPERTYPEID': '1', 'CHANGEID': '2', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'ISACTUAL': '1', 'ISACTIVE': '1'})}\n',
       );
       await hierarchyFile.writeAsString(
-        '${jsonEncode({'OBJECTID': '000123', 'PARENTOBJID': '000456', 'ISACTIVE': '1'})}\n',
+        '${jsonEncode({'ID': '11', 'OBJECTID': '000123', 'PARENTOBJID': '000456', 'CHANGEID': '1', 'ISACTIVE': '1', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'PATH': '1/2/3'})}\n',
       );
       await hierarchySplitFile.writeAsString(
-        '${jsonEncode({'OBJECTID': '000124', 'PARENTOBJID': '000457', 'ISACTIVE': '1'})}\n',
+        '${jsonEncode({'ID': '12', 'OBJECTID': '000124', 'PARENTOBJID': '000457', 'CHANGEID': '2', 'ISACTIVE': '1', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'PATH': '1/2/4'})}\n',
       );
 
       prepared = PreparedImport(

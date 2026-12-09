@@ -25,6 +25,7 @@ export 'src/update/gar_address_object_record.dart';
 export 'src/update/gar_administrative_hierarchy_record.dart';
 export 'src/update/gar_municipal_hierarchy_record.dart';
 export 'src/update/gar_staging_reader.dart';
+export 'src/update/gar_full_release_importer.dart';
 export 'src/update/gar_package_validator.dart';
 export 'src/update/gar_package_manifest.dart';
 export 'src/update/gar_archive_version.dart';

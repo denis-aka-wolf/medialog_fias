@@ -54,6 +54,39 @@ void main() {
       expect(summary.duplicateObjectIdOccurrences, 727);
     });
 
+    test('сводка использований считает все найденные ссылки', () {
+      const summary = AddressDuplicateUsageSummary(
+        recordId: 42,
+        usages: [
+          AddressDuplicateUsage(
+            tableName: 'PATIENTS',
+            rmTablesIds: [101, 201],
+            keyField: 'ADR_GOROD_ID',
+            usageCount: 3,
+          ),
+          AddressDuplicateUsage(
+            tableName: 'DATA_EST_CERT_ADR',
+            rmTablesIds: [305],
+            keyField: 'ADR_GOROD_ID',
+            usageCount: 2,
+          ),
+        ],
+      );
+
+      expect(summary.totalUsageCount, 5);
+      expect(summary.canDelete, isFalse);
+    });
+
+    test('разрешает удаление только при нулевом количестве использований', () {
+      const summary = AddressDuplicateUsageSummary(
+        recordId: 42,
+        usages: [],
+      );
+
+      expect(summary.totalUsageCount, 0);
+      expect(summary.canDelete, isTrue);
+    });
+
     test('распознаёт кандидата по GUID даже без OBJECTID', () {
       const unmatched = AddressUnmatchedRecord(
         tableName: 'ADR_GOROD',

@@ -409,7 +409,10 @@ class MssqlAddressDataDiagnostics {
   }
 
   static bool _isSafeSqlIdentifier(String value) =>
-      RegExp(r'^[A-Za-z_][A-Za-z0-9_]* повторных вхождений рассчитывается только среди заполненных
+      RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(value);
+
+  /// Сводка по пяти таблицам. COUNT(DISTINCT) не считает NULL, поэтому
+  /// количество повторных вхождений рассчитывается только среди заполненных
   /// идентификаторов.
   Future<List<AddressTableDiagnosticSummary>> loadSummary() async {
     final selects = addressClassifierTables

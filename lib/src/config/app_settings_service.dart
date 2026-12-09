@@ -39,6 +39,30 @@ class AppSettingsService {
     );
   }
 
+  /// Root directory for GAR archives, local datasets, logs and backups.
+  /// Settings and encrypted credentials remain in the per-user config folder.
+  Future<Directory> get dataDirectory async {
+    final configured = (await load()).dataDirectory.trim();
+    if (configured.isNotEmpty) return Directory(configured);
+
+    final environment = Platform.environment;
+    if (Platform.isWindows) {
+      final localAppData = environment['LOCALAPPDATA'];
+      if (localAppData != null && localAppData.isNotEmpty) {
+        return Directory('$localAppData\\MedialogFias');
+      }
+    }
+    final dataHome = environment['XDG_DATA_HOME'];
+    if (dataHome != null && dataHome.isNotEmpty) {
+      return Directory('$dataHome/medialog_fias');
+    }
+    final home = environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      return Directory('$home/.local/share/medialog_fias');
+    }
+    throw StateError('Не удалось определить каталог данных приложения.');
+  }
+
   Future<File> get _settingsFile async =>
       File('${(await directory).path}/$settingsFileName');
 

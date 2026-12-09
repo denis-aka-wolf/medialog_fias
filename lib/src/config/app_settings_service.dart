@@ -93,7 +93,7 @@ class AppSettingsService {
     return settings;
   }
 
-  /// Saves settings while preserving an unfinished FIAC cleanup request.
+  /// Saves settings while preserving unfinished FIAC and KLADR cleanup requests.
   ///
   /// Turning FIAC off after it was enabled creates a durable cleanup marker.
   /// This prevents a worker restart or an application crash from silently

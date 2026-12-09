@@ -2210,7 +2210,8 @@ class _ApplicationSettingsDialogState
   Future<void> _chooseDataDirectory() async {
     if (!Platform.isWindows) return;
     final selected = _dataDirectoryController.text.trim().replaceAll("'", "''");
-    final script = '''
+    final script =
+        '''
 Add-Type -AssemblyName System.Windows.Forms
 \$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
 \$dialog.Description = 'Каталог хранения данных Medialog ФИАС'
@@ -2249,9 +2250,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Не удалось открыть выбор каталога: $error'),
-          ),
+          SnackBar(content: Text('Не удалось открыть выбор каталога: $error')),
         );
       }
     }
@@ -2281,8 +2280,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     decoration: const InputDecoration(
                       labelText: 'Путь к каталогу',
                       border: OutlineInputBorder(),
-                      helperText:
-                          'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
+                      helperText: 'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
                     ),
                   ),
                 ),

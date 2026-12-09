@@ -113,7 +113,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final backupDirectory = Directory(
       p.join(root.path, 'classifier', 'backups'),
     );
-    final hasBackup = await backupDirectory.exists() &&
+    final hasBackup =
+        await backupDirectory.exists() &&
         backupDirectory.listSync().whereType<File>().any(
           (file) => p.extension(file.path).toLowerCase() == '.sqlite',
         );
@@ -140,7 +141,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       if (!mounted) return;
       setState(() {
         _currentReleaseId = database.getMetadata('current_release_id');
-        _currentReleaseVersion = database.getMetadata('current_release_version');
+        _currentReleaseVersion = database.getMetadata(
+          'current_release_version',
+        );
         _currentReleasePublishedAt = database.getMetadata(
           'current_release_published_at',
         );
@@ -388,7 +391,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         setState(() {
           _installPhase = 'Установка завершена успешно';
           _latestRelease = latestFull;
-          _message = 'Классификатор ${result.releaseVersion} установлен локально.';
+          _message =
+              'Классификатор ${result.releaseVersion} установлен локально.';
         });
       }
     } catch (error) {
@@ -1304,11 +1308,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 10),
-          Text('Установленная версия: ${_currentReleaseVersion ?? 'не установлена'}'),
-          if (_currentReleaseId != null)
-            Text('VersionId: $_currentReleaseId'),
+          Text(
+            'Установленная версия: ${_currentReleaseVersion ?? 'не установлена'}',
+          ),
+          if (_currentReleaseId != null) Text('VersionId: $_currentReleaseId'),
           if (_currentReleasePublishedAt != null)
-            Text('Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}'),
+            Text(
+              'Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}',
+            ),
           const Divider(height: 24),
           Text(
             _latestRelease == null
@@ -1317,10 +1324,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           ),
           if (_installPhase != null) ...[
             const SizedBox(height: 8),
-            Text(
-              _installPhase!,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text(_installPhase!, style: Theme.of(context).textTheme.bodyMedium),
           ],
           if (_installing) ...[
             const SizedBox(height: 8),
@@ -1357,7 +1361,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           ),
           if (_operationLog.isNotEmpty) ...[
             const Divider(height: 24),
-            Text('Журнал операции', style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              'Журнал операции',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 6),
             Container(
               constraints: const BoxConstraints(maxHeight: 180),
@@ -1369,7 +1376,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 shrinkWrap: true,
                 itemCount: _operationLog.length,
                 itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   child: SelectableText(
                     _operationLog[index],
                     style: Theme.of(context).textTheme.bodySmall,
@@ -1389,7 +1399,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Автоматическое обновление', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Автоматическое обновление',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 4),
           Text(
             'Планировщик Windows запускает фоновый worker по расписанию. '

@@ -114,6 +114,15 @@ Future<void> _runOnce() async {
     String? currentReleaseId;
     if (await activeDatabaseFile.exists()) {
       currentDatabase = GarDatabase.open(activeDatabaseFile.path);
+      final integrity = currentDatabase.verifyIntegrity();
+      if (!integrity.isValid) {
+        throw StateError(
+          'Активная локальная SQLite не прошла проверку целостности: '
+          '${integrity.integrityMessages.join('; ')}; '
+          'нарушения внешних ключей: '
+          '${integrity.foreignKeyViolations.length}.',
+        );
+      }
       currentReleaseId = currentDatabase.getMetadata('current_release_id');
       currentDatabase.checkpointAndClose();
       currentDatabase = null;

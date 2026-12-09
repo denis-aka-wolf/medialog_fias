@@ -126,6 +126,7 @@ Future<void> _runOnce() async {
       storageDirectory: Directory(
         '${dataDirectory.path}${Platform.pathSeparator}full_downloads',
       ),
+      timeout: const Duration(hours: 8),
       maxDownloadBytes: 100 * 1024 * 1024 * 1024,
       progress: (received, total) {
         if (total != null && total > 0) {

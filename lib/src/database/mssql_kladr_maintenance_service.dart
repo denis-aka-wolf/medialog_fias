@@ -32,11 +32,13 @@ class MssqlKladrMaintenanceService {
         WHERE fk.referenced_object_id = OBJECT_ID(N'dbo.KLADR')
       """);
       if (foreignKeys.isNotEmpty) {
-        final descriptions = foreignKeys.map((row) {
-          final source = '${row['parent_schema']}.${row['parent_table']}';
-          final name = row['foreign_key_name']?.toString() ?? 'unknown';
-          return '$source ($name)';
-        }).join('; ');
+        final descriptions = foreignKeys
+            .map((row) {
+              final source = '${row['parent_schema']}.${row['parent_table']}';
+              final name = row['foreign_key_name']?.toString() ?? 'unknown';
+              return '$source ($name)';
+            })
+            .join('; ');
         throw StateError(
           'Очистка dbo.KLADR отменена: на справочник ссылаются внешние ключи: '
           '$descriptions',

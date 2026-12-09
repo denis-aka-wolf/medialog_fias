@@ -68,42 +68,64 @@ void main() {
       expect(missing, isEmpty);
     });
 
-    test('поддерживает старую схему без ADR_PLAN_ELEMENT и OBJECTID у уровней', () {
-      final actual = <String, Set<String>>{
-        for (final entry in MedialogSchemaInspector.requiredColumns.entries)
-          if (entry.key != 'ADR_PLAN_ELEMENT')
-            entry.key: {...entry.value},
-      };
-      actual['ADR_OBLAST'] = {
-        'ADR_OBLAST_ID', 'NAME', 'SOCR', 'CODE', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
-      };
-      actual['ADR_REGION'] = {
-        'ADR_REGION_ID', 'NAME', 'SOCR', 'CODE', 'ADR_OBLAST_ID',
-        'AOGUID', 'ARCHIVE', 'KRN_GUID',
-      };
-      actual['ADR_GOROD'] = {
-        'ADR_GOROD_ID', 'PARENT_GOROD_ID', 'NAME', 'SOCR',
-        'ADR_OBLAST_ID', 'ADR_REGION_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
-      };
-      actual['ADR_STREET'] = {
-        'ADR_STREET_ID', 'NAME', 'SOCR', 'ADR_GOROD_ID',
-        'ADR_PLAN_ELEMENT_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
-      };
+    test(
+      'поддерживает старую схему без ADR_PLAN_ELEMENT и OBJECTID у уровней',
+      () {
+        final actual = <String, Set<String>>{
+          for (final entry in MedialogSchemaInspector.requiredColumns.entries)
+            if (entry.key != 'ADR_PLAN_ELEMENT') entry.key: {...entry.value},
+        };
+        actual['ADR_OBLAST'] = {
+          'ADR_OBLAST_ID',
+          'NAME',
+          'SOCR',
+          'CODE',
+          'AOGUID',
+          'ARCHIVE',
+          'KRN_GUID',
+        };
+        actual['ADR_REGION'] = {
+          'ADR_REGION_ID',
+          'NAME',
+          'SOCR',
+          'CODE',
+          'ADR_OBLAST_ID',
+          'AOGUID',
+          'ARCHIVE',
+          'KRN_GUID',
+        };
+        actual['ADR_GOROD'] = {
+          'ADR_GOROD_ID',
+          'PARENT_GOROD_ID',
+          'NAME',
+          'SOCR',
+          'ADR_OBLAST_ID',
+          'ADR_REGION_ID',
+          'AOGUID',
+          'ARCHIVE',
+          'KRN_GUID',
+        };
+        actual['ADR_STREET'] = {
+          'ADR_STREET_ID',
+          'NAME',
+          'SOCR',
+          'ADR_GOROD_ID',
+          'ADR_PLAN_ELEMENT_ID',
+          'AOGUID',
+          'ARCHIVE',
+          'KRN_GUID',
+        };
 
-      expect(
-        MedialogSchemaInspector.tablesFor(
-          includeFiac: true,
-          profile: MedialogSchemaProfile.legacy,
-        ),
-        isNot(contains('ADR_PLAN_ELEMENT')),
-      );
-      expect(
-        MedialogSchemaInspector.findMissingColumns(
-          actual,
-        ),
-        isEmpty,
-      );
-    });
+        expect(
+          MedialogSchemaInspector.tablesFor(
+            includeFiac: true,
+            profile: MedialogSchemaProfile.legacy,
+          ),
+          isNot(contains('ADR_PLAN_ELEMENT')),
+        );
+        expect(MedialogSchemaInspector.findMissingColumns(actual), isEmpty);
+      },
+    );
 
     test('FM_ADR не требует столбцов, так как таблица не изменяется', () {
       expect(

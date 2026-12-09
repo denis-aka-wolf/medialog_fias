@@ -67,30 +67,36 @@ void main() {
       }
     });
 
-    test('explicit KLADR cleanup request is durable until acknowledged', () async {
-      await service.save(const AppSettings(removeKladr: true));
+    test(
+      'explicit KLADR cleanup request is durable until acknowledged',
+      () async {
+        await service.save(const AppSettings(removeKladr: true));
 
-      var settings = await service.load();
-      expect(settings.removeKladr, isTrue);
-      expect(settings.kladrCleanupPending, isTrue);
+        var settings = await service.load();
+        expect(settings.removeKladr, isTrue);
+        expect(settings.kladrCleanupPending, isTrue);
 
-      await service.save(settings.copyWith(loggingLevel: 'error'));
-      expect((await service.load()).kladrCleanupPending, isTrue);
+        await service.save(settings.copyWith(loggingLevel: 'error'));
+        expect((await service.load()).kladrCleanupPending, isTrue);
 
-      await service.markKladrCleanupCompleted();
-      settings = await service.load();
-      expect(settings.removeKladr, isTrue);
-      expect(settings.kladrCleanupPending, isFalse);
-    });
+        await service.markKladrCleanupCompleted();
+        settings = await service.load();
+        expect(settings.removeKladr, isTrue);
+        expect(settings.kladrCleanupPending, isFalse);
+      },
+    );
 
-    test('turning KLADR cleanup option off and on requests cleanup again', () async {
-      await service.save(const AppSettings(removeKladr: true));
-      await service.markKladrCleanupCompleted();
-      await service.save((await service.load()).copyWith(removeKladr: false));
-      await service.save((await service.load()).copyWith(removeKladr: true));
+    test(
+      'turning KLADR cleanup option off and on requests cleanup again',
+      () async {
+        await service.save(const AppSettings(removeKladr: true));
+        await service.markKladrCleanupCompleted();
+        await service.save((await service.load()).copyWith(removeKladr: false));
+        await service.save((await service.load()).copyWith(removeKladr: true));
 
-      expect((await service.load()).kladrCleanupPending, isTrue);
-    });
+        expect((await service.load()).kladrCleanupPending, isTrue);
+      },
+    );
 
     test(
       'legacy settings without FIAC option request a one-time cleanup',

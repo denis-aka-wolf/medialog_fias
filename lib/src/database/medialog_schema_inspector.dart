@@ -158,19 +158,44 @@ class MedialogSchemaInspector {
   /// OBJECTID в ADR_OBLAST/REGION/GOROD отсутствует в таких базах.
   static const legacyRequiredColumns = <String, Set<String>>{
     'ADR_OBLAST': {
-      'ADR_OBLAST_ID', 'NAME', 'SOCR', 'CODE', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+      'ADR_OBLAST_ID',
+      'NAME',
+      'SOCR',
+      'CODE',
+      'AOGUID',
+      'ARCHIVE',
+      'KRN_GUID',
     },
     'ADR_REGION': {
-      'ADR_REGION_ID', 'NAME', 'SOCR', 'CODE', 'ADR_OBLAST_ID',
-      'AOGUID', 'ARCHIVE', 'KRN_GUID',
+      'ADR_REGION_ID',
+      'NAME',
+      'SOCR',
+      'CODE',
+      'ADR_OBLAST_ID',
+      'AOGUID',
+      'ARCHIVE',
+      'KRN_GUID',
     },
     'ADR_GOROD': {
-      'ADR_GOROD_ID', 'PARENT_GOROD_ID', 'NAME', 'SOCR',
-      'ADR_OBLAST_ID', 'ADR_REGION_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+      'ADR_GOROD_ID',
+      'PARENT_GOROD_ID',
+      'NAME',
+      'SOCR',
+      'ADR_OBLAST_ID',
+      'ADR_REGION_ID',
+      'AOGUID',
+      'ARCHIVE',
+      'KRN_GUID',
     },
     'ADR_STREET': {
-      'ADR_STREET_ID', 'NAME', 'SOCR', 'ADR_GOROD_ID',
-      'ADR_PLAN_ELEMENT_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+      'ADR_STREET_ID',
+      'NAME',
+      'SOCR',
+      'ADR_GOROD_ID',
+      'ADR_PLAN_ELEMENT_ID',
+      'AOGUID',
+      'ARCHIVE',
+      'KRN_GUID',
     },
   };
 
@@ -190,7 +215,8 @@ class MedialogSchemaInspector {
         },
     };
 
-    final selectedProfile = profile ??
+    final selectedProfile =
+        profile ??
         (actualByTable.containsKey('ADR_PLAN_ELEMENT')
             ? MedialogSchemaProfile.current
             : MedialogSchemaProfile.legacy);
@@ -201,7 +227,8 @@ class MedialogSchemaInspector {
     for (final entry in columns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
       if (selectedProfile == MedialogSchemaProfile.legacy &&
-          entry.key == 'ADR_PLAN_ELEMENT') continue;
+          entry.key == 'ADR_PLAN_ELEMENT')
+        continue;
       final actual = actualByTable[entry.key] ?? const <String>{};
       final absent =
           entry.value.where((column) => !actual.contains(column)).toList()

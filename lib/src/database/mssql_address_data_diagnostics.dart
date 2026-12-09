@@ -409,13 +409,13 @@ class MssqlAddressDataDiagnostics {
     final schema = await _schemaColumns();
     final availableColumns = schema[tableName] ?? const <String>{};
     final duplicateColumn = duplicateKind == AddressDuplicateKind.aoguid
-          ? 'AOGUID'
-          : 'OBJECTID';
-      if (!availableColumns.contains(duplicateColumn)) {
-        throw StateError(
-          'Нельзя удалить дубль $duplicateColumn: такого столбца нет в $tableName.',
-        );
-      }
+        ? 'AOGUID'
+        : 'OBJECTID';
+    if (!availableColumns.contains(duplicateColumn)) {
+      throw StateError(
+        'Нельзя удалить дубль $duplicateColumn: такого столбца нет в $tableName.',
+      );
+    }
     await database.connection.transaction((transaction) async {
       final usage = await _loadDuplicateUsages(
         transaction,
@@ -523,12 +523,13 @@ class MssqlAddressDataDiagnostics {
         .toList(growable: false);
     if (tables.isEmpty) return const <AddressTableDiagnosticSummary>[];
 
-    final selects = tables.map((table) {
-      final hasAoguid = columns[table.name]!.contains('AOGUID');
-      final hasObjectId = columns[table.name]!.contains('OBJECTID');
-      final aoguid = hasAoguid ? 'AOGUID' : 'CAST(NULL AS varchar(36))';
-      final objectId = hasObjectId ? 'OBJECTID' : 'CAST(NULL AS int)';
-      return '''
+    final selects = tables
+        .map((table) {
+          final hasAoguid = columns[table.name]!.contains('AOGUID');
+          final hasObjectId = columns[table.name]!.contains('OBJECTID');
+          final aoguid = hasAoguid ? 'AOGUID' : 'CAST(NULL AS varchar(36))';
+          final objectId = hasObjectId ? 'OBJECTID' : 'CAST(NULL AS int)';
+          return '''
         SELECT
           '${table.name}' AS table_name,
           COUNT(*) AS total_rows,
@@ -538,18 +539,21 @@ class MssqlAddressDataDiagnostics {
           COUNT(DISTINCT $objectId) AS distinct_objectid
         FROM dbo.${table.name}
       ''';
-    }).join('\nUNION ALL\n');
+        })
+        .join('\nUNION ALL\n');
 
     final rows = await database.connection.queryRows(selects);
     return rows
-        .map((row) => AddressTableDiagnosticSummary(
-              tableName: row['table_name']?.toString() ?? '',
-              totalRows: _intValue(row['total_rows']),
-              rowsWithAoguid: _intValue(row['rows_with_aoguid']),
-              rowsWithObjectId: _intValue(row['rows_with_objectid']),
-              distinctAoguid: _intValue(row['distinct_aoguid']),
-              distinctObjectId: _intValue(row['distinct_objectid']),
-            ))
+        .map(
+          (row) => AddressTableDiagnosticSummary(
+            tableName: row['table_name']?.toString() ?? '',
+            totalRows: _intValue(row['total_rows']),
+            rowsWithAoguid: _intValue(row['rows_with_aoguid']),
+            rowsWithObjectId: _intValue(row['rows_with_objectid']),
+            distinctAoguid: _intValue(row['distinct_aoguid']),
+            distinctObjectId: _intValue(row['distinct_objectid']),
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -682,7 +686,8 @@ class MssqlAddressDataDiagnostics {
 
     if (branches.isEmpty) return const <AddressDuplicateRecord>[];
 
-    final sql = '''
+    final sql =
+        '''
       WITH duplicate_rows AS (
         ${branches.join('\nUNION ALL\n')}
       ),
@@ -702,18 +707,20 @@ class MssqlAddressDataDiagnostics {
 
     final rows = await database.connection.queryRows(sql);
     return rows
-        .map((row) => AddressDuplicateRecord(
-              tableName: row['table_name']?.toString() ?? '',
-              recordId: _intValue(row['record_id']),
-              name: _nullableString(row['record_name']),
-              aoguid: _nullableString(row['aoguid']),
-              objectId: _nullableInt(row['objectid']),
-              duplicateKind: row['duplicate_kind'] == 'AOGUID'
-                  ? AddressDuplicateKind.aoguid
-                  : AddressDuplicateKind.objectId,
-              duplicateValue: row['duplicate_value']?.toString() ?? '',
-              groupSize: _intValue(row['group_size']),
-            ))
+        .map(
+          (row) => AddressDuplicateRecord(
+            tableName: row['table_name']?.toString() ?? '',
+            recordId: _intValue(row['record_id']),
+            name: _nullableString(row['record_name']),
+            aoguid: _nullableString(row['aoguid']),
+            objectId: _nullableInt(row['objectid']),
+            duplicateKind: row['duplicate_kind'] == 'AOGUID'
+                ? AddressDuplicateKind.aoguid
+                : AddressDuplicateKind.objectId,
+            duplicateValue: row['duplicate_value']?.toString() ?? '',
+            groupSize: _intValue(row['group_size']),
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -792,7 +799,8 @@ class MssqlAddressDataDiagnostics {
             LEFT JOIN dbo.ADR_GOROD AS city
               ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
           ''';
-          contextObjectId = (columns['ADR_GOROD']?.contains('OBJECTID') ?? false)
+          contextObjectId =
+              (columns['ADR_GOROD']?.contains('OBJECTID') ?? false)
               ? 'CAST(city.OBJECTID AS int)'
               : 'CAST(NULL AS int)';
           contextName = 'CAST(city.NAME AS nvarchar(255))';
@@ -821,16 +829,22 @@ class MssqlAddressDataDiagnostics {
     }
 
     if (branches.isEmpty) return const <AddressUnmatchedRecord>[];
-    final boundedBranches = branches.map((branch) => '''
+    final boundedBranches = branches
+        .map(
+          (branch) =>
+              '''
       SELECT *
       FROM (
         SELECT TOP (${offset + limit}) *
         FROM ($branch) AS branch_source
         ORDER BY record_id
       ) AS branch_page
-    ''').join('\nUNION ALL\n');
+    ''',
+        )
+        .join('\nUNION ALL\n');
 
-    final sql = '''
+    final sql =
+        '''
       WITH unmatched AS (
         $boundedBranches
       ),
@@ -913,25 +927,27 @@ class MssqlAddressDataDiagnostics {
 
     final rows = await database.connection.queryRows(sql);
     return rows
-        .map((row) => AddressUnmatchedRecord(
-              tableName: row['table_name']?.toString() ?? '',
-              recordId: _intValue(row['record_id']),
-              name: _nullableString(row['record_name']),
-              socr: _nullableString(row['socr']),
-              aoguid: _nullableString(row['aoguid']),
-              objectId: _nullableInt(row['objectid']),
-              candidateObjectId: _nullableInt(row['candidate_objectid']),
-              candidateAoguid: _nullableString(row['candidate_aoguid']),
-              candidateName: _nullableString(row['candidate_name']),
-              candidateShortName: _nullableString(row['candidate_short_name']),
-              candidateParentObjectId: _nullableInt(
-                row['candidate_parent_objectid'],
-              ),
-              contextObjectId: _nullableInt(row['context_objectid']),
-              contextName: _nullableString(row['context_name']),
-              matchScore: _nullableInt(row['match_score']),
-              matchReason: _nullableString(row['match_reason']),
-            ))
+        .map(
+          (row) => AddressUnmatchedRecord(
+            tableName: row['table_name']?.toString() ?? '',
+            recordId: _intValue(row['record_id']),
+            name: _nullableString(row['record_name']),
+            socr: _nullableString(row['socr']),
+            aoguid: _nullableString(row['aoguid']),
+            objectId: _nullableInt(row['objectid']),
+            candidateObjectId: _nullableInt(row['candidate_objectid']),
+            candidateAoguid: _nullableString(row['candidate_aoguid']),
+            candidateName: _nullableString(row['candidate_name']),
+            candidateShortName: _nullableString(row['candidate_short_name']),
+            candidateParentObjectId: _nullableInt(
+              row['candidate_parent_objectid'],
+            ),
+            contextObjectId: _nullableInt(row['context_objectid']),
+            contextName: _nullableString(row['context_name']),
+            matchScore: _nullableInt(row['match_score']),
+            matchReason: _nullableString(row['match_reason']),
+          ),
+        )
         .toList(growable: false);
   }
 

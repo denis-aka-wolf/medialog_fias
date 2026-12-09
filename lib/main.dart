@@ -429,8 +429,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                 'Очистка KLADR не выполнена. Запрос сохранён и будет предложен снова. $error';
           }
         } else {
-          kladrWarning =
-              'Очистка KLADR отложена; приложение предложит её при следующем подключении.';
+          kladrWarning = 'Очистка KLADR отложена; приложение предложит её при следующем подключении.';
         }
       }
 
@@ -853,7 +852,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           if (connected)
             Chip(
               label: Text(
-                _legacySchema ? 'Старая схема Medialog' : 'Новая схема Medialog',
+                _legacySchema
+                    ? 'Старая схема Medialog'
+                    : 'Новая схема Medialog',
               ),
             ),
           TextButton.icon(
@@ -958,58 +959,58 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               builder: (context) {
                 final tables = group.tables
                     .where(
-                      (table) =>
-                          !_legacySchema || table != 'ADR_PLAN_ELEMENT',
+                      (table) => !_legacySchema || table != 'ADR_PLAN_ELEMENT',
                     )
                     .toList(growable: false);
                 if (tables.isEmpty) return const SizedBox.shrink();
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-            Text(
-              '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 4),
-            if (group.name == 'Внутренние ФИАС')
-              const Text(
-                'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
-              )
-            else if (group.name == 'Резервные таблицы')
-              const Text(
-                'Рекомендуется очистить и не использовать. При необходимости '
-                'перезаполните справочники из ПО Medialog ФИАС.',
-              ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const spacing = 10.0;
-                final columns = ((constraints.maxWidth + spacing) / 220)
-                    .floor()
-                    .clamp(1, tables.length);
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: tables.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: spacing,
-                    mainAxisSpacing: spacing,
-                    mainAxisExtent: 112,
-                  ),
-                  itemBuilder: (context, index) {
-                    final tableName = tables[index];
-                    final storage = inventoryByTable[tableName];
-                    return _tableCard(
-                      tableName,
-                      storage?.rowCount ?? 0,
-                      storage,
-                    );
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 18),
+                    Text(
+                      '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    if (group.name == 'Внутренние ФИАС')
+                      const Text(
+                        'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
+                      )
+                    else if (group.name == 'Резервные таблицы')
+                      const Text(
+                        'Рекомендуется очистить и не использовать. При необходимости '
+                        'перезаполните справочники из ПО Medialog ФИАС.',
+                      ),
+                    const SizedBox(height: 10),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const spacing = 10.0;
+                        final columns = ((constraints.maxWidth + spacing) / 220)
+                            .floor()
+                            .clamp(1, tables.length);
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: tables.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: spacing,
+                                mainAxisSpacing: spacing,
+                                mainAxisExtent: 112,
+                              ),
+                          itemBuilder: (context, index) {
+                            final tableName = tables[index];
+                            final storage = inventoryByTable[tableName];
+                            return _tableCard(
+                              tableName,
+                              storage?.rowCount ?? 0,
+                              storage,
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 18),
                   ],
                 );
               },

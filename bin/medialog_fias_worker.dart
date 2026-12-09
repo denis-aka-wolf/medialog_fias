@@ -117,6 +117,7 @@ Future<void> _runOnce() async {
     }
 
     final catalog = FiasReleaseCatalogClient();
+    var lastReportedPercent = -5;
     final downloader = FiasArchiveDownloader(
       catalog: catalog,
       storageDirectory: Directory(
@@ -124,8 +125,13 @@ Future<void> _runOnce() async {
       ),
       progress: (received, total) {
         if (total != null && total > 0) {
-          final percent = (received * 100 / total).toStringAsFixed(1);
-          stdout.writeln('Загрузка ГАР: $percent% ($received/$total байт)');
+          final wholePercent = (received * 100 / total).floor();
+          if (wholePercent >= lastReportedPercent + 5 || received >= total) {
+            lastReportedPercent = wholePercent;
+            stdout.writeln(
+              'Загрузка ГАР: $wholePercent% ($received/$total байт)',
+            );
+          }
         }
       },
     );

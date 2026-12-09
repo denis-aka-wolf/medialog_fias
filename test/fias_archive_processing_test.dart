@@ -79,7 +79,7 @@ void main() {
       });
     });
 
-    test('отклоняет полный пакет без административной иерархии', () async {
+    test('отклоняет полный пакет без обеих поддерживаемых иерархий', () async {
       final package = await _writeZip(
         archiveDirectory,
         'missing_hierarchy.zip',
@@ -99,8 +99,8 @@ void main() {
       expect(
         validation.errors,
         contains(
-          'Полный выпуск не содержит административную иерархию '
-          'AS_ADM.HIERARCHY.',
+          'Полный выпуск не содержит ни административную AS_ADM.HIERARCHY, '
+          'ни муниципальную AS_MUN.HIERARCHY.',
         ),
       );
     });

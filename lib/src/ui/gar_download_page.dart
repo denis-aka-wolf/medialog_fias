@@ -43,6 +43,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   bool _installing = false;
   String? _installPhase;
   final List<String> _operationLog = [];
+  Future<void> _logWriteQueue = Future<void>.value();
   bool _scheduleBusy = false;
   bool _scheduleEnabled = false;
   bool _scheduleRegistered = false;
@@ -183,7 +184,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       }
     });
     final root = _rootDirectory;
-    if (root != null) unawaited(_appendOperationLog(root, line));
+    if (root != null) {
+      _logWriteQueue = _logWriteQueue.then(
+        (_) => _appendOperationLog(Directory(root), line),
+      );
+    }
   }
 
   Future<void> _loadOperationLog(Directory root) async {
@@ -282,6 +287,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final latest = await catalog.findLatestRelease();
       if (latest == null) {
         throw StateError('Каталог ФНС не вернул опубликованный выпуск.');
+      }
+      if (latest.id != fullRelease.id) {
+        throw StateError(
+          'Каталог ФНС уже опубликовал другой выпуск. Повторите проверку обновлений.',
+        );
       }
       final latestFull = latest.forFullDownload();
       if (_currentReleaseId == latestFull.id) {

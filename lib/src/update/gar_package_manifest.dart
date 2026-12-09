@@ -87,6 +87,8 @@ class GarPackageManifest {
     final addressFiles = files[GarXmlFamily.addressObjects] ?? const <String>[];
     final hierarchyFiles =
         files[GarXmlFamily.administrativeHierarchy] ?? const <String>[];
+    final municipalHierarchyFiles =
+        files[GarXmlFamily.municipalHierarchy] ?? const <String>[];
 
     if (!release.isDelta) {
       if (addressFiles.isEmpty) {
@@ -94,10 +96,10 @@ class GarPackageManifest {
           'Полный выпуск не содержит XML-набор адресных объектов AS_ADDR_OBJ.',
         );
       }
-      if (hierarchyFiles.isEmpty) {
+      if (hierarchyFiles.isEmpty && municipalHierarchyFiles.isEmpty) {
         errors.add(
-          'Полный выпуск не содержит административную иерархию '
-          'AS_ADM.HIERARCHY.',
+          'Полный выпуск не содержит ни административную AS_ADM.HIERARCHY, '
+          'ни муниципальную AS_MUN.HIERARCHY.',
         );
       }
       if (addressFiles.isNotEmpty && _totalRows(addressFiles, rowCounts) == 0) {
@@ -107,6 +109,12 @@ class GarPackageManifest {
           _totalRows(hierarchyFiles, rowCounts) == 0) {
         errors.add(
           'В полном выпуске набор AS_ADM.HIERARCHY не содержит записей.',
+        );
+      }
+      if (municipalHierarchyFiles.isNotEmpty &&
+          _totalRows(municipalHierarchyFiles, rowCounts) == 0) {
+        errors.add(
+          'В полном выпуске набор AS_MUN.HIERARCHY не содержит записей.',
         );
       }
     }
@@ -131,6 +139,16 @@ class GarPackageManifest {
       expectedRecord: 'ITEM',
       errors: errors,
     );
+    _validateCoreShape(
+      family: GarXmlFamily.municipalHierarchy,
+      paths: municipalHierarchyFiles,
+      rowCounts: rowCounts,
+      rootNames: rootElementNames,
+      recordNames: recordElementNames,
+      expectedRoot: 'ITEMS',
+      expectedRecord: 'ITEM',
+      errors: errors,
+    );
 
     if (unknown.isNotEmpty) {
       warnings.add(
@@ -143,7 +161,8 @@ class GarPackageManifest {
         .where(
           (family) =>
               family != GarXmlFamily.addressObjects &&
-              family != GarXmlFamily.administrativeHierarchy,
+              family != GarXmlFamily.administrativeHierarchy &&
+              family != GarXmlFamily.municipalHierarchy,
         )
         .length;
     if (optionalFamilies > 0) {

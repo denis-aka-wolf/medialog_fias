@@ -380,6 +380,8 @@ class MssqlAddressDataDiagnostics {
   Future<void> deleteUnusedDuplicateRecord({
     required String tableName,
     required int recordId,
+    required AddressDuplicateKind duplicateKind,
+    required String duplicateValue,
   }) async {
     final table = addressClassifierTables.where((item) => item.name == tableName);
     if (table.length != 1) {
@@ -396,9 +398,30 @@ class MssqlAddressDataDiagnostics {
           'Удаление отменено: найдены использования (${usage.totalUsageCount}).',
         );
       }
+      final duplicateColumn = duplicateKind == AddressDuplicateKind.aoguid
+          ? 'AOGUID'
+          : 'OBJECTID';
+      final expectedValue = duplicateKind == AddressDuplicateKind.aoguid
+          ? duplicateValue
+          : int.tryParse(duplicateValue);
+      if (expectedValue == null) {
+        throw StateError('Некорректное значение OBJECTID для удаления.');
+      }
       final affected = await transaction.execute(
-        'DELETE FROM dbo.$tableName WHERE ${table.single.idColumn} = @record_id',
-        parameters: {'record_id': recordId},
+        '''
+        DELETE FROM dbo.$tableName
+        WHERE ${table.single.idColumn} = @record_id
+          AND $duplicateColumn = @duplicate_value
+          AND (
+            SELECT COUNT(*)
+            FROM dbo.$tableName
+            WHERE $duplicateColumn = @duplicate_value
+          ) > 1
+        ''',
+        parameters: {
+          'record_id': recordId,
+          'duplicate_value': expectedValue,
+        },
       );
       if (affected != 1) {
         throw StateError(

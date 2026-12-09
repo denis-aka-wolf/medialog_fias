@@ -62,7 +62,31 @@ class AppSettingsService {
     return AppSettings.fromJson(decoded.cast<String, Object?>());
   }
 
+  /// Saves settings while preserving an unfinished FIAC cleanup request.
+  ///
+  /// Turning FIAC off after it was enabled creates a durable cleanup marker.
+  /// This prevents a worker restart or an application crash from silently
+  /// leaving old FIAC rows available to later application operations.
   Future<void> save(AppSettings settings) async {
+    var effective = settings;
+    if (await hasSavedSettings) {
+      final previous = await load();
+      if (previous.fiacCleanupPending ||
+          (previous.useFiac && !settings.useFiac)) {
+        effective = settings.copyWith(fiacCleanupPending: true);
+      }
+    }
+    await _writeSettings(effective);
+  }
+
+  /// Call only after the FIAC clearing transaction has committed successfully.
+  Future<void> markFiacCleanupCompleted() async {
+    final current = await load();
+    if (!current.fiacCleanupPending) return;
+    await _writeSettings(current.copyWith(fiacCleanupPending: false));
+  }
+
+  Future<void> _writeSettings(AppSettings settings) async {
     final dir = await directory;
     await dir.create(recursive: true);
     final file = await _settingsFile;

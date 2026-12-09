@@ -223,18 +223,24 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             final cleared = await MssqlFiacMaintenanceService(db).clear();
             await _settingsService.markFiacCleanupCompleted();
             saved = await _settingsService.load();
-            warning =
-                'FIAC очищен: таблиц ${cleared.clearedTableCount}, '
-                'удалено строк ${_formatCount(cleared.totalDeleted)}.';
+            warning = _appendWarning(
+              warning,
+              'FIAC очищен: таблиц ${cleared.clearedTableCount}, '
+              'удалено строк ${_formatCount(cleared.totalDeleted)}.',
+            );
           } catch (error) {
-            warning =
-                'FIAC отключён и не используется, но очистка не выполнена. '
-                'Запрос сохранён: $error';
+            warning = _appendWarning(
+              warning,
+              'FIAC отключён и не используется, но очистка не выполнена. '
+              'Запрос сохранён: $error',
+            );
           }
         } else {
-          warning =
-              'FIAC отключён и не используется. Очистка отложена до '
-              'следующего подтверждения.';
+          warning = _appendWarning(
+            warning,
+            'FIAC отключён и не используется. Очистка отложена до '
+            'следующего подтверждения.',
+          );
         }
       }
 
@@ -245,13 +251,21 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             final cleared = await MssqlKladrMaintenanceService(db).clear();
             await _settingsService.markKladrCleanupCompleted();
             saved = await _settingsService.load();
-            warning =
-                'KLADR очищен: удалено строк ${_formatCount(cleared.deletedRows)}.';
+            warning = _appendWarning(
+              warning,
+              'KLADR очищен: удалено строк ${_formatCount(cleared.deletedRows)}.',
+            );
           } catch (error) {
-            warning = 'Очистка KLADR не выполнена. Запрос сохранён: $error';
+            warning = _appendWarning(
+              warning,
+              'Очистка KLADR не выполнена. Запрос сохранён: $error',
+            );
           }
         } else {
-          warning = 'Очистка KLADR отложена до следующего подтверждения.';
+          warning = _appendWarning(
+            warning,
+            'Очистка KLADR отложена до следующего подтверждения.',
+          );
         }
       }
 
@@ -459,17 +473,19 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       if (mounted) {
         setState(() {
           _busy = false;
-          _error =
-              saveWarning ??
-              fiacWarning ??
-              kladrWarning ??
-              (db.usedLegacyTlsLogin
+          _error = _appendWarning(
+            _appendWarning(saveWarning, fiacWarning),
+            _appendWarning(
+              kladrWarning,
+              db.usedLegacyTlsLogin
                   ? 'Подключение установлено в режиме совместимости со старым '
                         'SQL Server. Для входа использован TLS 1.0 и устаревший '
                         'сертификат. При выключенном Encrypt приложение не '
                         'запрашивает TLS для SQL-сеанса; если сервер принудительно '
                         'требует шифрование, действует его настройка.'
-                  : null);
+                  : null,
+            ),
+          );
         });
       }
       if (mounted) unawaited(_loadInitialDiagnostics(service));
@@ -1071,6 +1087,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       ),
     ),
   );
+
+  static String? _appendWarning(String? current, String? next) {
+    if (next == null || next.isEmpty) return current;
+    if (current == null || current.isEmpty) return next;
+    return '$current\\n$next';
+  }
 
   static String _formatCount(int value) {
     final digits = value.toString();

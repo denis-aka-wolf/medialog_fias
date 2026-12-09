@@ -425,6 +425,54 @@ class MssqlAddressDataDiagnostics {
     });
   }
 
+  /// Удаляет несопоставленную запись, если она не используется другими
+  /// таблицами по RM_LINKS и по-прежнему не имеет точного соответствия в ФИАС.
+  Future<void> deleteUnusedUnmatchedRecord({
+    required String tableName,
+    required int recordId,
+  }) async {
+    final table = addressClassifierTables.where(
+      (item) => item.name == tableName,
+    );
+    if (table.length != 1) {
+      throw ArgumentError.value(tableName, 'tableName', 'Неизвестная таблица.');
+    }
+
+    await database.connection.transaction((transaction) async {
+      final usage = await _loadDuplicateUsages(
+        transaction,
+        tableName: tableName,
+        recordId: recordId,
+      );
+      if (!usage.canDelete) {
+        throw StateError(
+          'Удаление отменено: найдены использования (${usage.totalUsageCount}).',
+        );
+      }
+
+      final idColumn = table.single.idColumn;
+      final affected = await transaction.execute(
+        '''
+        DELETE source
+        FROM dbo.$tableName AS source
+        WHERE source.$idColumn = @record_id
+          AND NOT EXISTS (
+            SELECT 1
+            FROM dbo.FIAC_ADDROBJ AS fias
+            WHERE (source.AOGUID IS NOT NULL AND fias.AOGUID = source.AOGUID)
+               OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)
+          )
+        ''',
+        parameters: {'record_id': recordId},
+      );
+      if (affected != 1) {
+        throw StateError(
+          'Запись не удалена: она отсутствует или уже сопоставлена с ФИАС.',
+        );
+      }
+    });
+  }
+
   static bool _isSafeSqlIdentifier(String value) =>
       RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(value);
 

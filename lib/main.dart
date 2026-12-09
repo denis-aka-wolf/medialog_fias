@@ -57,6 +57,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _busy = false;
   bool _useFiac = false;
   bool _fiacCleanupPending = false;
+  bool _legacySchema = false;
   String? _error;
   String? _duplicatesError;
   String? _unmatchedError;
@@ -277,6 +278,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         _unmatchedLoaded = false;
         _useFiac = saved.isFiacAvailable;
         _fiacCleanupPending = saved.fiacCleanupPending;
+        _legacySchema = schema.profile == MedialogSchemaProfile.legacy;
         _inventoryLoading = true;
         _duplicatesLoading = true;
         _unmatchedLoading = saved.isFiacAvailable;
@@ -449,6 +451,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _inventoryLoading = true;
       _useFiac = appSettings.isFiacAvailable;
       _fiacCleanupPending = appSettings.fiacCleanupPending;
+      _legacySchema = schema.profile == MedialogSchemaProfile.legacy;
       _tabs.index = 0;
       _duplicateOffset = 0;
       _unmatchedOffset = 0;
@@ -906,7 +909,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               'Таблиц найдено',
               _inventoryLoading
                   ? 'Загрузка…'
-                  : '$existingTables из ${_useFiac ? 17 : 10}',
+                  : '$existingTables из ${_tableInventory.length}',
               Icons.storage_outlined,
             ),
           ],
@@ -927,6 +930,18 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         const SizedBox(height: 16),
         for (final group in addressTableGroups)
           if (_useFiac || group.name != 'Внутренние ФИАС') ...[
+            Builder(
+              builder: (context) {
+                final tables = group.tables
+                    .where(
+                      (table) =>
+                          !_legacySchema || table != 'ADR_PLAN_ELEMENT',
+                    )
+                    .toList(growable: false);
+                if (tables.isEmpty) return const SizedBox.shrink();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
             Text(
               '${group.name} · ${_inventoryLoading ? 'загрузка…' : '${_formatCount(_groupRowCount(group.name))} строк'}',
               style: Theme.of(context).textTheme.titleLarge,
@@ -947,11 +962,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                 const spacing = 10.0;
                 final columns = ((constraints.maxWidth + spacing) / 220)
                     .floor()
-                    .clamp(1, group.tables.length);
+                    .clamp(1, tables.length);
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: group.tables.length,
+                  itemCount: tables.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,
                     crossAxisSpacing: spacing,
@@ -959,7 +974,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                     mainAxisExtent: 112,
                   ),
                   itemBuilder: (context, index) {
-                    final tableName = group.tables[index];
+                    final tableName = tables[index];
                     final storage = inventoryByTable[tableName];
                     return _tableCard(
                       tableName,
@@ -971,6 +986,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               },
             ),
             const SizedBox(height: 18),
+                  ],
+                );
+              },
+            ),
           ],
       ],
     );

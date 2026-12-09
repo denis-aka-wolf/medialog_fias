@@ -129,6 +129,18 @@ try {
         # Worker собирается в bundle/bin, но в релизе EXE лежит непосредственно в корне.
         Copy-Item -LiteralPath $builtWorker -Destination (Join-Path $stagingDir $WorkerRelativePath) -Force
 
+        # Native assets (в том числе SQLite) из Dart build bundle должны лежать
+        # в соседнем каталоге lib относительно EXE worker.
+        $builtWorkerLibDir = Join-Path $BuildBundleDir 'lib'
+        if (-not (Test-Path -LiteralPath $builtWorkerLibDir -PathType Container)) {
+            throw "Worker native assets directory not found: $builtWorkerLibDir"
+        }
+        $workerNativeAssets = @(Get-ChildItem -LiteralPath $builtWorkerLibDir -File -Recurse)
+        if ($workerNativeAssets.Count -eq 0) {
+            throw "Worker native assets directory is empty: $builtWorkerLibDir"
+        }
+        Copy-Item -LiteralPath $builtWorkerLibDir -Destination (Join-Path $stagingDir 'lib') -Recurse -Force
+
         # Клиент Flutter и все его runtime-файлы размещаются в корне релиза.
         # Это позволяет запускать приложение непосредственно из каталога версии.
         Copy-Item -Path (Join-Path $DesktopBuildDir '*') -Destination $stagingDir -Recurse -Force

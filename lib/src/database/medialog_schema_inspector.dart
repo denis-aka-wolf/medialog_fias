@@ -1,10 +1,13 @@
 import 'mssql_database.dart';
 
+enum MedialogSchemaProfile { legacy, current }
+
 class SchemaCheckResult {
   const SchemaCheckResult({
     required this.databaseName,
     required this.serverVersion,
     required this.compatibilityLevel,
+    required this.profile,
     required this.presentTables,
     required this.missingTables,
     required this.missingColumns,
@@ -13,6 +16,7 @@ class SchemaCheckResult {
   final String databaseName;
   final String serverVersion;
   final int compatibilityLevel;
+  final MedialogSchemaProfile profile;
   final List<String> presentTables;
   final List<String> missingTables;
 
@@ -59,8 +63,16 @@ class MedialogSchemaInspector {
     'FIAC_SOCRBASE',
   };
 
-  static List<String> tablesFor({required bool includeFiac}) => requiredTables
+  static List<String> tablesFor({
+    required bool includeFiac,
+    MedialogSchemaProfile profile = MedialogSchemaProfile.current,
+  }) => requiredTables
       .where((table) => includeFiac || !fiacTables.contains(table))
+      .where(
+        (table) =>
+            profile != MedialogSchemaProfile.legacy ||
+            table != 'ADR_PLAN_ELEMENT',
+      )
       .toList(growable: false);
 
   /// Минимальные поля, на наличие которых опираются анализ схемы и
@@ -142,6 +154,26 @@ class MedialogSchemaInspector {
     'OMI_COUNTRY': {'OMS_COUNTRY_ID', 'CODE', 'NAME'},
   };
 
+  /// Минимальный контракт старой схемы Medialog без ADR_PLAN_ELEMENT.
+  /// OBJECTID в ADR_OBLAST/REGION/GOROD отсутствует в таких базах.
+  static const legacyRequiredColumns = <String, Set<String>>{
+    'ADR_OBLAST': {
+      'ADR_OBLAST_ID', 'NAME', 'SOCR', 'CODE', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+    },
+    'ADR_REGION': {
+      'ADR_REGION_ID', 'NAME', 'SOCR', 'CODE', 'ADR_OBLAST_ID',
+      'AOGUID', 'ARCHIVE', 'KRN_GUID',
+    },
+    'ADR_GOROD': {
+      'ADR_GOROD_ID', 'PARENT_GOROD_ID', 'NAME', 'SOCR',
+      'ADR_OBLAST_ID', 'ADR_REGION_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+    },
+    'ADR_STREET': {
+      'ADR_STREET_ID', 'NAME', 'SOCR', 'ADR_GOROD_ID',
+      'ADR_PLAN_ELEMENT_ID', 'AOGUID', 'ARCHIVE', 'KRN_GUID',
+    },
+  };
+
   /// Возвращает недостающие столбцы без обращения к SQL Server.
   ///
   /// Имена сравниваются без учёта регистра, как в обычной конфигурации
@@ -149,6 +181,7 @@ class MedialogSchemaInspector {
   static Map<String, List<String>> findMissingColumns(
     Map<String, Set<String>> actualColumns, {
     bool includeFiac = true,
+    MedialogSchemaProfile? profile,
   }) {
     final actualByTable = <String, Set<String>>{
       for (final entry in actualColumns.entries)
@@ -160,6 +193,8 @@ class MedialogSchemaInspector {
     final missing = <String, List<String>>{};
     for (final entry in requiredColumns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
+      if (selectedProfile == MedialogSchemaProfile.legacy &&
+          entry.key == 'ADR_PLAN_ELEMENT') continue;
       final actual = actualByTable[entry.key] ?? const <String>{};
       final absent =
           entry.value.where((column) => !actual.contains(column)).toList()
@@ -196,7 +231,10 @@ class MedialogSchemaInspector {
         .whereType<String>()
         .toSet();
 
-    final required = tablesFor(includeFiac: includeFiac);
+    final profile = actualTables.contains('ADR_PLAN_ELEMENT')
+        ? MedialogSchemaProfile.current
+        : MedialogSchemaProfile.legacy;
+    final required = tablesFor(includeFiac: includeFiac, profile: profile);
     final present =
         required.where((name) => actualTables.contains(name)).toList()..sort();
     final missing =
@@ -222,11 +260,13 @@ class MedialogSchemaInspector {
       databaseName: row['database_name']?.toString() ?? '',
       serverVersion: row['server_version']?.toString() ?? '',
       compatibilityLevel: (row['compatibility_level'] as num).toInt(),
+      profile: profile,
       presentTables: present,
       missingTables: missing,
       missingColumns: findMissingColumns(
         actualColumns,
         includeFiac: includeFiac,
+        profile: profile,
       ),
     );
   }

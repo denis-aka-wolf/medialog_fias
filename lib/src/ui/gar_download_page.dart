@@ -101,6 +101,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           directory: Directory(p.join(root.path, 'delta_staging')),
           source: false,
         ),
+        (
+          title: 'Локальный классификатор, staging и резервные копии',
+          directory: Directory(p.join(root.path, 'classifier')),
+          source: false,
+        ),
       ];
 
       // docs/schemas — исходный каталог репозитория. В установленной сборке

@@ -160,6 +160,9 @@ Future<PreparedImport> _prepare(
   final recordFiles = <String, String>{};
   final hashes = <String, String>{};
   for (final entry in rows.entries) {
+    final xmlFile = File('${directory.path}/${entry.key}');
+    await xmlFile.parent.create(recursive: true);
+    await xmlFile.writeAsString('<fixture/>');
     final jsonPath = entry.key + '.records.jsonl';
     final file = File('${directory.path}/$jsonPath');
     await file.parent.create(recursive: true);

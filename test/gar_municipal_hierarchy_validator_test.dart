@@ -19,22 +19,10 @@ void main() {
       final municipalFile = File('${directory.path}/$municipalJsonl');
       await addressFile.parent.create(recursive: true);
       await addressFile.writeAsString(
-        '${jsonEncode({
-          'ID': '1',
-          'OBJECTID': '123',
-          'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
-          'NAME': 'Тест',
-          'TYPENAME': 'г.',
-          'LEVEL': '4',
-          'OPERTYPEID': '1',
-        })}\n',
+        '${jsonEncode({'ID': '1', 'OBJECTID': '123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Тест', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1'})}\n',
       );
       await municipalFile.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': '123',
-          'PARENTOBJID': '999',
-          'ISACTIVE': '1',
-        })}\n',
+        '${jsonEncode({'OBJECTID': '123', 'PARENTOBJID': '999', 'ISACTIVE': '1'})}\n',
       );
       final prepared = PreparedImport(
         directoryPath: directory.path,
@@ -60,10 +48,7 @@ void main() {
           addressXml: 'ADDRESSOBJECTS',
           municipalXml: 'ITEMS',
         },
-        recordElementNames: const {
-          addressXml: 'OBJECT',
-          municipalXml: 'ITEM',
-        },
+        recordElementNames: const {addressXml: 'OBJECT', municipalXml: 'ITEM'},
       );
 
       final report = await const GarPackageValidator().validate(prepared);

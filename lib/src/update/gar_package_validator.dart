@@ -196,17 +196,14 @@ class GarPackageValidator {
           await municipalParentAnalyzer.add(record.parentObjectId);
         }
       }
-      duplicateMunicipalHierarchyObjectIds =
-          await municipalHierarchyAnalyzer.finish();
+      duplicateMunicipalHierarchyObjectIds = await municipalHierarchyAnalyzer
+          .finish();
       if (!prepared.release.isDelta && municipalHierarchyCount > 0) {
-        await municipalParentAnalyzer.finish(
-          sortedOutput: municipalParentFile,
+        await municipalParentAnalyzer.finish(sortedOutput: municipalParentFile);
+        unresolvedMunicipalParentReferenceCount = await _countMissingReferences(
+          municipalParentFile,
+          addressSortedFile,
         );
-        unresolvedMunicipalParentReferenceCount =
-            await _countMissingReferences(
-              municipalParentFile,
-              addressSortedFile,
-            );
       }
     } finally {
       if (await analysisDirectory.exists()) {

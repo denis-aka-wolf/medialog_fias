@@ -16,11 +16,7 @@ void main() {
       final file = File('${directory.path}/$jsonlPath');
       await file.parent.create(recursive: true);
       await file.writeAsString(
-        '${jsonEncode({
-          'OBJECTID': '000123',
-          'PARENTOBJID': '000789',
-          'ISACTIVE': '1',
-        })}\n',
+        '${jsonEncode({'OBJECTID': '000123', 'PARENTOBJID': '000789', 'ISACTIVE': '1'})}\n',
       );
       final hash = (await sha256.bind(file.openRead()).first).toString();
       final prepared = PreparedImport(

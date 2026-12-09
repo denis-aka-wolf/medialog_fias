@@ -97,27 +97,30 @@ void main() {
     );
   });
 
-  test('принимает полный выпуск с муниципальной иерархией без административной', () {
-    final manifest = GarPackageManifest.inspect(
-      release: fullRelease,
-      rowCounts: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 1,
-        'AS_MUN.HIERARCHY_20261204_1.xml': 1,
-      },
-      rootElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS',
-        'AS_MUN.HIERARCHY_20261204_1.xml': 'ITEMS',
-      },
-      recordElementNames: const {
-        'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT',
-        'AS_MUN.HIERARCHY_20261204_1.xml': 'ITEM',
-      },
-    );
+  test(
+    'принимает полный выпуск с муниципальной иерархией без административной',
+    () {
+      final manifest = GarPackageManifest.inspect(
+        release: fullRelease,
+        rowCounts: const {
+          'AS_ADDR_OBJ_20261204_1.xml': 1,
+          'AS_MUN.HIERARCHY_20261204_1.xml': 1,
+        },
+        rootElementNames: const {
+          'AS_ADDR_OBJ_20261204_1.xml': 'ADDRESSOBJECTS',
+          'AS_MUN.HIERARCHY_20261204_1.xml': 'ITEMS',
+        },
+        recordElementNames: const {
+          'AS_ADDR_OBJ_20261204_1.xml': 'OBJECT',
+          'AS_MUN.HIERARCHY_20261204_1.xml': 'ITEM',
+        },
+      );
 
-    expect(manifest.isValid, isTrue);
-    expect(manifest.fileCount(GarXmlFamily.administrativeHierarchy), 0);
-    expect(manifest.fileCount(GarXmlFamily.municipalHierarchy), 1);
-  });
+      expect(manifest.isValid, isTrue);
+      expect(manifest.fileCount(GarXmlFamily.administrativeHierarchy), 0);
+      expect(manifest.fileCount(GarXmlFamily.municipalHierarchy), 1);
+    },
+  );
 
   test('не требует полный набор файлов от дельта-выпуска', () {
     final manifest = GarPackageManifest.inspect(

@@ -100,7 +100,6 @@ void main() {
       expect(
         MedialogSchemaInspector.findMissingColumns(
           actual,
-          profile: MedialogSchemaProfile.legacy,
         ),
         isEmpty,
       );

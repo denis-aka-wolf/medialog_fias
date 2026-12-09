@@ -1,0 +1,408 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+
+import '../database/gar_classifier_repository.dart';
+import '../database/gar_database.dart';
+import 'gar_package_manifest.dart';
+import 'gar_staging_reader.dart';
+import 'update_contracts.dart';
+
+/// Builds a separate SQLite candidate from a validated full GAR release.
+/// Delta packages are rejected until operation semantics are implemented.
+class GarFullReleaseImporter {
+  GarFullReleaseImporter({this.batchSize = 2000, GarStagingReader? reader})
+    : _reader = reader ?? const GarStagingReader() {
+    if (batchSize <= 0) throw ArgumentError.value(batchSize, 'batchSize');
+  }
+
+  final int batchSize;
+  final GarStagingReader _reader;
+
+  Future<GarFullReleaseImportResult> import({
+    required PreparedImport prepared,
+    required ImportValidation validation,
+    required Directory dataDirectory,
+  }) async {
+    if (prepared.release.isDelta) {
+      throw StateError('Для дельта-выпуска нужен отдельный обработчик операций.');
+    }
+    if (!validation.isValid) {
+      throw StateError('Пакет не прошёл проверку: ' + validation.errors.join('; '));
+    }
+    final manifest = prepared.manifest;
+    if (manifest == null || !manifest.isValid) {
+      throw StateError('Полный выпуск не имеет корректного манифеста.');
+    }
+
+    final classifier = Directory(p.join(dataDirectory.path, 'classifier'));
+    final staging = Directory(p.join(classifier.path, 'staging'));
+    final backups = Directory(p.join(classifier.path, 'backups'));
+    await staging.create(recursive: true);
+    await backups.create(recursive: true);
+
+    final runId = DateTime.now().toUtc().microsecondsSinceEpoch.toString();
+    final safeId = prepared.release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final candidate = File(p.join(staging.path, 'gar_' + safeId + '_' + runId + '.sqlite'));
+    GarDatabase? opened;
+
+    try {
+      final db = GarDatabase.open(candidate.path);
+      opened = db;
+      final repository = GarClassifierRepository(db);
+      final startedAt = DateTime.now().toUtc().toIso8601String();
+      db.transaction(() {
+        db.database.execute(
+          '''
+          INSERT INTO gar_releases (
+            release_id, version, published_at, is_delta, status,
+            base_release_id, previous_release_id, created_at
+          ) VALUES (?, ?, ?, 0, 'staged', ?, NULL, ?)
+          ''',
+          [
+            prepared.release.id,
+            prepared.release.version,
+            prepared.release.publishedAt.toUtc().toIso8601String(),
+            prepared.release.id,
+            startedAt,
+          ],
+        );
+        db.database.execute(
+          '''
+          INSERT INTO gar_import_runs (
+            run_id, release_id, status, started_at, counters_json
+          ) VALUES (?, ?, 'reading', ?, '{}')
+          ''',
+          [runId, prepared.release.id, startedAt],
+        );
+      });
+
+      final addressCount = await _importTyped<GarAddressObjectRecord>(
+        db, _reader.readAddressObjects(prepared), repository.upsertAddressObject,
+      );
+      final administrativeCount =
+          await _importTyped<GarAdministrativeHierarchyRecord>(
+        db, _reader.readAdministrativeHierarchy(prepared),
+        repository.upsertAdministrativeHierarchy,
+      );
+      final municipalCount = await _importTyped<GarMunicipalHierarchyRecord>(
+        db, _reader.readMunicipalHierarchy(prepared),
+        repository.upsertMunicipalHierarchy,
+      );
+
+      final expectedAddress = _countFamily(prepared, GarXmlFamily.addressObjects);
+      final expectedAdministrative =
+          _countFamily(prepared, GarXmlFamily.administrativeHierarchy);
+      final expectedMunicipal =
+          _countFamily(prepared, GarXmlFamily.municipalHierarchy);
+      if (addressCount != expectedAddress ||
+          administrativeCount != expectedAdministrative ||
+          municipalCount != expectedMunicipal) {
+        throw StateError(
+          'Количество импортированных записей не совпало с манифестом: '
+          'AS_ADDR_OBJ ' + addressCount.toString() + '/' + expectedAddress.toString() +
+          '; AS_ADM.HIERARCHY ' + administrativeCount.toString() + '/' +
+          expectedAdministrative.toString() + '; AS_MUN.HIERARCHY ' +
+          municipalCount.toString() + '/' + expectedMunicipal.toString(),
+        );
+      }
+
+      var otherFamilyCount = 0;
+      for (final xmlPath in prepared.recordFiles.keys.toList()..sort()) {
+        final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
+        if (_isCore(family)) continue;
+        otherFamilyCount += await _importRawFile(
+          db: db, prepared: prepared, runId: runId,
+          xmlPath: xmlPath, family: family.name,
+        );
+      }
+
+      final integrity = db.verifyIntegrity();
+      if (!integrity.isValid) {
+        throw StateError(
+          'SQLite-кандидат не прошёл проверку целостности: ' +
+          integrity.integrityMessages.join('; ') + '; FK violations=' +
+          integrity.foreignKeyViolations.length.toString(),
+        );
+      }
+
+      final counters = <String, Object?>{
+        'addressObjects': addressCount,
+        'administrativeHierarchy': administrativeCount,
+        'municipalHierarchy': municipalCount,
+        'otherFamilyRecords': otherFamilyCount,
+      };
+      db.transaction(() {
+        db.database.execute(
+          '''
+          UPDATE gar_import_runs
+          SET status = 'committed', finished_at = ?, counters_json = ?
+          WHERE run_id = ?
+          ''',
+          [DateTime.now().toUtc().toIso8601String(), jsonEncode(counters), runId],
+        );
+        db.database.execute(
+          "UPDATE gar_releases SET status = 'applied', applied_at = ? WHERE release_id = ?",
+          [DateTime.now().toUtc().toIso8601String(), prepared.release.id],
+        );
+        db.setMetadata('current_release_id', prepared.release.id);
+        db.setMetadata('current_release_version', prepared.release.version);
+        db.setMetadata(
+          'current_release_published_at',
+          prepared.release.publishedAt.toUtc().toIso8601String(),
+        );
+      });
+
+      db.checkpointAndClose();
+      opened = null;
+      final backupPath = await _publish(candidate, classifier, backups, runId);
+
+      return GarFullReleaseImportResult(
+        releaseId: prepared.release.id,
+        releaseVersion: prepared.release.version,
+        runId: runId,
+        addressObjectCount: addressCount,
+        administrativeHierarchyCount: administrativeCount,
+        municipalHierarchyCount: municipalCount,
+        otherFamilyRecordCount: otherFamilyCount,
+        backupPath: backupPath,
+        warnings: [
+          ...manifest.warnings,
+          ...validation.warnings,
+          'Дополнительные семейства сохранены без семантической обработки.',
+        ],
+      );
+    } catch (_) {
+      if (opened != null) {
+        try {
+          opened.checkpointAndClose();
+        } catch (_) {
+          opened.close();
+        }
+      }
+      if (await candidate.exists()) await candidate.delete();
+      await _deleteSidecars(candidate.path);
+      rethrow;
+    }
+  }
+
+  Future<int> _importTyped<T>(
+    GarDatabase db,
+    Stream<T> records,
+    void Function(T) write,
+  ) async {
+    final batch = <T>[];
+    var count = 0;
+    await for (final record in records) {
+      batch.add(record);
+      if (batch.length >= batchSize) {
+        db.transaction(() {
+          for (final item in batch) {
+            write(item);
+          }
+        });
+        count += batch.length;
+        batch.clear();
+      }
+    }
+    if (batch.isNotEmpty) {
+      db.transaction(() {
+        for (final item in batch) {
+          write(item);
+        }
+      });
+      count += batch.length;
+    }
+    return count;
+  }
+
+  Future<int> _importRawFile({
+    required GarDatabase db,
+    required PreparedImport prepared,
+    required String runId,
+    required String xmlPath,
+    required String family,
+  }) async {
+    final root = p.normalize(p.absolute(prepared.directoryPath));
+    final relative = prepared.recordFiles[xmlPath];
+    if (relative == null || relative.isEmpty) {
+      throw FormatException('Для ' + xmlPath + ' отсутствует JSONL.');
+    }
+    final recordPath = p.normalize(p.absolute(p.join(root, relative)));
+    if (!p.isWithin(root, recordPath) ||
+        await FileSystemEntity.type(recordPath, followLinks: false) !=
+            FileSystemEntityType.file) {
+      throw FormatException('JSONL отсутствует или выходит за staging: ' + xmlPath);
+    }
+
+    final recordFile = File(recordPath);
+    final expectedHash = prepared.recordFileSha256[xmlPath];
+    if (expectedHash == null || expectedHash.isEmpty) {
+      throw FormatException('Для ' + xmlPath + ' отсутствует SHA-256.');
+    }
+    final actualHash = (await sha256.bind(recordFile.openRead()).first).toString();
+    if (actualHash != expectedHash) {
+      throw FormatException('SHA-256 JSONL не совпадает: ' + xmlPath);
+    }
+    final expectedRows = prepared.rowCounts[xmlPath];
+    if (expectedRows == null) {
+      throw FormatException('Для ' + xmlPath + ' не задано количество записей.');
+    }
+
+    final batch = <_RawRecord>[];
+    var rowNumber = 0;
+    Future<void> flush() async {
+      if (batch.isEmpty) return;
+      db.transaction(() {
+        for (final row in batch) {
+          db.database.execute(
+            '''
+            INSERT INTO gar_family_records (
+              release_id, family, source_path, row_number,
+              record_id, object_id, parent_object_id, attributes_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            [
+              prepared.release.id, family, xmlPath, row.rowNumber,
+              row.attributes['ID'], row.attributes['OBJECTID'],
+              row.attributes['PARENTOBJID'], jsonEncode(row.attributes),
+            ],
+          );
+        }
+      });
+      batch.clear();
+    }
+
+    await for (final line in recordFile.openRead()
+        .transform(utf8.decoder).transform(const LineSplitter())) {
+      rowNumber++;
+      if (line.trim().isEmpty) {
+        throw FormatException('Пустая строка JSONL: ' + xmlPath + ':' + rowNumber.toString());
+      }
+      final decoded = jsonDecode(line);
+      if (decoded is! Map<String, dynamic>) {
+        throw FormatException('Ожидался JSON-объект: ' + xmlPath + ':' + rowNumber.toString());
+      }
+      final attributes = <String, String>{};
+      for (final entry in decoded.entries) {
+        if (entry.value is! String) {
+          throw FormatException('Атрибут ' + entry.key + ' должен быть строкой.');
+        }
+        attributes[entry.key.toUpperCase()] = entry.value as String;
+      }
+      batch.add(_RawRecord(rowNumber, attributes));
+      if (batch.length >= batchSize) await flush();
+    }
+    await flush();
+    if (rowNumber != expectedRows) {
+      throw FormatException(
+        'Количество записей ' + xmlPath + ' изменилось: ожидалось ' +
+        expectedRows.toString() + ', прочитано ' + rowNumber.toString(),
+      );
+    }
+
+    final xmlAbsolute = p.normalize(p.absolute(p.join(root, xmlPath)));
+    if (!p.isWithin(root, xmlAbsolute)) {
+      throw FormatException('Путь исходного XML выходит за staging: ' + xmlPath);
+    }
+    final xmlFile = File(xmlAbsolute);
+    final byteSize = await xmlFile.exists() ? await xmlFile.length() : null;
+    db.transaction(() {
+      db.database.execute(
+        '''
+        INSERT INTO gar_source_files (
+          run_id, relative_path, family, byte_size, sha256,
+          record_count, validation_status
+        ) VALUES (?, ?, ?, ?, ?, ?, 'valid')
+        ''',
+        [runId, xmlPath, family, byteSize, expectedHash, rowNumber],
+      );
+    });
+    return rowNumber;
+  }
+
+  static int _countFamily(PreparedImport prepared, GarXmlFamily family) {
+    var count = 0;
+    for (final entry in prepared.rowCounts.entries) {
+      if (GarPackageManifest.classifyFileName(p.basename(entry.key)) == family) {
+        count += entry.value;
+      }
+    }
+    return count;
+  }
+
+  static bool _isCore(GarXmlFamily family) =>
+      family == GarXmlFamily.addressObjects ||
+      family == GarXmlFamily.administrativeHierarchy ||
+      family == GarXmlFamily.municipalHierarchy;
+
+  static Future<String?> _publish(
+    File candidate, Directory classifier, Directory backups, String runId,
+  ) async {
+    final active = File(p.join(classifier.path, 'gar.sqlite'));
+    for (final suffix in ['-wal', '-shm']) {
+      if (await File(active.path + suffix).exists()) {
+        throw StateError(
+          'Активная SQLite ещё используется. Закройте приложение, '
+          'которое работает с классификатором, и повторите публикацию.',
+        );
+      }
+    }
+    String? backupPath;
+    if (await active.exists()) {
+      final backup = File(p.join(backups.path, 'gar_' + runId + '.sqlite'));
+      await active.rename(backup.path);
+      backupPath = backup.path;
+      try {
+        await candidate.rename(active.path);
+      } catch (_) {
+        if (!await active.exists() && await backup.exists()) {
+          await backup.rename(active.path);
+        }
+        rethrow;
+      }
+    } else {
+      await candidate.rename(active.path);
+    }
+    return backupPath;
+  }
+
+  static Future<void> _deleteSidecars(String path) async {
+    for (final suffix in ['-wal', '-shm']) {
+      final file = File(path + suffix);
+      if (await file.exists()) await file.delete();
+    }
+  }
+}
+
+class _RawRecord {
+  const _RawRecord(this.rowNumber, this.attributes);
+  final int rowNumber;
+  final Map<String, String> attributes;
+}
+
+class GarFullReleaseImportResult {
+  const GarFullReleaseImportResult({
+    required this.releaseId,
+    required this.releaseVersion,
+    required this.runId,
+    required this.addressObjectCount,
+    required this.administrativeHierarchyCount,
+    required this.municipalHierarchyCount,
+    required this.otherFamilyRecordCount,
+    required this.backupPath,
+    required this.warnings,
+  });
+
+  final String releaseId;
+  final String releaseVersion;
+  final String runId;
+  final int addressObjectCount;
+  final int administrativeHierarchyCount;
+  final int municipalHierarchyCount;
+  final int otherFamilyRecordCount;
+  final String? backupPath;
+  final List<String> warnings;
+}

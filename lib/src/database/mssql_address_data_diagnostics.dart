@@ -282,13 +282,6 @@ class MssqlAddressDataDiagnostics {
         return columns;
       }();
 
-  Future<List<AddressClassifierTable>> _availableClassifierTables() async {
-    final columns = await _schemaColumns();
-    return addressClassifierTables
-        .where((table) => columns.containsKey(table.name))
-        .toList(growable: false);
-  }
-
   /// Ищет использования записей по связям, описанным в RM_LINKS.
   ///
   /// RM_TABLES_ID и KEY_FIELDS берутся из метаданных Medialog. Повторяющиеся
@@ -562,11 +555,14 @@ class MssqlAddressDataDiagnostics {
 
   /// Reads row counts and allocated storage from SQL Server catalog views.
   Future<List<AddressTableStorageSummary>> loadTableInventory() async {
+    final schema = await _schemaColumns();
     final expectedTables = <String>[
       for (final group in addressTableGroups)
         if (useFiac || group.name != 'Внутренние ФИАС')
           for (final table in group.tables)
-            "SELECT '$table' AS table_name, N'${group.name}' AS group_name",
+            if (table != 'ADR_PLAN_ELEMENT' ||
+                schema.containsKey('ADR_PLAN_ELEMENT'))
+              "SELECT '$table' AS table_name, N'${group.name}' AS group_name",
     ].join('\nUNION ALL\n');
     final rows = await database.connection.queryRows('''
       WITH expected_tables AS (

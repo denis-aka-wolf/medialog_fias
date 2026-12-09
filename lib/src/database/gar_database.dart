@@ -29,14 +29,14 @@ class GarDatabase {
     try {
       return _initialize(database, absolutePath);
     } catch (_) {
-      database.dispose();
+      database.close();
       rethrow;
     }
   }
 
   /// Открывает базу в стандартном подкаталоге каталога данных приложения.
   ///
-  /// Фактический путь: <dataDirectory>/classifier/gar.sqlite.
+  /// Фактический путь: `<dataDirectory>/classifier/gar.sqlite`.
   factory GarDatabase.openInDataDirectory(Directory dataDirectory) {
     final classifierDirectory = Directory(
       p.join(dataDirectory.path, 'classifier'),
@@ -75,7 +75,7 @@ class GarDatabase {
     try {
       return _initialize(database, ':memory:');
     } catch (_) {
-      database.dispose();
+      database.close();
       rethrow;
     }
   }
@@ -407,7 +407,7 @@ class GarDatabase {
 
   void close() {
     if (_isClosed) return;
-    _database.dispose();
+    _database.close();
     _isClosed = true;
   }
 }

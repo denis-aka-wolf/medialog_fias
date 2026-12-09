@@ -1,0 +1,51 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medialog_fias/medialog_fias.dart';
+
+class _Catalog implements FiasReleaseCatalog {
+  @override
+  Future<FiasRelease?> findLatestRelease() async => null;
+}
+
+void main() {
+  test('повторно использует локальный архив с проверенным SHA-256', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'fias_archive_cache_',
+    );
+    try {
+      final bytes = [1, 2, 3, 4, 5, 6];
+      final digest = sha256.convert(bytes).toString();
+      final file = File(
+        '${directory.path}${Platform.pathSeparator}release-42_'
+        '${digest.substring(0, 16)}.zip',
+      );
+      await file.writeAsBytes(bytes);
+
+      final downloader = FiasArchiveDownloader(
+        catalog: _Catalog(),
+        storageDirectory: directory,
+        httpClientFactory: () {
+          throw StateError('Сетевой клиент не должен создаваться для cache hit.');
+        },
+      );
+      final release = FiasRelease(
+        id: 'release-42',
+        version: 'test',
+        publishedAt: DateTime.utc(2026, 12, 9),
+        downloadUri: Uri.https('fias.nalog.ru', '/release.zip'),
+        isDelta: false,
+        sha256: digest,
+      );
+
+      final package = await downloader.download(release);
+
+      expect(package.filePath, file.path);
+      expect(package.byteLength, bytes.length);
+      expect(package.sha256, digest);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+}

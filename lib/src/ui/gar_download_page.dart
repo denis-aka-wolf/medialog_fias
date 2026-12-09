@@ -146,8 +146,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       if (!mounted) return;
       setState(() {
         _scheduleEnabled = enabled;
-        _scheduleHour = hour.clamp(0, 23);
-        _scheduleMinute = minute.clamp(0, 59);
+        _scheduleHour = hour.clamp(0, 23).toInt();
+        _scheduleMinute = minute.clamp(0, 59).toInt();
         _scheduleRegistered = registered;
       });
     } catch (error) {
@@ -1454,7 +1454,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 FilledButton.icon(
                   onPressed: _busy ? null : _checkCatalog,
                   icon: const Icon(Icons.cloud_sync_outlined),
-                  label: const Text('Проверить наличие обновлений'),
+                  label: const Text('Обновить историю выпусков'),
                 ),
                 if (_deltaReleases.isNotEmpty) ...[
                   const SizedBox(height: 16),

@@ -229,6 +229,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   Future<void> _loadDuplicates({bool reset = false}) async {
     final service = _diagnostics;
     if (service == null || _busy || _diagnosticsLoading) return;
+    if (reset) _duplicateUsageFutures.clear();
     setState(() {
       _duplicatesLoading = true;
       _duplicatesError = null;

@@ -19,10 +19,10 @@ void main() {
       final municipalFile = File('${directory.path}/$municipalJsonl');
       await addressFile.parent.create(recursive: true);
       await addressFile.writeAsString(
-        '${jsonEncode({'ID': '1', 'OBJECTID': '123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Тест', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1'})}\n',
+        '${jsonEncode({'ID': '1', 'OBJECTID': '123', 'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30', 'NAME': 'Тест', 'TYPENAME': 'г.', 'LEVEL': '4', 'OPERTYPEID': '1', 'CHANGEID': '1', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'ISACTUAL': '1', 'ISACTIVE': '1'})}\n',
       );
       await municipalFile.writeAsString(
-        '${jsonEncode({'OBJECTID': '123', 'PARENTOBJID': '999', 'ISACTIVE': '1'})}\n',
+        '${jsonEncode({'ID': '10', 'OBJECTID': '123', 'PARENTOBJID': '999', 'CHANGEID': '1', 'ISACTIVE': '1', 'UPDATEDATE': '2022-02-16', 'STARTDATE': '2022-02-16', 'ENDDATE': '2079-01-01', 'PATH': '1/2/3'})}\n',
       );
       final prepared = PreparedImport(
         directoryPath: directory.path,

@@ -1,4 +1,4 @@
-enum WorkerCommand { help, version, checkCatalog, runOnce }
+enum WorkerCommand { help, version, checkCatalog, runOnce, installSchedule, removeSchedule }
 
 class WorkerOptions {
   const WorkerOptions(this.command, {this.helpFor});
@@ -21,6 +21,8 @@ class WorkerOptions {
         '--check-catalog' || '-c' => WorkerCommand.checkCatalog,
         '--once' || '-o' => WorkerCommand.runOnce,
         '--scheduled' || '-s' => WorkerCommand.runOnce,
+        '--install-schedule' => WorkerCommand.installSchedule,
+        '--remove-schedule' => WorkerCommand.removeSchedule,
         _ => throw FormatException('Неизвестный аргумент: $argument'),
       };
 
@@ -76,6 +78,26 @@ class WorkerOptions {
 и настройки прокси/межсетевого экрана. Ошибка сети не означает, что обновлений
 нет: команда завершится с ненулевым кодом возврата.
 ''';
+      case WorkerCommand.installSchedule:
+        return '''
+Команда --install-schedule
+
+Регистрирует ежедневную задачу Windows Task Scheduler на 03:00.
+Задача запускает текущий worker с параметром --scheduled от имени
+текущего пользователя Windows. Пользователь должен быть авторизован в Windows.
+
+Использование:
+  medialog_fias_worker.exe --install-schedule
+''';
+      case WorkerCommand.removeSchedule:
+        return '''
+Команда --remove-schedule
+
+Удаляет задачу Medialog FIAS из Планировщика Windows.
+
+Использование:
+  medialog_fias_worker.exe --remove-schedule
+''';
       case WorkerCommand.runOnce:
         return '''
 Команда --once (-o)
@@ -88,6 +110,8 @@ class WorkerOptions {
   medialog_fias_worker.exe -o
   medialog_fias_worker.exe --scheduled
   medialog_fias_worker.exe -s
+  medialog_fias_worker.exe --install-schedule
+  medialog_fias_worker.exe --remove-schedule
 
 Выполняет проверку каталога ФНС, скачивание полного выпуска, проверку XML,
   импорт в отдельную локальную SQLite и публикацию новой версии.
@@ -121,6 +145,8 @@ Medialog FIAS Worker
   --check-catalog, -c    Проверить каталог выпусков ФНС.
   --once, -o             Выполнить один цикл обновления.
   --scheduled, -s        Запуск из Планировщика Windows (эквивалент --once).
+  --install-schedule     Ежедневная задача Windows на 03:00.
+  --remove-schedule      Удалить задачу Windows.
 
 Для справки по конкретной команде добавьте --help или -h:
   medialog_fias_worker.exe --check-catalog --help

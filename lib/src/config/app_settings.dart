@@ -12,6 +12,14 @@ class AppSettings {
     this.sqlTrustServerCertificate = true,
     this.sqlAllowLegacyTlsLogin = false,
     this.schedule = const <String, Object?>{},
+    this.loadAdr = false,
+    this.useFiac = false,
+    this.fiacCleanupPending = false,
+    this.hierarchyKind = 'municipal',
+    this.backupMode = 'none',
+    this.loggingLevel = 'info',
+    this.dataDirectory = '',
+    this.loadApartments = true,
   });
 
   final String sqlServer;
@@ -35,6 +43,36 @@ class AppSettings {
   /// Reserved for the shared Windows Task Scheduler configuration.
   final Map<String, Object?> schedule;
 
+  /// Synchronize the GAR address objects with the Medialog ADR_* tables.
+  final bool loadAdr;
+
+  /// Enable the FIAC_* compatibility dataset in Medialog.
+  ///
+  /// When disabled, FIAC must be cleared and excluded from every application
+  /// workflow. The transition is tracked by [fiacCleanupPending].
+  final bool useFiac;
+
+  /// Persisted safety marker. The application must clear FIAC_* before it
+  /// acknowledges this marker and may not use FIAC while it is true.
+  final bool fiacCleanupPending;
+
+  /// 'municipal' or 'administrative'.
+  final String hierarchyKind;
+
+  /// 'none', 'adrBackup' or 'sqlFile'.
+  final String backupMode;
+
+  /// 'error', 'info' or 'none'.
+  final String loggingLevel;
+
+  /// User-selected root for application data. Empty means the platform
+  /// default is used.
+  final String dataDirectory;
+
+  final bool loadApartments;
+
+  bool get isFiacAvailable => useFiac && !fiacCleanupPending;
+
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
     sqlServer: json['sqlServer'] as String? ?? 'localhost',
     sqlPort: json['sqlPort'] as String? ?? '',
@@ -51,10 +89,18 @@ class AppSettings {
     schedule:
         (json['schedule'] as Map?)?.cast<String, Object?>() ??
         const <String, Object?>{},
+    loadAdr: json['loadAdr'] as bool? ?? false,
+    useFiac: json['useFiac'] as bool? ?? false,
+    fiacCleanupPending: json['fiacCleanupPending'] as bool? ?? false,
+    hierarchyKind: json['hierarchyKind'] as String? ?? 'municipal',
+    backupMode: json['backupMode'] as String? ?? 'none',
+    loggingLevel: json['loggingLevel'] as String? ?? 'info',
+    dataDirectory: json['dataDirectory'] as String? ?? '',
+    loadApartments: json['loadApartments'] as bool? ?? true,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'sqlServer': sqlServer,
     'sqlPort': sqlPort,
     'sqlDatabase': sqlDatabase,
@@ -66,6 +112,14 @@ class AppSettings {
     'sqlTrustServerCertificate': sqlTrustServerCertificate,
     'sqlAllowLegacyTlsLogin': sqlAllowLegacyTlsLogin,
     'schedule': schedule,
+    'loadAdr': loadAdr,
+    'useFiac': useFiac,
+    'fiacCleanupPending': fiacCleanupPending,
+    'hierarchyKind': hierarchyKind,
+    'backupMode': backupMode,
+    'loggingLevel': loggingLevel,
+    'dataDirectory': dataDirectory,
+    'loadApartments': loadApartments,
   };
 
   AppSettings copyWith({
@@ -80,6 +134,14 @@ class AppSettings {
     bool? sqlTrustServerCertificate,
     bool? sqlAllowLegacyTlsLogin,
     Map<String, Object?>? schedule,
+    bool? loadAdr,
+    bool? useFiac,
+    bool? fiacCleanupPending,
+    String? hierarchyKind,
+    String? backupMode,
+    String? loggingLevel,
+    String? dataDirectory,
+    bool? loadApartments,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
@@ -95,5 +157,13 @@ class AppSettings {
     sqlAllowLegacyTlsLogin:
         sqlAllowLegacyTlsLogin ?? this.sqlAllowLegacyTlsLogin,
     schedule: schedule ?? this.schedule,
+    loadAdr: loadAdr ?? this.loadAdr,
+    useFiac: useFiac ?? this.useFiac,
+    fiacCleanupPending: fiacCleanupPending ?? this.fiacCleanupPending,
+    hierarchyKind: hierarchyKind ?? this.hierarchyKind,
+    backupMode: backupMode ?? this.backupMode,
+    loggingLevel: loggingLevel ?? this.loggingLevel,
+    dataDirectory: dataDirectory ?? this.dataDirectory,
+    loadApartments: loadApartments ?? this.loadApartments,
   );
 }

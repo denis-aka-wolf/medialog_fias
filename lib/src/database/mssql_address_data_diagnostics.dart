@@ -62,6 +62,7 @@ const addressTableGroups = <AddressTableGroup>[
       'ADR_STREET',
     ],
   ),
+  AddressTableGroup(name: 'Старый справочник', tables: ['KLADR']),
   AddressTableGroup(
     name: 'Внутренние ФИАС',
     tables: [
@@ -598,8 +599,9 @@ class MssqlAddressDataDiagnostics {
       LEFT JOIN table_sizes AS ts ON ts.object_id = t.object_id
       ORDER BY CASE e.group_name
                  WHEN N'Основные таблицы' THEN 1
-                 WHEN N'Внутренние ФИАС' THEN 2
-                 ELSE 3
+                 WHEN N'Старый справочник' THEN 2
+                 WHEN N'Внутренние ФИАС' THEN 3
+                 ELSE 4
                END, e.table_name
     ''');
     return rows

@@ -825,7 +825,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             ),
             _overviewMetric(
               'Таблиц найдено',
-              _inventoryLoading ? 'Загрузка…' : '$existingTables из 17',
+              _inventoryLoading ? 'Загрузка…' : '$existingTables из ${_useFiac ? 17 : 10}',
               Icons.storage_outlined,
             ),
           ],

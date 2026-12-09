@@ -213,7 +213,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         if (await previous.exists()) await previous.delete();
         await file.rename(previous.path);
       }
-      await file.writeAsString('$line\\n', mode: FileMode.append, flush: true);
+      await file.writeAsString('$line\n', mode: FileMode.append, flush: true);
     } catch (_) {
       // A logging failure must not interrupt a classifier update.
     }

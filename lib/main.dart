@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -168,11 +169,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
 
   Future<void> _openApplicationSettings() async {
     final initial = await _settingsService.load();
+    final dataDirectory = await _settingsService.dataDirectory;
     if (!mounted) return;
     final updated = await showDialog<AppSettings>(
       context: context,
-      builder: (dialogContext) =>
-          _ApplicationSettingsDialog(initialSettings: initial),
+      builder: (dialogContext) => _ApplicationSettingsDialog(
+        initialSettings: initial.copyWith(dataDirectory: dataDirectory.path),
+      ),
     );
     if (updated == null) return;
 
@@ -2180,6 +2183,7 @@ class _ApplicationSettingsDialogState
   late String _hierarchyKind;
   late String _backupMode;
   late String _loggingLevel;
+  late final TextEditingController _dataDirectoryController;
 
   @override
   void initState() {
@@ -2191,6 +2195,50 @@ class _ApplicationSettingsDialogState
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
+    _dataDirectoryController = TextEditingController(
+      text: settings.dataDirectory,
+    );
+  }
+
+  @override
+  void dispose() {
+    _dataDirectoryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseDataDirectory() async {
+    if (!Platform.isWindows) return;
+    final selected = _dataDirectoryController.text.trim().replaceAll("'", "''");
+    final script = '''
+Add-Type -AssemblyName System.Windows.Forms
+\$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+\$dialog.Description = 'Каталог хранения данных Medialog ФИАС'
+\$dialog.ShowNewFolderButton = \$true
+\$dialog.SelectedPath = '$selected'
+if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  [Console]::Write(\$dialog.SelectedPath)
+}
+''';
+    try {
+      final result = await Process.run(
+        'powershell.exe',
+        ['-NoLogo', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      );
+      if (result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty) {
+        _dataDirectoryController.text = result.stdout.toString().trim();
+      } else if (result.exitCode != 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось выбрать каталог: ${result.stderr}')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось открыть выбор каталога: $error')),
+        );
+      }
+    }
   }
 
   @override
@@ -2203,6 +2251,39 @@ class _ApplicationSettingsDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(
+              'Каталог данных приложения',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dataDirectoryController,
+                    decoration: const InputDecoration(
+                      labelText: 'Путь к каталогу',
+                      border: OutlineInputBorder(),
+                      helperText: 'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Выбрать каталог',
+                  onPressed: Platform.isWindows ? _chooseDataDirectory : null,
+                  icon: const Icon(Icons.folder_open),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'При смене пути существующие файлы останутся в прежнем каталоге. '
+              'Новый путь будет использоваться для следующих операций.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const Divider(height: 28),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _loadAdr,
@@ -2314,17 +2395,37 @@ class _ApplicationSettingsDialogState
         child: const Text('Отмена'),
       ),
       FilledButton(
-        onPressed: () => Navigator.pop(
-          context,
-          widget.initialSettings.copyWith(
-            loadAdr: _loadAdr,
+        onPressed: () async {
+          final selectedPath = _dataDirectoryController.text.trim();
+          if (selectedPath.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Укажите каталог данных.')),
+            );
+            return;
+          }
+          try {
+            final directory = Directory(selectedPath);
+            await directory.create(recursive: true);
+            if (!context.mounted) return;
+            Navigator.pop(
+              context,
+              widget.initialSettings.copyWith(
+                dataDirectory: directory.absolute.path,
+                loadAdr: _loadAdr,
             useFiac: _useFiac,
             loadApartments: _loadApartments,
             hierarchyKind: _hierarchyKind,
             backupMode: _backupMode,
-            loggingLevel: _loggingLevel,
-          ),
-        ),
+                loggingLevel: _loggingLevel,
+              ),
+            );
+          } catch (error) {
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Не удалось создать каталог: $error')),
+            );
+          }
+        },
         child: const Text('Сохранить'),
       ),
     ],

@@ -123,6 +123,7 @@ Future<void> _runOnce() async {
       storageDirectory: Directory(
         '${dataDirectory.path}${Platform.pathSeparator}downloads',
       ),
+      maxDownloadBytes: 100 * 1024 * 1024 * 1024,
       progress: (received, total) {
         if (total != null && total > 0) {
           final wholePercent = (received * 100 / total).floor();
@@ -175,6 +176,8 @@ Future<void> _runOnce() async {
       stagingDirectory: Directory(
         '${dataDirectory.path}${Platform.pathSeparator}staging',
       ),
+      maxFileBytes: 100 * 1024 * 1024 * 1024,
+      maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
     );
     stdout.writeln('Распаковка и подготовка XML...');
     final prepared = await processor.prepare(release, package);

@@ -831,7 +831,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             icon: const Icon(Icons.cloud_download),
             label: const Text('Загрузка ГАР'),
           ),
-          if (connected) const Chip(label: Text('База подключена')),
+          if (connected)
+            Chip(
+              label: Text(
+                _legacySchema ? 'Старая схема Medialog' : 'Новая схема Medialog',
+              ),
+            ),
           TextButton.icon(
             onPressed: _busy ? null : _connectDialog,
             icon: const Icon(Icons.storage),

@@ -246,9 +246,12 @@ class _DuplicateUsageMetadata {
 /// Диагностика прикладных адресных таблиц относительно FIAC_ADDROBJ.
 /// Имена таблиц и столбцов для динамических запросов проверяются по схеме dbo.
 class MssqlAddressDataDiagnostics {
-  MssqlAddressDataDiagnostics(this.database);
+  MssqlAddressDataDiagnostics(this.database, {this.useFiac = true});
 
   final MssqlDatabase database;
+
+  /// When false, no diagnostics query may read FIAC tables.
+  final bool useFiac;
 
   static int _intValue(Object? value) =>
       value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
@@ -431,6 +434,9 @@ class MssqlAddressDataDiagnostics {
     required String tableName,
     required int recordId,
   }) async {
+    if (!useFiac) {
+      throw StateError('FIAC отключён. Операция сопоставления недоступна.');
+    }
     final table = addressClassifierTables.where(
       (item) => item.name == tableName,
     );
@@ -514,8 +520,9 @@ class MssqlAddressDataDiagnostics {
   Future<List<AddressTableStorageSummary>> loadTableInventory() async {
     final expectedTables = <String>[
       for (final group in addressTableGroups)
-        for (final table in group.tables)
-          "SELECT '$table' AS table_name, N'${group.name}' AS group_name",
+        if (useFiac || group.name != 'Внутренние ФИАС')
+          for (final table in group.tables)
+            "SELECT '$table' AS table_name, N'${group.name}' AS group_name",
     ].join('\nUNION ALL\n');
     final rows = await database.connection.queryRows('''
       WITH expected_tables AS (
@@ -665,6 +672,7 @@ class MssqlAddressDataDiagnostics {
     int offset = 0,
     int limit = 200,
   }) async {
+    if (!useFiac) return const <AddressUnmatchedRecord>[];
     _validatePage(offset, limit);
     // Поднимаем ближайший доступный контекст Medialog для ранжирования.
     final branches = <String>[

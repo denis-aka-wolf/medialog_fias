@@ -38,9 +38,7 @@ class GarDatabase {
   ///
   /// Фактический путь: <dataDirectory>/classifier/gar.sqlite.
   factory GarDatabase.openInDataDirectory(Directory dataDirectory) =>
-      GarDatabase.open(
-        p.join(dataDirectory.path, 'classifier', 'gar.sqlite'),
-      );
+      GarDatabase.open(p.join(dataDirectory.path, 'classifier', 'gar.sqlite'));
 
   /// Создаёт временную базу в памяти, преимущественно для тестов.
   factory GarDatabase.openInMemory() {
@@ -69,7 +67,7 @@ class GarDatabase {
   int get schemaVersion {
     _ensureOpen();
     return (_database.select('PRAGMA user_version').first['user_version']
-            as int);
+        as int);
   }
 
   /// Читает служебное значение из gar_metadata.
@@ -161,7 +159,9 @@ class GarDatabase {
 
   int _count(String tableName) {
     // Имя таблицы выбирается только из закрытого списка вызовов.
-    final rows = _database.select('SELECT COUNT(*) AS row_count FROM $tableName');
+    final rows = _database.select(
+      'SELECT COUNT(*) AS row_count FROM $tableName',
+    );
     return rows.first['row_count'] as int;
   }
 

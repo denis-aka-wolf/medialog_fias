@@ -74,9 +74,7 @@ class GarClassifierRepository {
   }
 
   /// Добавляет или обновляет запись административной иерархии.
-  void upsertAdministrativeHierarchy(
-    GarAdministrativeHierarchyRecord record,
-  ) {
+  void upsertAdministrativeHierarchy(GarAdministrativeHierarchyRecord record) {
     _upsertHierarchy(
       kind: GarHierarchyKind.administrative,
       id: record.id,
@@ -172,9 +170,7 @@ class GarClassifierRepository {
     if (rows.isEmpty) return null;
 
     final row = rows.first;
-    final result = <String, Object?>{
-      for (final key in row.keys) key: row[key],
-    };
+    final result = <String, Object?>{for (final key in row.keys) key: row[key]};
     result['attributes'] = jsonDecode(row['attributes_json'] as String);
     result.remove('attributes_json');
     return result;

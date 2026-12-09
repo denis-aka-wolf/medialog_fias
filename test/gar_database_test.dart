@@ -22,27 +22,30 @@ void main() {
       expect(database.hierarchyCount('municipal'), 0);
     });
 
-    test('сохраняет данные после закрытия и повторного открытия файла', () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'gar_database_persistence_',
-      );
-      final path = '${directory.path}/classifier/gar.sqlite';
-      try {
-        final first = GarDatabase.open(path);
-        first.setMetadata('persisted', 'yes');
-        first.close();
-
-        final reopened = GarDatabase.open(path);
+    test(
+      'сохраняет данные после закрытия и повторного открытия файла',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'gar_database_persistence_',
+        );
+        final path = '${directory.path}/classifier/gar.sqlite';
         try {
-          expect(reopened.schemaVersion, garDatabaseSchemaVersion);
-          expect(reopened.getMetadata('persisted'), 'yes');
+          final first = GarDatabase.open(path);
+          first.setMetadata('persisted', 'yes');
+          first.close();
+
+          final reopened = GarDatabase.open(path);
+          try {
+            expect(reopened.schemaVersion, garDatabaseSchemaVersion);
+            expect(reopened.getMetadata('persisted'), 'yes');
+          } finally {
+            reopened.close();
+          }
         } finally {
-          reopened.close();
+          await directory.delete(recursive: true);
         }
-      } finally {
-        await directory.delete(recursive: true);
-      }
-    });
+      },
+    );
 
     test('открывает базу в стандартном подкаталоге каталога данных', () async {
       final directory = await Directory.systemTemp.createTemp(
@@ -103,10 +106,7 @@ void main() {
           ..database.execute('PRAGMA user_version = 999');
         futureDatabase.close();
 
-        expect(
-          () => GarDatabase.open(path),
-          throwsA(isA<StateError>()),
-        );
+        expect(() => GarDatabase.open(path), throwsA(isA<StateError>()));
       } finally {
         await directory.delete(recursive: true);
       }

@@ -48,8 +48,12 @@ void main() {
     });
 
     test('обновляет адресный объект по ID записи без дубликата', () {
-      final first = GarAddressObjectRecord.parse(_addressAttributes(name: 'Старое'));
-      final second = GarAddressObjectRecord.parse(_addressAttributes(name: 'Новое'));
+      final first = GarAddressObjectRecord.parse(
+        _addressAttributes(name: 'Старое'),
+      );
+      final second = GarAddressObjectRecord.parse(
+        _addressAttributes(name: 'Новое'),
+      );
 
       repository
         ..upsertAddressObject(first)

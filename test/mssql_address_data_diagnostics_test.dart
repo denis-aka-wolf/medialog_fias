@@ -16,6 +16,7 @@ void main() {
     test('сводка включает основные, внутренние и резервные таблицы', () {
       expect(addressTableGroups.map((group) => group.name), [
         'Основные таблицы',
+        'Старый справочник',
         'Внутренние ФИАС',
         'Резервные таблицы',
       ]);
@@ -25,6 +26,7 @@ void main() {
         'ADR_PLAN_ELEMENT',
         'ADR_REGION',
         'ADR_STREET',
+        'KLADR',
         'FIAC_ADDROBJ',
         'FIAC_CENTERST',
         'FIAC_CURENTST',

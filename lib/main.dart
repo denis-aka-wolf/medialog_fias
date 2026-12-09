@@ -237,6 +237,23 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         }
       }
 
+      if (saved.kladrCleanupPending && db != null) {
+        final confirmed = mounted && await _confirmKladrCleanup();
+        if (confirmed) {
+          try {
+            final cleared = await MssqlKladrMaintenanceService(db).clear();
+            await _settingsService.markKladrCleanupCompleted();
+            saved = await _settingsService.load();
+            warning =
+                'KLADR очищен: удалено строк ${_formatCount(cleared.deletedRows)}.';
+          } catch (error) {
+            warning = 'Очистка KLADR не выполнена. Запрос сохранён: $error';
+          }
+        } else {
+          warning = 'Очистка KLADR отложена до следующего подтверждения.';
+        }
+      }
+
       if (db != null) {
         final schema = await MedialogSchemaInspector(db)
             .inspect(includeFiac: saved.isFiacAvailable);
@@ -315,6 +332,33 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       ) ??
       false;
 
+  Future<bool> _confirmKladrCleanup() async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Удалить старый справочник KLADR?'),
+          content: const Text(
+            'Будут удалены все строки dbo.KLADR. Таблица, её столбцы, индексы '
+            'и триггеры останутся на месте. Перед продолжением убедитесь, '
+            'что у вас есть резервная копия базы и старый справочник больше '
+            'не используется. Если на KLADR ссылаются внешние ключи, '
+            'очистка будет отменена.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Пока не удалять'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Удалить KLADR'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _connect(_ConnectionFormResult result) async {
     setState(() {
       _busy = true;
@@ -348,6 +392,26 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           fiacWarning =
               'FIAC отключён и не используется. Очистка данных отложена; '
               'приложение предложит её при следующем подключении.';
+        }
+      }
+
+      String? kladrWarning;
+      if (appSettings.kladrCleanupPending) {
+        final confirmed = mounted && await _confirmKladrCleanup();
+        if (confirmed) {
+          try {
+            final clearResult = await MssqlKladrMaintenanceService(db).clear();
+            await _settingsService.markKladrCleanupCompleted();
+            appSettings = await _settingsService.load();
+            kladrWarning =
+                'KLADR очищен: удалено строк ${_formatCount(clearResult.deletedRows)}.';
+          } catch (error) {
+            kladrWarning =
+                'Очистка KLADR не выполнена. Запрос сохранён и будет предложен снова. $error';
+          }
+        } else {
+          kladrWarning =
+              'Очистка KLADR отложена; приложение предложит её при следующем подключении.';
         }
       }
 
@@ -395,6 +459,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           _error =
               saveWarning ??
               fiacWarning ??
+              kladrWarning ??
               (db.usedLegacyTlsLogin
                   ? 'Подключение установлено в режиме совместимости со старым '
                         'SQL Server. Для входа использован TLS 1.0 и устаревший '
@@ -2180,6 +2245,7 @@ class _ApplicationSettingsDialogState
     extends State<_ApplicationSettingsDialog> {
   late bool _loadAdr;
   late bool _useFiac;
+  late bool _removeKladr;
   late bool _loadApartments;
   late String _hierarchyKind;
   late String _backupMode;
@@ -2192,6 +2258,7 @@ class _ApplicationSettingsDialogState
     final settings = widget.initialSettings;
     _loadAdr = settings.loadAdr;
     _useFiac = settings.useFiac;
+    _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
@@ -2322,6 +2389,19 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               controlAffinity: ListTileControlAffinity.leading,
             ),
             const Divider(),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _removeKladr,
+              onChanged: (value) =>
+                  setState(() => _removeKladr = value ?? false),
+              title: const Text('Удалить старый справочник KLADR'),
+              subtitle: const Text(
+                'Однократно очистить строки dbo.KLADR после подтверждения. '
+                'Таблица и её структура останутся в базе.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const Divider(),
             DropdownButtonFormField<String>(
               initialValue: _hierarchyKind,
               decoration: const InputDecoration(
@@ -2428,6 +2508,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 dataDirectory: directory.absolute.path,
                 loadAdr: _loadAdr,
                 useFiac: _useFiac,
+                removeKladr: _removeKladr,
                 loadApartments: _loadApartments,
                 hierarchyKind: _hierarchyKind,
                 backupMode: _backupMode,

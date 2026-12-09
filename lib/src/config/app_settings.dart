@@ -15,6 +15,8 @@ class AppSettings {
     this.loadAdr = false,
     this.useFiac = false,
     this.fiacCleanupPending = false,
+    this.removeKladr = false,
+    this.kladrCleanupPending = false,
     this.hierarchyKind = 'municipal',
     this.backupMode = 'none',
     this.loggingLevel = 'info',
@@ -56,6 +58,12 @@ class AppSettings {
   /// acknowledges this marker and may not use FIAC while it is true.
   final bool fiacCleanupPending;
 
+  /// Explicit one-time request to remove the obsolete dbo.KLADR dataset.
+  final bool removeKladr;
+
+  /// Durable marker retained until dbo.KLADR cleanup commits successfully.
+  final bool kladrCleanupPending;
+
   /// 'municipal' or 'administrative'.
   final String hierarchyKind;
 
@@ -92,6 +100,8 @@ class AppSettings {
     loadAdr: json['loadAdr'] as bool? ?? false,
     useFiac: json['useFiac'] as bool? ?? false,
     fiacCleanupPending: json['fiacCleanupPending'] as bool? ?? false,
+    removeKladr: json['removeKladr'] as bool? ?? false,
+    kladrCleanupPending: json['kladrCleanupPending'] as bool? ?? false,
     hierarchyKind: json['hierarchyKind'] as String? ?? 'municipal',
     backupMode: json['backupMode'] as String? ?? 'none',
     loggingLevel: json['loggingLevel'] as String? ?? 'info',
@@ -115,6 +125,8 @@ class AppSettings {
     'loadAdr': loadAdr,
     'useFiac': useFiac,
     'fiacCleanupPending': fiacCleanupPending,
+    'removeKladr': removeKladr,
+    'kladrCleanupPending': kladrCleanupPending,
     'hierarchyKind': hierarchyKind,
     'backupMode': backupMode,
     'loggingLevel': loggingLevel,
@@ -137,6 +149,8 @@ class AppSettings {
     bool? loadAdr,
     bool? useFiac,
     bool? fiacCleanupPending,
+    bool? removeKladr,
+    bool? kladrCleanupPending,
     String? hierarchyKind,
     String? backupMode,
     String? loggingLevel,
@@ -160,6 +174,8 @@ class AppSettings {
     loadAdr: loadAdr ?? this.loadAdr,
     useFiac: useFiac ?? this.useFiac,
     fiacCleanupPending: fiacCleanupPending ?? this.fiacCleanupPending,
+    removeKladr: removeKladr ?? this.removeKladr,
+    kladrCleanupPending: kladrCleanupPending ?? this.kladrCleanupPending,
     hierarchyKind: hierarchyKind ?? this.hierarchyKind,
     backupMode: backupMode ?? this.backupMode,
     loggingLevel: loggingLevel ?? this.loggingLevel,

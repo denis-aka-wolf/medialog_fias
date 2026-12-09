@@ -45,6 +45,18 @@ void main() {
         expect(database.getMetadata('current_release_id'), 'release-1');
         expect(database.addressObjectCount, 1);
         expect(database.hierarchyCount('administrative'), 1);
+        expect(
+          database.database.select(
+            'SELECT archive_sha256 FROM gar_releases',
+          ).single['archive_sha256'],
+          'a' * 64,
+        );
+        expect(
+          database.database.select(
+            'SELECT COUNT(*) AS count FROM gar_source_files',
+          ).single['count'],
+          3,
+        );
         final raw = database.database.select(
           'SELECT family, record_id FROM gar_family_records',
         );
@@ -185,6 +197,7 @@ Future<PreparedImport> _prepare(
     rowCounts: rowCounts,
     recordFiles: recordFiles,
     recordFileSha256: hashes,
+    archiveSha256: 'a' * 64,
     rootElementNames: const {
       addressPath: 'ADDRESSOBJECTS',
       hierarchyPath: 'ITEMS',

@@ -31,19 +31,130 @@ Future<void> main(List<String> arguments) async {
 }
 
 Future<void> _runOnce() async {
+  final settingsService = AppSettingsService();
+  GarDatabase? currentDatabase;
   try {
-    final settings = await AppSettingsService().load();
-    stdout.writeln('Общие настройки прочитаны:');
-    stdout.writeln('SQL Server: ${settings.sqlServer}');
-    stdout.writeln('База данных: ${settings.sqlDatabase}');
-    stderr.writeln(
-      'Импорт пока недоступен: SQL-адаптер транзакционного импорта адресных '
-      'данных ещё не реализован. База данных не изменялась.',
+    final settings = await settingsService.load();
+    final dataDirectory = await settingsService.dataDirectory;
+    await dataDirectory.create(recursive: true);
+
+    final activeDatabaseFile = File(
+      '${dataDirectory.path}${Platform.pathSeparator}classifier'
+      '${Platform.pathSeparator}gar.sqlite',
     );
-    exitCode = 78;
-  } catch (error) {
-    stderr.writeln('Не удалось прочитать общие настройки: $error');
+    String? currentReleaseId;
+    if (await activeDatabaseFile.exists()) {
+      currentDatabase = GarDatabase.open(activeDatabaseFile.path);
+      currentReleaseId = currentDatabase.getMetadata('current_release_id');
+      currentDatabase.checkpointAndClose();
+      currentDatabase = null;
+    }
+
+    final catalog = FiasReleaseCatalogClient();
+    final downloader = FiasArchiveDownloader(
+      catalog: catalog,
+      storageDirectory: Directory(
+        '${dataDirectory.path}${Platform.pathSeparator}downloads',
+      ),
+      progress: (received, total) {
+        if (total != null && total > 0) {
+          final percent = (received * 100 / total).toStringAsFixed(1);
+          stdout.writeln('Загрузка ГАР: $percent% ($received/$total байт)');
+        }
+      },
+    );
+
+    stdout.writeln('Проверка каталога выпусков ФНС...');
+    final latestRelease = await downloader.findLatestRelease();
+    if (latestRelease == null) {
+      stdout.writeln('Каталог доступен, выпуск не найден.');
+      return;
+    }
+    stdout.writeln(
+      'Последний выпуск: ${latestRelease.version} '
+      '(VersionId ${latestRelease.id}).',
+    );
+
+    if (currentReleaseId == latestRelease.id) {
+      stdout.writeln('Локальный классификатор уже актуален.');
+      return;
+    }
+    if (currentReleaseId != null) {
+      final currentNumericId = BigInt.tryParse(currentReleaseId);
+      final latestNumericId = BigInt.tryParse(latestRelease.id);
+      if (currentNumericId != null &&
+          latestNumericId != null &&
+          latestNumericId <= currentNumericId) {
+        stdout.writeln(
+          'Каталог не содержит более нового выпуска относительно локальной '
+          'версии $currentReleaseId. Обновление не требуется.',
+        );
+        return;
+      }
+    }
+
+    // До готовности проверенной цепочки дельт выбираем только полный архив.
+    // Дельта не применяется как самостоятельная база.
+    final release = latestRelease.forFullDownload();
+    stdout.writeln('Загрузка полного выпуска...');
+    final package = await downloader.download(release);
+
+    final processor = FiasZipPackageProcessor(
+      stagingDirectory: Directory(
+        '${dataDirectory.path}${Platform.pathSeparator}staging',
+      ),
+    );
+    stdout.writeln('Распаковка и подготовка XML...');
+    final prepared = await processor.prepare(release, package);
+
+    stdout.writeln('Проверка данных и связей...');
+    final report = await const GarPackageValidator().validate(prepared);
+    if (!report.isValid) {
+      throw StateError(
+        'Проверка ГАР завершилась ошибками: ${report.errors.join('; ')}',
+      );
+    }
+
+    stdout.writeln('Импорт в отдельную локальную SQLite...');
+    final result = await GarFullReleaseImporter().import(
+      prepared: prepared,
+      validation: ImportValidation(
+        isValid: report.isValid,
+        errors: report.errors,
+        warnings: report.warnings,
+      ),
+      dataDirectory: dataDirectory,
+    );
+
+    stdout.writeln('Локальный классификатор обновлён.');
+    stdout.writeln('Версия: ${result.releaseVersion}');
+    stdout.writeln('Адресных объектов: ${result.addressObjectCount}');
+    stdout.writeln(
+      'Административная иерархия: '
+      '${result.administrativeHierarchyCount}',
+    );
+    stdout.writeln(
+      'Муниципальная иерархия: ${result.municipalHierarchyCount}',
+    );
+    stdout.writeln(
+      'Записей прочих семейств: ${result.otherFamilyRecordCount}',
+    );
+    if (result.backupPath != null) {
+      stdout.writeln('Предыдущая версия сохранена: ${result.backupPath}');
+    }
+    for (final warning in result.warnings) {
+      stderr.writeln('Предупреждение: $warning');
+    }
+    stdout.writeln(
+      'Внимание: синхронизация таблиц ADR/FIAC в SQL Server Medialog '
+      'этим циклом пока не выполняется.',
+    );
+  } catch (error, stackTrace) {
+    stderr.writeln('Ошибка цикла обновления ГАР: $error');
+    stderr.writeln(stackTrace);
     exitCode = 1;
+  } finally {
+    currentDatabase?.close();
   }
 }
 

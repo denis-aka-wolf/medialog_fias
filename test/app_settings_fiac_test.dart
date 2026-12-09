@@ -62,6 +62,21 @@ void main() {
       }
     });
 
+    test('legacy settings without FIAC option request a one-time cleanup',
+        () async {
+      final file = File(
+        '${temporaryDirectory.path}/${AppSettingsService.settingsFileName}',
+      );
+      await temporaryDirectory.create(recursive: true);
+      await file.writeAsString('{"sqlServer":"legacy-server"}');
+
+      final settings = await service.load();
+
+      expect(settings.sqlServer, 'legacy-server');
+      expect(settings.useFiac, isFalse);
+      expect(settings.fiacCleanupPending, isTrue);
+    });
+
     test('first-time opt-out schedules cleanup of pre-existing FIAC data',
         () async {
       await service.save(const AppSettings(useFiac: false));

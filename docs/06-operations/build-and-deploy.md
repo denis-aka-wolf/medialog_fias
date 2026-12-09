@@ -145,7 +145,7 @@ flutter build windows --release
 Для регистрации ежедневной задачи запусти из каталога релиза:
 
 ```powershell
-.\bin\medialog_fias_worker.exe --install-schedule
+.\medialog_fias_worker.exe --install-schedule
 ```
 
 Задача запускается ежедневно в 03:00 от имени текущего пользователя Windows
@@ -153,7 +153,7 @@ flutter build windows --release
 Удаление задачи:
 
 ```powershell
-.\bin\medialog_fias_worker.exe --remove-schedule
+.\medialog_fias_worker.exe --remove-schedule
 ```
 
 Перед регистрацией регулярной задачи сначала проверь вручную

@@ -28,12 +28,14 @@ Worker самостоятельно загружает полный выпуск
 Примеры:
 
 ```powershell
-.\\medialog_fias_worker.exe --help
-.\\medialog_fias_worker.exe -h
-.\\medialog_fias_worker.exe --check-catalog
-.\\medialog_fias_worker.exe -c
-.\\medialog_fias_worker.exe --once --help
-.\\medialog_fias_worker.exe --scheduled -h
+.\medialog_fias_worker.exe --help
+.\medialog_fias_worker.exe -h
+.\medialog_fias_worker.exe --check-catalog
+.\medialog_fias_worker.exe -c
+.\medialog_fias_worker.exe --once --help
+.\medialog_fias_worker.exe --scheduled -h
+.\medialog_fias_worker.exe --install-schedule
+.\medialog_fias_worker.exe --remove-schedule
 ```
 
 Чтобы открыть справку конкретной команды, добавь к ней `--help` или `-h`.
@@ -73,7 +75,7 @@ Worker самостоятельно загружает полный выпуск
 Из корня репозитория запусти PowerShell-скрипт:
 
 ```powershell
-.\\deploy.ps1
+.\deploy.ps1
 ```
 
 Скрипт получает зависимости, выполняет `flutter analyze` и `flutter test`,
@@ -133,10 +135,10 @@ flutter build windows --release
 Проверка собранных файлов (из корня репозитория):
 
 ```powershell
-.\\out\\medialog_fias_vX.Y.Z\\desktop\\medialog_fias.exe
-.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --help
-.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --version
-.\\out\\medialog_fias_vX.Y.Z\\bin\\medialog_fias_worker.exe --check-catalog
+.\out\medialog_fias_vX.Y.Z\desktop\medialog_fias.exe
+.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --help
+.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --version
+.\out\medialog_fias_vX.Y.Z\bin\medialog_fias_worker.exe --check-catalog
 ```
 
 Режим `--scheduled` выполняет обновление локальной SQLite из полного выпуска.
@@ -159,7 +161,7 @@ flutter build windows --release
 автоматическая синхронизация Medialog: SQL-таблицы ADR/FIAC пока не меняются.
 
 GUI и worker используют единый файл настроек пользователя Windows:
-`%APPDATA%\\Medialog\\Fias\\settings.json`. В нём хранятся адрес сервера,
+`%APPDATA%\Medialog\Fias\settings.json`. В нём хранятся адрес сервера,
 порт, база, тип авторизации и логин. Пользователь не выбирает драйвер и не редактирует строку подключения:
 сервер, порт, база и способ авторизации вводятся в GUI. Настройки SQL Server
 при этом не меняются. Windows-пароль другой учётной записи не записывается в

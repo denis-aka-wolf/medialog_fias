@@ -816,9 +816,19 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(
-              'Найдено групп: ${groups.length} · '
-              'загружено записей: ${_duplicates.length}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Найдено групп: ${groups.length} · '
+                  'загружено записей: ${_duplicates.length}',
+                ),
+                Text(
+                  'Использования проверяются по RM_LINKS. Связи, не описанные '
+                  'в метаданных Medialog, в этот подсчёт не входят.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
           ),
         ),
@@ -944,7 +954,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Найдено использований: ${_formatCount(usage.totalUsageCount)}',
+                                              'Всего использований: ${_formatCount(usage.totalUsageCount)}',
                                               style: Theme.of(context).textTheme.titleSmall,
                                             ),
                                             for (final item in usage.usages)

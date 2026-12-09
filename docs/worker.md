@@ -8,10 +8,10 @@ Worker проверяет каталог ФНС, скачивает полный
 
 Worker изменяет только локальную базу:
 
-`%LOCALAPPDATA%\\MedialogFias\\classifier\\gar.sqlite`
+`%LOCALAPPDATA%\MedialogFias\classifier\gar.sqlite`
 
 Фактический корень данных берётся из общих настроек приложения. Предыдущая
-опубликованная версия сохраняется в `classifier\\backups`.
+опубликованная версия сохраняется в `classifier\backups`.
 
 **Worker пока не синхронизирует данные с таблицами ADR_* и FIAC_* в SQL Server
 Medialog.** Он также не применяет дельта-выпуски. Пока используется только
@@ -22,10 +22,10 @@ Medialog.** Он также не применяет дельта-выпуски.
 Запуск из каталога релиза:
 
 ```powershell
-.\\medialog_fias_worker.exe --help
-.\\medialog_fias_worker.exe --version
-.\\medialog_fias_worker.exe --check-catalog
-.\\medialog_fias_worker.exe --once
+.\medialog_fias_worker.exe --help
+.\medialog_fias_worker.exe --version
+.\medialog_fias_worker.exe --check-catalog
+.\medialog_fias_worker.exe --once
 ```
 
 - `--check-catalog` проверяет доступность каталога ФНС.
@@ -37,13 +37,13 @@ Medialog.** Он также не применяет дельта-выпуски.
 Для ежедневной задачи в 03:00 от имени текущего пользователя:
 
 ```powershell
-.\\medialog_fias_worker.exe --install-schedule
+.\medialog_fias_worker.exe --install-schedule
 ```
 
 Удаление задачи:
 
 ```powershell
-.\\medialog_fias_worker.exe --remove-schedule
+.\medialog_fias_worker.exe --remove-schedule
 ```
 
 Задача использует интерактивный тип входа. Пользователь должен быть
@@ -55,8 +55,8 @@ Medialog.** Он также не применяет дельта-выпуски.
 Сначала вручную выполни:
 
 ```powershell
-.\\medialog_fias_worker.exe --check-catalog
-.\\medialog_fias_worker.exe --once
+.\medialog_fias_worker.exe --check-catalog
+.\medialog_fias_worker.exe --once
 ```
 
 Убедись, что каталог ФНС доступен, на диске достаточно места и в локальной

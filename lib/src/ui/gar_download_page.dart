@@ -35,6 +35,19 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   String? _error;
   String? _message;
   String? _rootDirectory;
+  FiasRelease? _latestRelease;
+  String? _currentReleaseId;
+  String? _currentReleaseVersion;
+  String? _currentReleasePublishedAt;
+  bool _installing = false;
+  String? _installPhase;
+  final List<String> _operationLog = [];
+  bool _scheduleBusy = false;
+  bool _scheduleEnabled = false;
+  bool _scheduleRegistered = false;
+  int _scheduleHour = 3;
+  int _scheduleMinute = 0;
+  String? _scheduleMessage;
   int _received = 0;
   int? _total;
   bool _checking = false;
@@ -44,13 +57,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   bool _scanning = false;
 
   bool get _busy =>
-      _checking || _downloading || _fullDownloading || _processing;
+      _checking || _downloading || _fullDownloading || _processing || _installing || _scheduleBusy;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
     _initializeStorage();
+    _loadScheduleSettings();
   }
 
   @override
@@ -65,11 +79,344 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await root.create(recursive: true);
       if (!mounted) return;
       setState(() => _rootDirectory = root.path);
+      await _loadCurrentVersion(root);
       await _refreshStorage();
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Не удалось определить хранилище: $error');
       }
+    }
+  }
+
+  Future<void> _loadCurrentVersion(Directory root) async {
+    final activeFile = File(p.join(root.path, 'classifier', 'gar.sqlite'));
+    final backupDirectory = Directory(
+      p.join(root.path, 'classifier', 'backups'),
+    );
+    final hasBackup = await backupDirectory.exists() &&
+        backupDirectory.listSync().whereType<File>().any(
+          (file) => p.extension(file.path).toLowerCase() == '.sqlite',
+        );
+    if (!await activeFile.exists() && !hasBackup) {
+      if (mounted) {
+        setState(() {
+          _currentReleaseId = null;
+          _currentReleaseVersion = null;
+          _currentReleasePublishedAt = null;
+        });
+      }
+      return;
+    }
+
+    final database = GarDatabase.openInDataDirectory(root);
+    try {
+      final integrity = database.verifyIntegrity();
+      if (!integrity.isValid) {
+        throw StateError(
+          'Локальная SQLite не прошла проверку целостности: '
+          '${integrity.integrityMessages.join('; ')}',
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _currentReleaseId = database.getMetadata('current_release_id');
+        _currentReleaseVersion = database.getMetadata('current_release_version');
+        _currentReleasePublishedAt = database.getMetadata(
+          'current_release_published_at',
+        );
+      });
+    } finally {
+      database.close();
+    }
+  }
+
+  Future<void> _loadScheduleSettings() async {
+    try {
+      final settings = await _settings.load();
+      final schedule = settings.schedule;
+      final enabled = schedule['enabled'] as bool? ?? false;
+      final hour = schedule['hour'] as int? ?? 3;
+      final minute = schedule['minute'] as int? ?? 0;
+      var registered = false;
+      if (Platform.isWindows) {
+        registered = await WindowsTaskScheduler(
+          commandRunner: const ProcessTaskSchedulerCommandRunner(),
+        ).isRegistered(taskName: 'Automatic Update');
+      }
+      if (!mounted) return;
+      setState(() {
+        _scheduleEnabled = enabled;
+        _scheduleHour = hour.clamp(0, 23);
+        _scheduleMinute = minute.clamp(0, 59);
+        _scheduleRegistered = registered;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _scheduleMessage = error.toString());
+    }
+  }
+
+  void _logOperation(String message) {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final timestamp =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+    setState(() {
+      _operationLog.insert(0, '$timestamp  $message');
+      if (_operationLog.length > 100) {
+        _operationLog.removeRange(100, _operationLog.length);
+      }
+    });
+  }
+
+  Future<void> _installLatestRelease() async {
+    final release = _latestRelease;
+    final rootPath = _rootDirectory;
+    if (release == null || rootPath == null || _busy) return;
+
+    FiasRelease fullRelease;
+    try {
+      fullRelease = release.forFullDownload();
+    } catch (error) {
+      setState(() => _error = error.toString());
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Установить полный выпуск ГАР?'),
+        content: Text(
+          'Будет загружен полный архив ФНС, проверены XML и связи, '
+          'затем создана новая локальная SQLite-база. Предыдущая версия '
+          'сохранится в резервной копии. Таблицы ADR/FIAC в SQL Server '
+          'Medialog эта операция не изменяет.\n\n'
+          'Выпуск: ${fullRelease.version}\n'
+          'VersionId: ${fullRelease.id}\n\n'
+          'Проверьте свободное место на диске.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Загрузить и установить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    RandomAccessFile? lockHandle;
+    var lockAcquired = false;
+    setState(() {
+      _installing = true;
+      _error = null;
+      _installPhase = 'Подготовка обновления';
+      _received = 0;
+      _total = null;
+      _operationLog.clear();
+    });
+    _logOperation('Запущена установка выпуска ${fullRelease.version}.');
+
+    try {
+      final root = Directory(rootPath);
+      await root.create(recursive: true);
+      final lockFile = File(p.join(root.path, 'worker.lock'));
+      lockHandle = await lockFile.open(mode: FileMode.append);
+      _logOperation('Ожидание блокировки хранилища.');
+      await lockHandle.lock(FileLock.exclusive);
+      lockAcquired = true;
+      _logOperation('Блокировка получена.');
+
+      final catalog = FiasReleaseCatalogClient();
+      _setInstallPhase('Повторная проверка каталога ФНС');
+      final latest = await catalog.findLatestRelease();
+      if (latest == null) {
+        throw StateError('Каталог ФНС не вернул опубликованный выпуск.');
+      }
+      final latestFull = latest.forFullDownload();
+      if (_currentReleaseId == latestFull.id) {
+        _logOperation('Локальный классификатор уже содержит этот выпуск.');
+        setState(() => _installPhase = 'Обновление не требуется');
+        return;
+      }
+      if (_currentReleaseId != null) {
+        final currentId = BigInt.tryParse(_currentReleaseId!);
+        final latestId = BigInt.tryParse(latestFull.id);
+        if (currentId != null && latestId != null && latestId <= currentId) {
+          throw StateError(
+            'Каталог не содержит выпуск новее установленного '
+            'VersionId $_currentReleaseId.',
+          );
+        }
+      }
+
+      _setInstallPhase('Загрузка полного архива ФНС');
+      final downloader = FiasArchiveDownloader(
+        catalog: catalog,
+        storageDirectory: Directory(p.join(root.path, 'full_downloads')),
+        timeout: const Duration(hours: 8),
+        maxDownloadBytes: 100 * 1024 * 1024 * 1024,
+        progress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _received = received;
+            _total = total;
+          });
+        },
+      );
+      final package = await downloader.download(latestFull);
+      _logOperation(
+        'Архив загружен: ${_formatBytes(package.byteLength)}, SHA-256 ${package.sha256}.',
+      );
+
+      _setInstallPhase('Распаковка и подготовка XML');
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: Directory(p.join(root.path, 'staging')),
+        maxFileBytes: 100 * 1024 * 1024 * 1024,
+        maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
+      );
+      final prepared = await processor.prepare(latestFull, package);
+
+      _setInstallPhase('Структурная проверка XML');
+      final structuralValidation = await processor.validate(prepared);
+      if (!structuralValidation.isValid) {
+        throw StateError(
+          'Структурная проверка не пройдена: '
+          '${structuralValidation.errors.join('; ')}',
+        );
+      }
+      _logOperation('Структурная проверка завершена.');
+
+      _setInstallPhase('Логическая проверка идентификаторов и связей');
+      final validation = await const GarPackageValidator().validate(prepared);
+      if (!validation.isValid) {
+        throw StateError(
+          'Логическая проверка не пройдена: '
+          '${validation.errors.join('; ')}',
+        );
+      }
+      _logOperation(
+        'Проверка завершена: AS_ADDR_OBJ ${validation.addressObjectCount}, '
+        'AS_ADM.HIERARCHY ${validation.administrativeHierarchyCount}, '
+        'AS_MUN.HIERARCHY ${validation.municipalHierarchyCount}.',
+      );
+
+      _setInstallPhase('Создание новой локальной базы SQLite');
+      final result = await GarFullReleaseImporter().import(
+        prepared: prepared,
+        structuralValidation: structuralValidation,
+        validation: validation,
+        dataDirectory: root,
+      );
+      _logOperation('Новый классификатор установлен.');
+      _logOperation('Версия: ${result.releaseVersion}.');
+      _logOperation('Адресных объектов: ${result.addressObjectCount}.');
+      _logOperation(
+        'Административная иерархия: ${result.administrativeHierarchyCount}.',
+      );
+      _logOperation(
+        'Муниципальная иерархия: ${result.municipalHierarchyCount}.',
+      );
+      if (result.backupPath != null) {
+        _logOperation('Предыдущая версия сохранена: ${result.backupPath}.');
+      }
+      for (final warning in result.warnings) {
+        _logOperation('Предупреждение: $warning');
+      }
+      await _loadCurrentVersion(root);
+      await _refreshStorage();
+      if (mounted) {
+        setState(() {
+          _installPhase = 'Установка завершена успешно';
+          _latestRelease = latestFull;
+          _message = 'Классификатор ${result.releaseVersion} установлен локально.';
+        });
+      }
+    } catch (error) {
+      _logOperation('Ошибка: $error');
+      if (mounted) {
+        setState(() {
+          _installPhase = 'Установка завершилась ошибкой';
+          _error = error.toString();
+        });
+      }
+    } finally {
+      final handle = lockHandle;
+      if (handle != null) {
+        try {
+          if (lockAcquired) await handle.unlock();
+        } finally {
+          await handle.close();
+        }
+      }
+      if (mounted) setState(() => _installing = false);
+    }
+  }
+
+  void _setInstallPhase(String phase) {
+    if (!mounted) return;
+    setState(() => _installPhase = phase);
+    _logOperation(phase);
+  }
+
+  Future<void> _saveSchedule() async {
+    if (!Platform.isWindows || _scheduleBusy) return;
+    setState(() {
+      _scheduleBusy = true;
+      _scheduleMessage = null;
+    });
+    try {
+      final executableDirectory = p.dirname(Platform.resolvedExecutable);
+      final worker = File(
+        p.join(executableDirectory, 'medialog_fias_worker.exe'),
+      );
+      final scheduler = WindowsTaskScheduler(
+        commandRunner: const ProcessTaskSchedulerCommandRunner(),
+      );
+      if (_scheduleEnabled) {
+        if (!await worker.exists()) {
+          throw StateError(
+            'Не найден medialog_fias_worker.exe рядом с приложением. '
+            'Сначала соберите релиз через deploy.ps1.',
+          );
+        }
+        await scheduler.register(
+          WindowsTaskScheduleConfig(
+            executablePath: worker.path,
+            workingDirectory: executableDirectory,
+            arguments: const ['--scheduled'],
+            hour: _scheduleHour,
+            minute: _scheduleMinute,
+          ),
+        );
+      } else {
+        await scheduler.unregister(taskName: 'Automatic Update');
+      }
+      final current = await _settings.load();
+      await _settings.save(
+        current.copyWith(
+          schedule: <String, Object?>{
+            'enabled': _scheduleEnabled,
+            'hour': _scheduleHour,
+            'minute': _scheduleMinute,
+          },
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _scheduleRegistered = _scheduleEnabled;
+          _scheduleMessage = _scheduleEnabled
+              ? 'Автоматическая проверка настроена на ${_scheduleHour.toString().padLeft(2, '0')}:${_scheduleMinute.toString().padLeft(2, '0')} ежедневно.'
+              : 'Автоматическое обновление отключено.';
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _scheduleMessage = error.toString());
+    } finally {
+      if (mounted) setState(() => _scheduleBusy = false);
     }
   }
 
@@ -349,7 +696,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               .toList()
             ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
       if (!mounted) return;
+      await _loadCurrentVersion(Directory(_rootDirectory!));
+      if (!mounted) return;
       setState(() {
+        _latestRelease = latest;
         _deltaReleases = deltas;
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
@@ -887,6 +1237,175 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     );
   }
 
+  Widget _localClassifierCard() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Локальный классификатор',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 10),
+          Text('Установленная версия: ${_currentReleaseVersion ?? 'не установлена'}'),
+          if (_currentReleaseId != null)
+            Text('VersionId: $_currentReleaseId'),
+          if (_currentReleasePublishedAt != null)
+            Text('Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}'),
+          const Divider(height: 24),
+          Text(
+            _latestRelease == null
+                ? 'Последний выпуск ФНС ещё не проверен.'
+                : 'Доступен выпуск: ${_latestRelease!.version} · VersionId ${_latestRelease!.id}',
+          ),
+          if (_installPhase != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _installPhase!,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+          if (_installing) ...[
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: _total != null && _total! > 0
+                  ? (_received / _total!).clamp(0.0, 1.0)
+                  : null,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _total == null
+                  ? _formatBytes(_received)
+                  : '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : _checkCatalog,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Проверить обновления'),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _busy ||
+                        _latestRelease == null ||
+                        _latestRelease!.id == _currentReleaseId
+                    ? null
+                    : _installLatestRelease,
+                icon: const Icon(Icons.download_done),
+                label: const Text('Загрузить и установить'),
+              ),
+            ],
+          ),
+          if (_operationLog.isNotEmpty) ...[
+            const Divider(height: 24),
+            Text('Журнал операции', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 6),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 180),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _operationLog.length,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: SelectableText(
+                    _operationLog[index],
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  Widget _scheduleCard() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Автоматическое обновление', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Планировщик Windows запускает фоновый worker по расписанию. '
+            'Приложение должно быть установлено через deploy.ps1, а пользователь '
+            'должен быть авторизован в Windows.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Включить ежедневное обновление'),
+            subtitle: Text(
+              _scheduleRegistered
+                  ? 'Задача зарегистрирована в Планировщике Windows.'
+                  : 'Задача пока не зарегистрирована.',
+            ),
+            value: _scheduleEnabled,
+            onChanged: _scheduleBusy
+                ? null
+                : (value) => setState(() => _scheduleEnabled = value),
+          ),
+          Row(
+            children: [
+              const Text('Время запуска'),
+              const SizedBox(width: 16),
+              DropdownButton<int>(
+                value: _scheduleHour,
+                items: [
+                  for (var hour = 0; hour < 24; hour++)
+                    DropdownMenuItem(
+                      value: hour,
+                      child: Text(hour.toString().padLeft(2, '0')),
+                    ),
+                ],
+                onChanged: _scheduleBusy || !_scheduleEnabled
+                    ? null
+                    : (value) => setState(() => _scheduleHour = value ?? 3),
+              ),
+              const Text(':'),
+              DropdownButton<int>(
+                value: _scheduleMinute,
+                items: const [0, 15, 30, 45]
+                    .map(
+                      (minute) => DropdownMenuItem(
+                        value: minute,
+                        child: Text(minute.toString().padLeft(2, '0')),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _scheduleBusy || !_scheduleEnabled
+                    ? null
+                    : (value) => setState(() => _scheduleMinute = value ?? 0),
+              ),
+              const Spacer(),
+              FilledButton.tonal(
+                onPressed: _scheduleBusy ? null : _saveSchedule,
+                child: Text(_scheduleBusy ? 'Сохранение...' : 'Применить'),
+              ),
+            ],
+          ),
+          if (_scheduleMessage != null) ...[
+            const SizedBox(height: 8),
+            SelectableText(_scheduleMessage!),
+          ],
+          if (!Platform.isWindows)
+            const Text('Планировщик доступен только в Windows.'),
+        ],
+      ),
+    ),
+  );
+
   Widget _updatesTab() {
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -895,14 +1414,18 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           child: Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'Здесь можно проверить каталог ФНС и скачать архивы для ручного анализа. '
-              'Кнопки скачивания не применяют архив к базе. Полный автоматический '
-              'цикл запускается worker командой --once: он импортирует полный '
-              'выпуск в локальную SQLite, но пока не меняет таблицы ADR/FIAC '
-              'в SQL Server Medialog.',
+              'Обновление выполняется прямо в клиенте: проверка каталога ФНС, '
+              'загрузка полного архива, проверка структуры и связей, создание '
+              'новой локальной SQLite и сохранение предыдущей версии. '
+              'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются. '
+              'Дельта-выпуски пока не применяются.',
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        _localClassifierCard(),
+        const SizedBox(height: 12),
+        _scheduleCard(),
         const SizedBox(height: 12),
         Card(
           child: Padding(

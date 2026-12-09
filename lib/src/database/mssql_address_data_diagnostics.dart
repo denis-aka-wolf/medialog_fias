@@ -413,6 +413,16 @@ class MssqlAddressDataDiagnostics {
     if (table.length != 1) {
       throw ArgumentError.value(tableName, 'tableName', 'Неизвестная таблица.');
     }
+    final schema = await _schemaColumns();
+    final availableColumns = schema[tableName] ?? const <String>{};
+    final duplicateColumn = duplicateKind == AddressDuplicateKind.aoguid
+          ? 'AOGUID'
+          : 'OBJECTID';
+      if (!availableColumns.contains(duplicateColumn)) {
+        throw StateError(
+          'Нельзя удалить дубль $duplicateColumn: такого столбца нет в $tableName.',
+        );
+      }
     await database.connection.transaction((transaction) async {
       final usage = await _loadDuplicateUsages(
         transaction,
@@ -422,16 +432,6 @@ class MssqlAddressDataDiagnostics {
       if (!usage.canDelete) {
         throw StateError(
           'Удаление отменено: найдены использования (${usage.totalUsageCount}).',
-        );
-      }
-      final schema = await _schemaColumns();
-      final availableColumns = schema[tableName] ?? const <String>{};
-      final duplicateColumn = duplicateKind == AddressDuplicateKind.aoguid
-          ? 'AOGUID'
-          : 'OBJECTID';
-      if (!availableColumns.contains(duplicateColumn)) {
-        throw StateError(
-          'Нельзя удалить дубль $duplicateColumn: такого столбца нет в $tableName.',
         );
       }
       final expectedValue = duplicateKind == AddressDuplicateKind.aoguid
@@ -477,6 +477,8 @@ class MssqlAddressDataDiagnostics {
       throw ArgumentError.value(tableName, 'tableName', 'Неизвестная таблица.');
     }
 
+    final columns = await _schemaColumns();
+    final hasObjectId = columns[tableName]?.contains('OBJECTID') ?? false;
     await database.connection.transaction((transaction) async {
       final usage = await _loadDuplicateUsages(
         transaction,
@@ -490,8 +492,6 @@ class MssqlAddressDataDiagnostics {
       }
 
       final idColumn = table.single.idColumn;
-      final columns = await _schemaColumns();
-      final hasObjectId = columns[tableName]?.contains('OBJECTID') ?? false;
       final objectIdMatch = hasObjectId
           ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)'
           : '';

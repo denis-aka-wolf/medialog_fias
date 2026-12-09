@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -47,13 +49,23 @@ void main() {
       expect(report.foreignKeyViolations, isEmpty);
     });
 
-    test('отклоняет базу с более новой версией схемы', () {
-      database.database.execute('PRAGMA user_version = 999');
-
-      expect(
-        () => GarDatabase.openInMemory(),
-        returnsNormally,
+    test('отклоняет файл базы с более новой версией схемы', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'gar_database_future_version_',
       );
+      final path = '${directory.path}/future.sqlite';
+      try {
+        final futureDatabase = GarDatabase.open(path)
+          ..database.execute('PRAGMA user_version = 999');
+        futureDatabase.close();
+
+        expect(
+          () => GarDatabase.open(path),
+          throwsA(isA<StateError>()),
+        );
+      } finally {
+        await directory.delete(recursive: true);
+      }
     });
   });
 }

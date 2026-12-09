@@ -975,6 +975,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       const Text(
                         'Рекомендуется очистить таблицы и хранить данные в ПО Medialog ФИАС.',
                       )
+                    else if (group.name == 'Старый справочник')
+                      const Text(
+                        'Устаревший справочник KLADR. При включённой настройке '
+                        'его строки можно удалить после отдельного подтверждения.',
+                      )
                     else if (group.name == 'Резервные таблицы')
                       const Text(
                         'Рекомендуется очистить и не использовать. При необходимости '

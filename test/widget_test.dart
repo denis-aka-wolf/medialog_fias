@@ -48,6 +48,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('открывает настройки загрузки и FIAC', (tester) async {
+    await tester.pumpWidget(const MedialogFiasApp());
+
+    await tester.tap(find.text('Настройки'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Настройки загрузки и хранения'), findsOneWidget);
+    expect(find.text('Загружать данные в ADR_*'), findsOneWidget);
+    expect(find.text('Использовать FIAC_*'), findsOneWidget);
+    expect(find.text('Муниципальная'), findsOneWidget);
+    expect(find.text('Административная'), findsOneWidget);
+    expect(find.text('Загружать квартиры (AS_APARTMENTS)'), findsOneWidget);
+
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('показывает диалог подключения до завершения чтения настроек', (
     tester,
   ) async {

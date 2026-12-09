@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/main.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -61,10 +61,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.drag(
-      find.byType(ListView).last,
-      const Offset(0, -900),
-    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -110,8 +110,6 @@ class WorkerOptions {
   medialog_fias_worker.exe -o
   medialog_fias_worker.exe --scheduled
   medialog_fias_worker.exe -s
-  medialog_fias_worker.exe --install-schedule
-  medialog_fias_worker.exe --remove-schedule
 
 Выполняет проверку каталога ФНС, скачивание полного выпуска, проверку XML,
   импорт в отдельную локальную SQLite и публикацию новой версии.
@@ -138,6 +136,8 @@ Medialog FIAS Worker
   medialog_fias_worker.exe -o
   medialog_fias_worker.exe --scheduled
   medialog_fias_worker.exe -s
+  medialog_fias_worker.exe --install-schedule
+  medialog_fias_worker.exe --remove-schedule
 
 Команды:
   --help, -h             Показать общую справку.

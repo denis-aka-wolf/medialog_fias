@@ -250,6 +250,13 @@ class GarPackageValidator {
       }
     }
 
+    if (outOfRangeCount > errors.length) {
+      errors.add(
+        'И ещё ${outOfRangeCount - errors.length} идентификаторов '
+        'не помещаются в SQL int.',
+      );
+    }
+
     if (duplicateAddressRecordIds > 0) {
       errors.add(
         'AS_ADDR_OBJ.XML: обнаружено $duplicateAddressRecordIds повторных '
@@ -267,13 +274,6 @@ class GarPackageValidator {
       errors.add(
         'AS_MUN.HIERARCHY: обнаружено '
         '$duplicateMunicipalHierarchyRecordIds повторных ключей ID.',
-      );
-    }
-
-    if (outOfRangeCount > errors.length) {
-      errors.add(
-        'И ещё ${outOfRangeCount - errors.length} идентификаторов '
-        'не помещаются в SQL int.',
       );
     }
 

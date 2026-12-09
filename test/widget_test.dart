@@ -52,10 +52,10 @@ void main() {
       find.byWidgetPredicate(
         (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
       ),
-      findsNothing,
+      findsNWidgets(2),
     );
     expect(
-      find.textContaining('Кнопки скачивания не применяют архив к базе.'),
+      find.textContaining('Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

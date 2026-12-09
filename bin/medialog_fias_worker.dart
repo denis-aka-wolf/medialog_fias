@@ -91,10 +91,18 @@ Future<void> _removeSchedule() async {
 Future<void> _runOnce() async {
   final settingsService = AppSettingsService();
   GarDatabase? currentDatabase;
+  RandomAccessFile? lockHandle;
+  var lockAcquired = false;
   try {
     await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
     await dataDirectory.create(recursive: true);
+    final lockFile = File(
+      '${dataDirectory.path}${Platform.pathSeparator}worker.lock',
+    );
+    lockHandle = await lockFile.open(mode: FileMode.append);
+    await lockHandle.lock(FileLock.exclusive);
+    lockAcquired = true;
 
     final activeDatabaseFile = File(
       '${dataDirectory.path}${Platform.pathSeparator}classifier'
@@ -213,6 +221,14 @@ Future<void> _runOnce() async {
     exitCode = 1;
   } finally {
     currentDatabase?.close();
+    final handle = lockHandle;
+    if (handle != null) {
+      try {
+        if (lockAcquired) await handle.unlock();
+      } finally {
+        await handle.close();
+      }
+    }
   }
 }
 

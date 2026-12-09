@@ -1,25 +1,30 @@
 /// Запись административной иерархии из GAR/AS_ADM_HIERARCHY.XML.
 ///
-/// OBJECTID и PARENTOBJID остаются строками до проверки диапазона SQL int.
+/// Идентификаторы остаются строками, чтобы не терять точность и исходное
+/// представление длинных xs:long.
 class GarAdministrativeHierarchyRecord {
   const GarAdministrativeHierarchyRecord({
+    required this.id,
     required this.objectId,
-    required this.parentObjectId,
-    this.changeId,
-    this.isActive,
-    this.updateDate,
-    this.startDate,
-    this.endDate,
+    this.parentObjectId,
+    required this.changeId,
+    required this.isActive,
+    required this.updateDate,
+    required this.startDate,
+    required this.endDate,
+    required this.path,
     required this.attributes,
   });
 
+  final String id;
   final String objectId;
-  final String parentObjectId;
-  final String? changeId;
-  final String? isActive;
-  final String? updateDate;
-  final String? startDate;
-  final String? endDate;
+  final String? parentObjectId;
+  final String changeId;
+  final String isActive;
+  final String updateDate;
+  final String startDate;
+  final String endDate;
+  final String path;
   final Map<String, String> attributes;
 
   factory GarAdministrativeHierarchyRecord.parse(Map<String, String> source) {
@@ -42,47 +47,56 @@ class GarAdministrativeHierarchyRecord {
       return value == null || value.isEmpty ? null : value;
     }
 
+    bool isUnsignedInteger(String value) => RegExp(r'^[0-9]+$').hasMatch(value);
+
+    final id = requiredValue('ID');
     final objectId = requiredValue('OBJECTID');
-    final parentObjectId = requiredValue('PARENTOBJID');
-    for (final value in [objectId, parentObjectId]) {
-      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw const FormatException(
-          'Идентификаторы OBJECTID и PARENTOBJID должны содержать '
-          'неотрицательные целые числа.',
+    final parentObjectId = optionalValue('PARENTOBJID');
+    final changeId = requiredValue('CHANGEID');
+    final isActive = requiredValue('ISACTIVE');
+    final updateDate = requiredValue('UPDATEDATE');
+    final startDate = requiredValue('STARTDATE');
+    final endDate = requiredValue('ENDDATE');
+    final path = requiredValue('PATH');
+
+    for (final entry in {
+      'ID': id,
+      'OBJECTID': objectId,
+      'CHANGEID': changeId,
+      if (parentObjectId != null) 'PARENTOBJID': parentObjectId,
+    }.entries) {
+      if (!isUnsignedInteger(entry.value)) {
+        throw FormatException(
+          'Атрибут ${entry.key} должен содержать неотрицательное целое число.',
         );
       }
     }
-
-    final changeId = optionalValue('CHANGEID');
-    final isActive = optionalValue('ISACTIVE');
-    if (changeId != null && !RegExp(r'^[0-9]+$').hasMatch(changeId)) {
-      throw const FormatException(
-        'Атрибут CHANGEID должен содержать неотрицательное целое число.',
-      );
-    }
-    if (isActive != null && !RegExp(r'^[0-9]+$').hasMatch(isActive)) {
-      throw const FormatException(
-        'Атрибут ISACTIVE должен содержать неотрицательное целое число.',
-      );
+    if (isActive != '0' && isActive != '1') {
+      throw const FormatException('Атрибут ISACTIVE должен быть равен 0 или 1.');
     }
 
-    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
-      final value = optionalValue(field);
-      if (value != null && !_isValidDate(value)) {
+    for (final entry in {
+      'UPDATEDATE': updateDate,
+      'STARTDATE': startDate,
+      'ENDDATE': endDate,
+    }.entries) {
+      if (!_isValidDate(entry.value)) {
         throw FormatException(
-          'Атрибут $field содержит некорректную дату: $value.',
+          'Атрибут ${entry.key} содержит некорректную дату: ${entry.value}.',
         );
       }
     }
 
     return GarAdministrativeHierarchyRecord(
+      id: id,
       objectId: objectId,
       parentObjectId: parentObjectId,
       changeId: changeId,
       isActive: isActive,
-      updateDate: optionalValue('UPDATEDATE'),
-      startDate: optionalValue('STARTDATE'),
-      endDate: optionalValue('ENDDATE'),
+      updateDate: updateDate,
+      startDate: startDate,
+      endDate: endDate,
+      path: path,
       attributes: Map<String, String>.unmodifiable(attributes),
     );
   }

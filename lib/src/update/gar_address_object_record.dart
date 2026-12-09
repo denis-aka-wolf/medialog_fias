@@ -1,7 +1,7 @@
 /// Нормализованная запись объекта адреса из GAR/AS_ADDR_OBJ.XML.
 ///
 /// Значения идентификаторов остаются строками исходного XML до отдельной
-/// проверки диапазонов и соответствия типам столбцов SQL Server.
+/// проверки диапазонов и соответствия типам целевых столбцов.
 class GarAddressObjectRecord {
   GarAddressObjectRecord._(this.attributes);
 
@@ -14,15 +14,15 @@ class GarAddressObjectRecord {
   String get typeName => attributes['TYPENAME']!;
   String get level => attributes['LEVEL']!;
   String get operationTypeId => attributes['OPERTYPEID']!;
+  String get changeId => attributes['CHANGEID']!;
+  String get updateDate => attributes['UPDATEDATE']!;
+  String get startDate => attributes['STARTDATE']!;
+  String get endDate => attributes['ENDDATE']!;
+  String get isActual => attributes['ISACTUAL']!;
+  String get isActive => attributes['ISACTIVE']!;
 
-  String? get changeId => _optional('CHANGEID');
   String? get previousObjectId => _optional('PREVID');
   String? get nextObjectId => _optional('NEXTID');
-  String? get updateDate => _optional('UPDATEDATE');
-  String? get startDate => _optional('STARTDATE');
-  String? get endDate => _optional('ENDDATE');
-  String? get isActual => _optional('ISACTUAL');
-  String? get isActive => _optional('ISACTIVE');
 
   String? _optional(String key) {
     final value = attributes[key]?.trim();
@@ -31,8 +31,8 @@ class GarAddressObjectRecord {
 
   /// Создаёт запись из атрибутов элемента OBJECT.
   ///
-  /// Бросает FormatException, если отсутствуют обязательные поля или
-  /// нарушен формат идентификаторов/классификационных кодов.
+  /// Обязательные поля и ограничения сверены с
+  /// AS_ADDR_OBJ_2_251_01_04_01_01.xsd.
   factory GarAddressObjectRecord.parse(Map<String, String> source) {
     final attributes = <String, String>{
       for (final entry in source.entries) entry.key.toUpperCase(): entry.value,
@@ -48,21 +48,34 @@ class GarAddressObjectRecord {
       return value;
     }
 
+    bool isUnsignedInteger(String value) => RegExp(r'^[0-9]+$').hasMatch(value);
+
     final recordId = requiredValue('ID');
-    if (!RegExp(r'^[0-9]+$').hasMatch(recordId)) {
-      throw const FormatException(
-        'Атрибут ID должен содержать целочисленный идентификатор записи.',
-      );
-    }
-
     final objectId = requiredValue('OBJECTID');
-    if (!RegExp(r'^[0-9]+$').hasMatch(objectId)) {
-      throw const FormatException(
-        'Атрибут OBJECTID должен содержать целочисленный идентификатор объекта.',
-      );
+    final objectGuid = requiredValue('OBJECTGUID');
+    final changeId = requiredValue('CHANGEID');
+    final name = requiredValue('NAME');
+    final typeName = requiredValue('TYPENAME');
+    final level = requiredValue('LEVEL');
+    final operationTypeId = requiredValue('OPERTYPEID');
+    final updateDate = requiredValue('UPDATEDATE');
+    final startDate = requiredValue('STARTDATE');
+    final endDate = requiredValue('ENDDATE');
+    final isActual = requiredValue('ISACTUAL');
+    final isActive = requiredValue('ISACTIVE');
+
+    for (final entry in {
+      'ID': recordId,
+      'OBJECTID': objectId,
+      'CHANGEID': changeId,
+    }.entries) {
+      if (!isUnsignedInteger(entry.value)) {
+        throw FormatException(
+          'Атрибут ${entry.key} должен содержать неотрицательное целое число.',
+        );
+      }
     }
 
-    final objectGuid = requiredValue('OBJECTGUID');
     if (!RegExp(
       r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
       r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -70,40 +83,48 @@ class GarAddressObjectRecord {
       throw const FormatException('Атрибут OBJECTGUID должен содержать GUID.');
     }
 
-    requiredValue('NAME');
-    requiredValue('TYPENAME');
+    if (name.length > 250 || typeName.length > 50) {
+      throw const FormatException(
+        'NAME или TYPENAME превышает ограничение длины XSD.',
+      );
+    }
+    if (level.length > 10 || !isUnsignedInteger(level)) {
+      throw const FormatException(
+        'Атрибут LEVEL должен содержать от 1 до 10 цифр.',
+      );
+    }
+    if (!isUnsignedInteger(operationTypeId)) {
+      throw const FormatException(
+        'Атрибут OPERTYPEID должен содержать целое число.',
+      );
+    }
 
-    for (final field in ['LEVEL', 'OPERTYPEID']) {
-      final value = requiredValue(field);
-      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
+    for (final field in ['PREVID', 'NEXTID']) {
+      final value = attributes[field]?.trim();
+      if (value != null && value.isNotEmpty && !isUnsignedInteger(value)) {
         throw FormatException(
           'Атрибут $field должен содержать неотрицательное целое число.',
         );
       }
     }
 
-    for (final field in [
-      'CHANGEID',
-      'PREVID',
-      'NEXTID',
-      'ISACTUAL',
-      'ISACTIVE',
-    ]) {
-      final value = attributes[field]?.trim();
-      if (value != null &&
-          value.isNotEmpty &&
-          !RegExp(r'^[0-9]+$').hasMatch(value)) {
-        throw FormatException(
-          'Атрибут $field должен содержать неотрицательное целое число.',
-        );
+    for (final entry in {
+      'ISACTUAL': isActual,
+      'ISACTIVE': isActive,
+    }.entries) {
+      if (entry.value != '0' && entry.value != '1') {
+        throw FormatException('Атрибут ${entry.key} должен быть равен 0 или 1.');
       }
     }
 
-    for (final field in ['UPDATEDATE', 'STARTDATE', 'ENDDATE']) {
-      final value = attributes[field]?.trim();
-      if (value != null && value.isNotEmpty && !_isValidDate(value)) {
+    for (final entry in {
+      'UPDATEDATE': updateDate,
+      'STARTDATE': startDate,
+      'ENDDATE': endDate,
+    }.entries) {
+      if (!_isValidDate(entry.value)) {
         throw FormatException(
-          'Атрибут $field содержит некорректную дату: $value.',
+          'Атрибут ${entry.key} содержит некорректную дату: ${entry.value}.',
         );
       }
     }

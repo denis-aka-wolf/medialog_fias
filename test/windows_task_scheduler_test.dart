@@ -90,6 +90,7 @@ void main() {
       expect(script, contains('-LogonType Interactive'));
       expect(script, contains('-StartWhenAvailable'));
       expect(script, contains('-MultipleInstances IgnoreNew'));
+      expect(script, contains('-ExecutionTimeLimit (New-TimeSpan -Hours 12)'));
       expect(
         script,
         contains(

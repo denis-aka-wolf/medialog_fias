@@ -135,19 +135,21 @@ class GarPackageValidator {
             );
           }
         }
-        if (!_fitsSqlInt(record.parentObjectId)) {
+        final parentObjectId = record.parentObjectId;
+        if (parentObjectId != null && !_fitsSqlInt(parentObjectId)) {
           outOfRangeCount++;
           if (errors.length < maximumErrorSamples) {
             errors.add(
               'AS_ADM_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
-              'в записи $hierarchyCount: ${record.parentObjectId}.',
+              'в записи $hierarchyCount: $parentObjectId.',
             );
           }
         }
         await hierarchyAnalyzer.add(record.objectId);
         if (!prepared.release.isDelta &&
-            BigInt.parse(record.parentObjectId) != BigInt.zero) {
-          await parentAnalyzer.add(record.parentObjectId);
+            parentObjectId != null &&
+            BigInt.parse(parentObjectId) != BigInt.zero) {
+          await parentAnalyzer.add(parentObjectId);
         }
       }
       duplicateHierarchyObjectIds = await hierarchyAnalyzer.finish();
@@ -181,19 +183,21 @@ class GarPackageValidator {
             );
           }
         }
-        if (!_fitsSqlInt(record.parentObjectId)) {
+        final parentObjectId = record.parentObjectId;
+        if (parentObjectId != null && !_fitsSqlInt(parentObjectId)) {
           outOfRangeCount++;
           if (errors.length < maximumErrorSamples) {
             errors.add(
               'AS_MUN_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
-              'в записи $municipalHierarchyCount: ${record.parentObjectId}.',
+              'в записи $municipalHierarchyCount: $parentObjectId.',
             );
           }
         }
         await municipalHierarchyAnalyzer.add(record.objectId);
         if (!prepared.release.isDelta &&
-            BigInt.parse(record.parentObjectId) != BigInt.zero) {
-          await municipalParentAnalyzer.add(record.parentObjectId);
+            parentObjectId != null &&
+            BigInt.parse(parentObjectId) != BigInt.zero) {
+          await municipalParentAnalyzer.add(parentObjectId);
         }
       }
       duplicateMunicipalHierarchyObjectIds = await municipalHierarchyAnalyzer

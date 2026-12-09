@@ -234,7 +234,7 @@ class MedialogSchemaInspector {
     ''');
 
     final actualTables = tableRows
-        .map((row) => row['name']?.toString())
+        .map((row) => row['name']?.toString().toUpperCase())
         .whereType<String>()
         .toSet();
 

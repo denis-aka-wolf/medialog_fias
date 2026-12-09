@@ -31,7 +31,14 @@ void main() {
       final prepared = await _prepare(stagingDirectory, releaseId: 'release-1');
       final result = await GarFullReleaseImporter(batchSize: 1).import(
         prepared: prepared,
-        validation: const ImportValidation(isValid: true, errors: []),
+        structuralValidation: const ImportValidation(isValid: true, errors: []),
+        validation: const GarPackageValidationReport(
+          isValid: true,
+          addressObjectCount: 1,
+          administrativeHierarchyCount: 1,
+          errors: [],
+          warnings: [],
+        ),
         dataDirectory: dataDirectory,
       );
 
@@ -73,7 +80,14 @@ void main() {
       final first = await _prepare(stagingDirectory, releaseId: 'release-1');
       await GarFullReleaseImporter().import(
         prepared: first,
-        validation: const ImportValidation(isValid: true, errors: []),
+        structuralValidation: const ImportValidation(isValid: true, errors: []),
+        validation: const GarPackageValidationReport(
+          isValid: true,
+          addressObjectCount: 1,
+          administrativeHierarchyCount: 1,
+          errors: [],
+          warnings: [],
+        ),
         dataDirectory: dataDirectory,
       );
 
@@ -87,7 +101,14 @@ void main() {
       await expectLater(
         GarFullReleaseImporter().import(
           prepared: invalid,
-          validation: const ImportValidation(isValid: true, errors: []),
+          structuralValidation: const ImportValidation(isValid: true, errors: []),
+        validation: const GarPackageValidationReport(
+          isValid: true,
+          addressObjectCount: 1,
+          administrativeHierarchyCount: 1,
+          errors: [],
+          warnings: [],
+        ),
           dataDirectory: dataDirectory,
         ),
         throwsA(isA<FormatException>()),
@@ -111,7 +132,14 @@ void main() {
       await expectLater(
         GarFullReleaseImporter().import(
           prepared: prepared,
-          validation: const ImportValidation(isValid: true, errors: []),
+          structuralValidation: const ImportValidation(isValid: true, errors: []),
+        validation: const GarPackageValidationReport(
+          isValid: true,
+          addressObjectCount: 1,
+          administrativeHierarchyCount: 1,
+          errors: [],
+          warnings: [],
+        ),
           dataDirectory: dataDirectory,
         ),
         throwsA(isA<StateError>()),

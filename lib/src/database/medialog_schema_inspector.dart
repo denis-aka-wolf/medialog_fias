@@ -190,8 +190,15 @@ class MedialogSchemaInspector {
         },
     };
 
+    final selectedProfile = profile ??
+        (actualByTable.containsKey('ADR_PLAN_ELEMENT')
+            ? MedialogSchemaProfile.current
+            : MedialogSchemaProfile.legacy);
+    final columns = selectedProfile == MedialogSchemaProfile.legacy
+        ? <String, Set<String>>{...requiredColumns, ...legacyRequiredColumns}
+        : requiredColumns;
     final missing = <String, List<String>>{};
-    for (final entry in requiredColumns.entries) {
+    for (final entry in columns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
       if (selectedProfile == MedialogSchemaProfile.legacy &&
           entry.key == 'ADR_PLAN_ELEMENT') continue;

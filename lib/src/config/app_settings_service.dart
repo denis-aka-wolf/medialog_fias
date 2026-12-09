@@ -110,7 +110,11 @@ class AppSettingsService {
       final previous = await load();
       if (previous.fiacCleanupPending ||
           (previous.useFiac && !settings.useFiac)) {
-        effective = settings.copyWith(fiacCleanupPending: true);
+        effective = effective.copyWith(fiacCleanupPending: true);
+      }
+      if (previous.kladrCleanupPending ||
+          (!previous.removeKladr && settings.removeKladr)) {
+        effective = effective.copyWith(kladrCleanupPending: true);
       }
     }
     await _writeSettings(effective);
@@ -121,6 +125,13 @@ class AppSettingsService {
     final current = await load();
     if (!current.fiacCleanupPending) return;
     await _writeSettings(current.copyWith(fiacCleanupPending: false));
+  }
+
+  /// Acknowledge KLADR cleanup only after its SQL transaction commits.
+  Future<void> markKladrCleanupCompleted() async {
+    final current = await load();
+    if (!current.kladrCleanupPending) return;
+    await _writeSettings(current.copyWith(kladrCleanupPending: false));
   }
 
   Future<void> _writeSettings(AppSettings settings) async {

@@ -66,7 +66,7 @@ class GarMunicipalHierarchyRecord {
       'ID': id,
       'OBJECTID': objectId,
       'CHANGEID': changeId,
-      if (parentObjectId != null) 'PARENTOBJID': parentObjectId,
+      'PARENTOBJID': ?parentObjectId,
     }.entries) {
       if (!isUnsignedInteger(entry.value)) {
         throw FormatException(

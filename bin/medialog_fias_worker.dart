@@ -182,22 +182,29 @@ Future<void> _runOnce() async {
     stdout.writeln('Распаковка и подготовка XML...');
     final prepared = await processor.prepare(release, package);
 
-    stdout.writeln('Проверка данных и связей...');
+    stdout.writeln('Проверка структуры подготовленных файлов...');
+    final structuralValidation = await processor.validate(prepared);
+    if (!structuralValidation.isValid) {
+      throw StateError(
+        'Структурная проверка не пройдена: '
+        '${structuralValidation.errors.join('; ')}',
+      );
+    }
+
+    stdout.writeln('Проверка идентификаторов и связей ГАР...');
     final report = await const GarPackageValidator().validate(prepared);
     if (!report.isValid) {
       throw StateError(
-        'Проверка ГАР завершилась ошибками: ${report.errors.join('; ')}',
+        'Логическая проверка ГАР завершилась ошибками: '
+        '${report.errors.join('; ')}',
       );
     }
 
     stdout.writeln('Импорт в отдельную локальную SQLite...');
     final result = await GarFullReleaseImporter().import(
       prepared: prepared,
-      validation: ImportValidation(
-        isValid: report.isValid,
-        errors: report.errors,
-        warnings: report.warnings,
-      ),
+      structuralValidation: structuralValidation,
+      validation: report,
       dataDirectory: dataDirectory,
     );
 

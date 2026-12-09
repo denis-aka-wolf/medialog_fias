@@ -1322,7 +1322,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: _total != null && _total! > 0
-                  ? (_received / _total!).clamp(0.0, 1.0)
+                  ? (_received / _total!).clamp(0.0, 1.0).toDouble()
                   : null,
             ),
             const SizedBox(height: 4),

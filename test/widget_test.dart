@@ -44,7 +44,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
-    expect(find.text('Проверить наличие обновлений'), findsOneWidget);
+    expect(find.text('Локальный классификатор'), findsOneWidget);
+    expect(find.text('Автоматическое обновление'), findsOneWidget);
+    expect(find.text('Проверить обновления'), findsOneWidget);
+    expect(find.text('Загрузить и установить'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
@@ -67,6 +70,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Настройки загрузки и хранения'), findsOneWidget);
+    expect(find.text('Каталог данных приложения'), findsOneWidget);
+    expect(find.text('Путь к каталогу'), findsOneWidget);
     expect(find.text('Загружать данные в ADR_*'), findsOneWidget);
     expect(find.text('Использовать FIAC_*'), findsOneWidget);
     expect(find.text('Муниципальная'), findsOneWidget);

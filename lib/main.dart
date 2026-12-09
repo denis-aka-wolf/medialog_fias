@@ -40,6 +40,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   List<AddressDuplicateRecord> _duplicates = [];
   final Map<String, Future<AddressDuplicateUsageSummary>>
   _duplicateUsageFutures = {};
+  final Map<String, Future<AddressDuplicateUsageSummary>>
+  _unmatchedUsageFutures = {};
   List<AddressUnmatchedRecord> _unmatched = [];
   bool _duplicatesLoaded = false;
   bool _unmatchedLoaded = false;
@@ -186,6 +188,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _inventoryLoading = false;
       _duplicates = [];
       _duplicateUsageFutures.clear();
+      _unmatchedUsageFutures.clear();
       _unmatched = [];
       _duplicatesLoaded = false;
       _unmatchedLoaded = false;
@@ -270,6 +273,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   Future<void> _loadUnmatched({bool reset = false}) async {
     final service = _diagnostics;
     if (service == null || _busy || _diagnosticsLoading) return;
+    if (reset) _unmatchedUsageFutures.clear();
     setState(() {
       _unmatchedLoading = true;
       _unmatchedError = null;
@@ -358,6 +362,73 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         recordId: record.recordId,
       ),
     );
+  }
+
+  Future<AddressDuplicateUsageSummary> _unmatchedUsage(
+    AddressUnmatchedRecord record,
+  ) {
+    final key = '${record.tableName}:${record.recordId}';
+    return _unmatchedUsageFutures.putIfAbsent(
+      key,
+      () => _diagnostics!.loadDuplicateUsages(
+        tableName: record.tableName,
+        recordId: record.recordId,
+      ),
+    );
+  }
+
+  Future<void> _deleteUnmatchedRecord(AddressUnmatchedRecord record) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить несопоставленную запись?'),
+        content: Text(
+          'Будет удалена запись «${record.name ?? 'Без названия'}» '
+          'из таблицы ${record.tableName}, внутренний ID ${record.recordId}. '
+          'Перед удалением использования по RM_LINKS и наличие точного '
+          'соответствия в ФИАС будут проверены повторно.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final service = _diagnostics;
+    if (service == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await service.deleteUnusedUnmatchedRecord(
+        tableName: record.tableName,
+        recordId: record.recordId,
+      );
+      _unmatchedUsageFutures.remove('${record.tableName}:${record.recordId}');
+      await _fetchUnmatched(service, reset: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Несопоставленная запись удалена.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить запись: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _deleteDuplicateRecord(AddressDuplicateRecord record) async {
@@ -1024,6 +1095,19 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         if (_unmatchedLoading) const LinearProgressIndicator(),
         if (_unmatchedError != null)
           _queryError(_unmatchedError!, () => _loadUnmatched(reset: true)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Использования проверяются по RM_LINKS. Связи, не описанные '
+              'в метаданных Medialog, в этот подсчёт не входят. Удаление '
+              'допускается только после повторной проверки и если запись '
+              'по-прежнему не сопоставлена с ФИАС.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ),
         Expanded(
           child: rows.isEmpty
               ? _empty(
@@ -1096,6 +1180,65 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                 'Кандидат не найден. Это не означает, что запись '
                                 'нужно удалять или изменять.',
                               ),
+                            const SizedBox(height: 8),
+                            FutureBuilder<AddressDuplicateUsageSummary>(
+                              future: _unmatchedUsage(r),
+                              builder: (context, snapshot) {
+                                if (snapshot.connectionState ==
+                                    ConnectionState.waiting) {
+                                  return const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    child: LinearProgressIndicator(),
+                                  );
+                                }
+                                if (snapshot.hasError) {
+                                  return Text(
+                                    'Не удалось проверить использования: ${snapshot.error}',
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.error,
+                                    ),
+                                  );
+                                }
+                                final usage = snapshot.data!;
+                                if (usage.canDelete) {
+                                  return Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Использований по RM_LINKS не найдено. Запись можно удалить.',
+                                        ),
+                                      ),
+                                      FilledButton.tonalIcon(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _deleteUnmatchedRecord(r),
+                                        icon: const Icon(Icons.delete_outline),
+                                        label: const Text('Удалить'),
+                                      ),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Всего использований: ${_formatCount(usage.totalUsageCount)}',
+                                      style: Theme.of(context).textTheme.titleSmall,
+                                    ),
+                                    for (final item in usage.usages)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: Text(
+                                          '${item.tableName} · RM_TABLES_ID: '
+                                          '${item.rmTablesIds.join(', ')} · '
+                                          '${item.keyField}: '
+                                          '${_formatCount(item.usageCount)}',
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),

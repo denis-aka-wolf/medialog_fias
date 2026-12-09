@@ -59,7 +59,14 @@ class AppSettingsService {
         'Файл настроек должен содержать JSON-объект.',
       );
     }
-    return AppSettings.fromJson(decoded.cast<String, Object?>());
+    final json = decoded.cast<String, Object?>();
+    final settings = AppSettings.fromJson(json);
+    if (!json.containsKey('useFiac')) {
+      // Settings created by older releases did not know about the FIAC
+      // switch. Treat the first upgraded run as opt-out and clean old FIAC.
+      return settings.copyWith(fiacCleanupPending: true);
+    }
+    return settings;
   }
 
   /// Saves settings while preserving an unfinished FIAC cleanup request.

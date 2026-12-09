@@ -61,14 +61,15 @@ class GarFullReleaseImporter {
           '''
           INSERT INTO gar_releases (
             release_id, version, published_at, is_delta, status,
-            base_release_id, previous_release_id, created_at
-          ) VALUES (?, ?, ?, 0, 'staged', ?, NULL, ?)
+            base_release_id, previous_release_id, archive_sha256, created_at
+          ) VALUES (?, ?, ?, 0, 'staged', ?, NULL, ?, ?)
           ''',
           [
             prepared.release.id,
             prepared.release.version,
             prepared.release.publishedAt.toUtc().toIso8601String(),
             prepared.release.id,
+            prepared.archiveSha256,
             startedAt,
           ],
         );

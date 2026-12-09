@@ -108,12 +108,11 @@ class GarAddressObjectRecord {
       }
     }
 
-    for (final entry in {
-      'ISACTUAL': isActual,
-      'ISACTIVE': isActive,
-    }.entries) {
+    for (final entry in {'ISACTUAL': isActual, 'ISACTIVE': isActive}.entries) {
       if (entry.value != '0' && entry.value != '1') {
-        throw FormatException('Атрибут ${entry.key} должен быть равен 0 или 1.');
+        throw FormatException(
+          'Атрибут ${entry.key} должен быть равен 0 или 1.',
+        );
       }
     }
 

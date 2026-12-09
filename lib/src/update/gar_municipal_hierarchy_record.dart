@@ -75,7 +75,9 @@ class GarMunicipalHierarchyRecord {
       }
     }
     if (isActive != '0' && isActive != '1') {
-      throw const FormatException('Атрибут ISACTIVE должен быть равен 0 или 1.');
+      throw const FormatException(
+        'Атрибут ISACTIVE должен быть равен 0 или 1.',
+      );
     }
 
     if (oktmo != null &&

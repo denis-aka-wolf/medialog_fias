@@ -69,8 +69,7 @@ void main() {
 
     test('отклоняет ISACTUAL и ISACTIVE вне диапазона 0/1', () {
       for (final field in ['ISACTUAL', 'ISACTIVE']) {
-        final source = Map<String, String>.from(validAttributes)
-          ..[field] = '2';
+        final source = Map<String, String>.from(validAttributes)..[field] = '2';
 
         expect(
           () => GarAddressObjectRecord.parse(source),

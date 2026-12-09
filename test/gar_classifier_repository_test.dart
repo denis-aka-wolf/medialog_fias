@@ -1,0 +1,131 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medialog_fias/medialog_fias.dart';
+
+void main() {
+  group('GarClassifierRepository', () {
+    late GarDatabase database;
+    late GarClassifierRepository repository;
+
+    setUp(() {
+      database = GarDatabase.openInMemory();
+      repository = GarClassifierRepository(database);
+    });
+
+    tearDown(() {
+      database.close();
+    });
+
+    test('сохраняет адресный объект и все исходные атрибуты', () {
+      final record = GarAddressObjectRecord.parse({
+        'ID': '9223372036854775807',
+        'OBJECTID': '000123',
+        'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
+        'NAME': 'Ивантеевка',
+        'TYPENAME': 'г.',
+        'LEVEL': '4',
+        'OPERTYPEID': '1',
+        'CHANGEID': '100',
+        'UPDATEDATE': '2022-02-16',
+        'STARTDATE': '2022-02-16',
+        'ENDDATE': '2079-01-01',
+        'ISACTUAL': '1',
+        'ISACTIVE': '1',
+        'EXTRA_FIELD': 'сохраняется',
+      });
+
+      repository.upsertAddressObject(record);
+
+      expect(database.addressObjectCount, 1);
+      final stored = repository.findAddressObjectByGuid(
+        '113c6db9-cb8e-4707-bc75-323360207e30',
+      );
+      expect(stored?['record_id'], '9223372036854775807');
+      expect(stored?['object_id'], '000123');
+      expect(
+        (stored?['attributes'] as Map<String, dynamic>)['EXTRA_FIELD'],
+        'сохраняется',
+      );
+    });
+
+    test('обновляет адресный объект по ID записи без дубликата', () {
+      final first = GarAddressObjectRecord.parse(_addressAttributes(name: 'Старое'));
+      final second = GarAddressObjectRecord.parse(_addressAttributes(name: 'Новое'));
+
+      repository
+        ..upsertAddressObject(first)
+        ..upsertAddressObject(second);
+
+      expect(database.addressObjectCount, 1);
+      expect(
+        repository.findAddressObjectByGuid(
+          '113c6db9-cb8e-4707-bc75-323360207e30',
+        )?['name'],
+        'Новое',
+      );
+    });
+
+    test('сохраняет обе иерархии отдельно и допускает пустого родителя', () {
+      final attrs = {
+        'ID': '1',
+        'OBJECTID': '123',
+        'CHANGEID': '10',
+        'ISACTIVE': '1',
+        'UPDATEDATE': '2022-02-16',
+        'STARTDATE': '2022-02-16',
+        'ENDDATE': '2079-01-01',
+        'PATH': '1/2/3',
+      };
+      final administrative = GarAdministrativeHierarchyRecord.parse(attrs);
+      final municipal = GarMunicipalHierarchyRecord.parse(attrs);
+
+      repository
+        ..upsertAdministrativeHierarchy(administrative)
+        ..upsertMunicipalHierarchy(municipal);
+
+      expect(database.hierarchyCount('administrative'), 1);
+      expect(database.hierarchyCount('municipal'), 1);
+    });
+
+    test('откатывает пакетную запись при ошибке', () {
+      final valid = GarAddressObjectRecord.parse(
+        _addressAttributes(name: 'Один'),
+      );
+
+      expect(
+        () => database.transaction(() {
+          repository.upsertAddressObject(valid);
+          throw StateError('test rollback');
+        }),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(database.addressObjectCount, 0);
+    });
+
+    test('очищает текущее состояние', () {
+      repository.upsertAddressObject(
+        GarAddressObjectRecord.parse(_addressAttributes(name: 'Тест')),
+      );
+
+      database.transaction(repository.clearCurrentData);
+
+      expect(database.addressObjectCount, 0);
+    });
+  });
+}
+
+Map<String, String> _addressAttributes({required String name}) => {
+  'ID': '1',
+  'OBJECTID': '123',
+  'OBJECTGUID': '113c6db9-cb8e-4707-bc75-323360207e30',
+  'NAME': name,
+  'TYPENAME': 'г.',
+  'LEVEL': '4',
+  'OPERTYPEID': '1',
+  'CHANGEID': '100',
+  'UPDATEDATE': '2022-02-16',
+  'STARTDATE': '2022-02-16',
+  'ENDDATE': '2079-01-01',
+  'ISACTUAL': '1',
+  'ISACTIVE': '1',
+};

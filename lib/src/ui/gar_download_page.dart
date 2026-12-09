@@ -61,7 +61,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
 
   Future<void> _initializeStorage() async {
     try {
-      final root = await _settings.directory;
+      final root = await _settings.dataDirectory;
+      await root.create(recursive: true);
       if (!mounted) return;
       setState(() => _rootDirectory = root.path);
       await _refreshStorage();

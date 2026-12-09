@@ -1376,8 +1376,9 @@ Future<String?> _saveConnection(
 ) async {
   try {
     final sqlAuthentication = result.authMode == 'sqlServer';
+    final current = await settingsService.load();
     await settingsService.save(
-      AppSettings(
+      current.copyWith(
         sqlServer: result.server,
         sqlPort: result.port,
         sqlDatabase: result.database,

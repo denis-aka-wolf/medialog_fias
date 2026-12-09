@@ -14,6 +14,8 @@ void main() {
       expect(settings.loadAdr, isFalse);
       expect(settings.useFiac, isFalse);
       expect(settings.fiacCleanupPending, isFalse);
+      expect(settings.removeKladr, isFalse);
+      expect(settings.kladrCleanupPending, isFalse);
       expect(settings.isFiacAvailable, isFalse);
       expect(settings.hierarchyKind, 'municipal');
       expect(settings.backupMode, 'none');
@@ -25,6 +27,7 @@ void main() {
       final settings = const AppSettings().copyWith(
         loadAdr: true,
         useFiac: true,
+        removeKladr: true,
         hierarchyKind: 'administrative',
         backupMode: 'sqlFile',
         loggingLevel: 'error',
@@ -37,6 +40,8 @@ void main() {
       expect(restored.loadAdr, isTrue);
       expect(restored.useFiac, isTrue);
       expect(restored.isFiacAvailable, isTrue);
+      expect(restored.removeKladr, isTrue);
+      expect(restored.kladrCleanupPending, isFalse);
       expect(restored.hierarchyKind, 'administrative');
       expect(restored.backupMode, 'sqlFile');
       expect(restored.loggingLevel, 'error');
@@ -60,6 +65,31 @@ void main() {
       if (await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);
       }
+    });
+
+    test('explicit KLADR cleanup request is durable until acknowledged', () async {
+      await service.save(const AppSettings(removeKladr: true));
+
+      var settings = await service.load();
+      expect(settings.removeKladr, isTrue);
+      expect(settings.kladrCleanupPending, isTrue);
+
+      await service.save(settings.copyWith(loggingLevel: 'error'));
+      expect((await service.load()).kladrCleanupPending, isTrue);
+
+      await service.markKladrCleanupCompleted();
+      settings = await service.load();
+      expect(settings.removeKladr, isTrue);
+      expect(settings.kladrCleanupPending, isFalse);
+    });
+
+    test('turning KLADR cleanup option off and on requests cleanup again', () async {
+      await service.save(const AppSettings(removeKladr: true));
+      await service.markKladrCleanupCompleted();
+      await service.save((await service.load()).copyWith(removeKladr: false));
+      await service.save((await service.load()).copyWith(removeKladr: true));
+
+      expect((await service.load()).kladrCleanupPending, isTrue);
     });
 
     test(

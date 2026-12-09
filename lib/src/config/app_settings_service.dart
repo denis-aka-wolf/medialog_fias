@@ -69,7 +69,13 @@ class AppSettingsService {
   /// leaving old FIAC rows available to later application operations.
   Future<void> save(AppSettings settings) async {
     var effective = settings;
-    if (await hasSavedSettings) {
+    if (!await hasSavedSettings) {
+      // FIAC is opt-in. On first configuration, schedule cleanup so an
+      // existing Medialog database cannot retain an unnoticed old FIAC copy.
+      if (!settings.useFiac) {
+        effective = settings.copyWith(fiacCleanupPending: true);
+      }
+    } else {
       final previous = await load();
       if (previous.fiacCleanupPending ||
           (previous.useFiac && !settings.useFiac)) {

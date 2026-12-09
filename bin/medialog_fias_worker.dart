@@ -151,7 +151,7 @@ Future<void> _runOnce() async {
           final wholePercent = (received * 100 / total).floor();
           if (wholePercent >= lastReportedPercent + 5 || received >= total) {
             lastReportedPercent = wholePercent;
-            logger!.info(
+            logger.info(
               'Загрузка ГАР: $wholePercent% ($received/$total байт)',
             );
           }
@@ -159,19 +159,19 @@ Future<void> _runOnce() async {
       },
     );
 
-    logger!.info('Проверка каталога выпусков ФНС...');
+    logger.info('Проверка каталога выпусков ФНС...');
     final latestRelease = await downloader.findLatestRelease();
     if (latestRelease == null) {
-      logger!.info('Каталог доступен, выпуск не найден.');
+      logger.info('Каталог доступен, выпуск не найден.');
       return;
     }
-    logger!.info(
+    logger.info(
       'Последний выпуск: ${latestRelease.version} '
       '(VersionId ${latestRelease.id}).',
     );
 
     if (currentReleaseId == latestRelease.id) {
-      logger!.info('Локальный классификатор уже актуален.');
+      logger.info('Локальный классификатор уже актуален.');
       return;
     }
     if (currentReleaseId != null) {
@@ -180,7 +180,7 @@ Future<void> _runOnce() async {
       if (currentNumericId != null &&
           latestNumericId != null &&
           latestNumericId <= currentNumericId) {
-        logger!.info(
+        logger.info(
           'Каталог не содержит более нового выпуска относительно локальной '
           'версии $currentReleaseId. Обновление не требуется.',
         );
@@ -191,7 +191,7 @@ Future<void> _runOnce() async {
     // До готовности проверенной цепочки дельт выбираем только полный архив.
     // Дельта не применяется как самостоятельная база.
     final release = latestRelease.forFullDownload();
-    logger!.info('Загрузка полного выпуска...');
+    logger.info('Загрузка полного выпуска...');
     final package = await downloader.download(release);
 
     final processor = FiasZipPackageProcessor(
@@ -201,10 +201,10 @@ Future<void> _runOnce() async {
       maxFileBytes: 100 * 1024 * 1024 * 1024,
       maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
     );
-    logger!.info('Распаковка и подготовка XML...');
+    logger.info('Распаковка и подготовка XML...');
     final prepared = await processor.prepare(release, package);
 
-    logger!.info('Проверка структуры подготовленных файлов...');
+    logger.info('Проверка структуры подготовленных файлов...');
     final structuralValidation = await processor.validate(prepared);
     if (!structuralValidation.isValid) {
       throw StateError(
@@ -213,7 +213,7 @@ Future<void> _runOnce() async {
       );
     }
 
-    logger!.info('Проверка идентификаторов и связей ГАР...');
+    logger.info('Проверка идентификаторов и связей ГАР...');
     final report = await const GarPackageValidator().validate(prepared);
     if (!report.isValid) {
       throw StateError(
@@ -222,7 +222,7 @@ Future<void> _runOnce() async {
       );
     }
 
-    logger!.info('Импорт в отдельную локальную SQLite...');
+    logger.info('Импорт в отдельную локальную SQLite...');
     final result = await GarFullReleaseImporter().import(
       prepared: prepared,
       structuralValidation: structuralValidation,
@@ -230,29 +230,29 @@ Future<void> _runOnce() async {
       dataDirectory: dataDirectory,
     );
 
-    logger!.info('Локальный классификатор обновлён.');
-    logger!.info('Версия: ${result.releaseVersion}');
-    logger!.info('Адресных объектов: ${result.addressObjectCount}');
-    logger!.info(
+    logger.info('Локальный классификатор обновлён.');
+    logger.info('Версия: ${result.releaseVersion}');
+    logger.info('Адресных объектов: ${result.addressObjectCount}');
+    logger.info(
       'Административная иерархия: '
       '${result.administrativeHierarchyCount}',
     );
-    logger!.info('Муниципальная иерархия: ${result.municipalHierarchyCount}');
-    logger!.info('Записей прочих семейств: ${result.otherFamilyRecordCount}');
+    logger.info('Муниципальная иерархия: ${result.municipalHierarchyCount}');
+    logger.info('Записей прочих семейств: ${result.otherFamilyRecordCount}');
     if (result.backupPath != null) {
-      logger!.info('Предыдущая версия сохранена: ${result.backupPath}');
+      logger.info('Предыдущая версия сохранена: ${result.backupPath}');
     }
     for (final warning in result.warnings) {
-      logger!.warning('Предупреждение: $warning');
+      logger.warning('Предупреждение: $warning');
     }
-    logger!.info(
+    logger.info(
       'Внимание: синхронизация таблиц ADR/FIAC в SQL Server Medialog '
       'этим циклом пока не выполняется.',
     );
   } catch (error, stackTrace) {
     if (logger != null) {
-      logger!.error('Ошибка цикла обновления ГАР: $error');
-      logger!.error(stackTrace.toString());
+      logger.error('Ошибка цикла обновления ГАР: $error');
+      logger.error(stackTrace.toString());
     } else {
       stderr.writeln('Ошибка цикла обновления ГАР: $error');
       stderr.writeln(stackTrace);

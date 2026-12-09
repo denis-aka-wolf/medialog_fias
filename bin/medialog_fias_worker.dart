@@ -89,12 +89,17 @@ Future<void> _removeSchedule() async {
 Future<void> _runOnce() async {
   final settingsService = AppSettingsService();
   GarDatabase? currentDatabase;
+  _WorkerLogger? logger;
   RandomAccessFile? lockHandle;
   var lockAcquired = false;
   try {
-    await settingsService.load();
+    final settings = await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
     await dataDirectory.create(recursive: true);
+    logger = await _WorkerLogger.open(
+      dataDirectory,
+      level: settings.loggingLevel,
+    );
     final lockFile = File(
       '${dataDirectory.path}${Platform.pathSeparator}worker.lock',
     );
@@ -127,7 +132,7 @@ Future<void> _runOnce() async {
           final wholePercent = (received * 100 / total).floor();
           if (wholePercent >= lastReportedPercent + 5 || received >= total) {
             lastReportedPercent = wholePercent;
-            stdout.writeln(
+            logger!.info(
               'Загрузка ГАР: $wholePercent% ($received/$total байт)',
             );
           }
@@ -135,19 +140,19 @@ Future<void> _runOnce() async {
       },
     );
 
-    stdout.writeln('Проверка каталога выпусков ФНС...');
+    logger!.info('Проверка каталога выпусков ФНС...');
     final latestRelease = await downloader.findLatestRelease();
     if (latestRelease == null) {
-      stdout.writeln('Каталог доступен, выпуск не найден.');
+      logger!.info('Каталог доступен, выпуск не найден.');
       return;
     }
-    stdout.writeln(
+    logger!.info(
       'Последний выпуск: ${latestRelease.version} '
       '(VersionId ${latestRelease.id}).',
     );
 
     if (currentReleaseId == latestRelease.id) {
-      stdout.writeln('Локальный классификатор уже актуален.');
+      logger!.info('Локальный классификатор уже актуален.');
       return;
     }
     if (currentReleaseId != null) {
@@ -156,7 +161,7 @@ Future<void> _runOnce() async {
       if (currentNumericId != null &&
           latestNumericId != null &&
           latestNumericId <= currentNumericId) {
-        stdout.writeln(
+        logger!.info(
           'Каталог не содержит более нового выпуска относительно локальной '
           'версии $currentReleaseId. Обновление не требуется.',
         );
@@ -167,7 +172,7 @@ Future<void> _runOnce() async {
     // До готовности проверенной цепочки дельт выбираем только полный архив.
     // Дельта не применяется как самостоятельная база.
     final release = latestRelease.forFullDownload();
-    stdout.writeln('Загрузка полного выпуска...');
+    logger!.info('Загрузка полного выпуска...');
     final package = await downloader.download(release);
 
     final processor = FiasZipPackageProcessor(
@@ -177,10 +182,10 @@ Future<void> _runOnce() async {
       maxFileBytes: 100 * 1024 * 1024 * 1024,
       maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
     );
-    stdout.writeln('Распаковка и подготовка XML...');
+    logger!.info('Распаковка и подготовка XML...');
     final prepared = await processor.prepare(release, package);
 
-    stdout.writeln('Проверка структуры подготовленных файлов...');
+    logger!.info('Проверка структуры подготовленных файлов...');
     final structuralValidation = await processor.validate(prepared);
     if (!structuralValidation.isValid) {
       throw StateError(
@@ -189,7 +194,7 @@ Future<void> _runOnce() async {
       );
     }
 
-    stdout.writeln('Проверка идентификаторов и связей ГАР...');
+    logger!.info('Проверка идентификаторов и связей ГАР...');
     final report = await const GarPackageValidator().validate(prepared);
     if (!report.isValid) {
       throw StateError(
@@ -198,7 +203,7 @@ Future<void> _runOnce() async {
       );
     }
 
-    stdout.writeln('Импорт в отдельную локальную SQLite...');
+    logger!.info('Импорт в отдельную локальную SQLite...');
     final result = await GarFullReleaseImporter().import(
       prepared: prepared,
       structuralValidation: structuralValidation,
@@ -206,35 +211,41 @@ Future<void> _runOnce() async {
       dataDirectory: dataDirectory,
     );
 
-    stdout.writeln('Локальный классификатор обновлён.');
-    stdout.writeln('Версия: ${result.releaseVersion}');
-    stdout.writeln('Адресных объектов: ${result.addressObjectCount}');
-    stdout.writeln(
+    logger!.info('Локальный классификатор обновлён.');
+    logger!.info('Версия: ${result.releaseVersion}');
+    logger!.info('Адресных объектов: ${result.addressObjectCount}');
+    logger!.info(
       'Административная иерархия: '
       '${result.administrativeHierarchyCount}',
     );
-    stdout.writeln(
+    logger!.info(
       'Муниципальная иерархия: ${result.municipalHierarchyCount}',
     );
-    stdout.writeln(
+    logger!.info(
       'Записей прочих семейств: ${result.otherFamilyRecordCount}',
     );
     if (result.backupPath != null) {
-      stdout.writeln('Предыдущая версия сохранена: ${result.backupPath}');
+      logger!.info('Предыдущая версия сохранена: ${result.backupPath}');
     }
     for (final warning in result.warnings) {
-      stderr.writeln('Предупреждение: $warning');
+      logger!.warning('Предупреждение: $warning');
     }
-    stdout.writeln(
+    logger!.info(
       'Внимание: синхронизация таблиц ADR/FIAC в SQL Server Medialog '
       'этим циклом пока не выполняется.',
     );
   } catch (error, stackTrace) {
-    stderr.writeln('Ошибка цикла обновления ГАР: $error');
-    stderr.writeln(stackTrace);
+    if (logger != null) {
+      logger!.error('Ошибка цикла обновления ГАР: $error');
+      logger!.error(stackTrace.toString());
+    } else {
+      stderr.writeln('Ошибка цикла обновления ГАР: $error');
+      stderr.writeln(stackTrace);
+    }
     exitCode = 1;
   } finally {
     currentDatabase?.close();
+    await logger?.close();
     final handle = lockHandle;
     if (handle != null) {
       try {
@@ -280,5 +291,63 @@ Future<void> _checkCatalog() async {
   } catch (error) {
     stderr.writeln('Не удалось проверить каталог ФНС: $error');
     exitCode = 1;
+  }
+}
+
+
+class _WorkerLogger {
+  _WorkerLogger(this.level, this._sink);
+
+  final String level;
+  final IOSink? _sink;
+
+  static Future<_WorkerLogger> open(
+    Directory dataDirectory, {
+    required String level,
+  }) async {
+    if (!const {'error', 'info', 'none'}.contains(level)) {
+      throw ArgumentError.value(level, 'level', 'Неизвестный уровень журнала.');
+    }
+    if (level == 'none') return _WorkerLogger(level, null);
+
+    final directory = Directory(
+      '${dataDirectory.path}${Platform.pathSeparator}logs',
+    );
+    await directory.create(recursive: true);
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}worker.log',
+    );
+    if (await file.exists() && await file.length() > 10 * 1024 * 1024) {
+      final previous = File('${file.path}.1');
+      if (await previous.exists()) await previous.delete();
+      await file.rename(previous.path);
+    }
+    return _WorkerLogger(level, file.openWrite(mode: FileMode.append));
+  }
+
+  void info(String message) {
+    stdout.writeln(message);
+    if (level == 'info') _write('INFO', message);
+  }
+
+  void warning(String message) {
+    stderr.writeln(message);
+    if (level == 'info') _write('WARN', message);
+  }
+
+  void error(String message) {
+    stderr.writeln(message);
+    if (level != 'none') _write('ERROR', message);
+  }
+
+  void _write(String severity, String message) {
+    _sink?.writeln(
+      '${DateTime.now().toUtc().toIso8601String()} [$severity] $message',
+    );
+  }
+
+  Future<void> close() async {
+    await _sink?.flush();
+    await _sink?.close();
   }
 }

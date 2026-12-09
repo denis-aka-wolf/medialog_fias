@@ -9,7 +9,9 @@ import 'src/ui/gar_download_page.dart';
 void main() => runApp(const MedialogFiasApp());
 
 class MedialogFiasApp extends StatelessWidget {
-  const MedialogFiasApp({super.key});
+  const MedialogFiasApp({super.key, this.settingsService});
+
+  final AppSettingsService? settingsService;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -20,12 +22,14 @@ class MedialogFiasApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
       useMaterial3: true,
     ),
-    home: const AddressDiagnosticsPage(),
+    home: AddressDiagnosticsPage(settingsService: settingsService),
   );
 }
 
 class AddressDiagnosticsPage extends StatefulWidget {
-  const AddressDiagnosticsPage({super.key});
+  const AddressDiagnosticsPage({super.key, this.settingsService});
+
+  final AppSettingsService? settingsService;
 
   @override
   State<AddressDiagnosticsPage> createState() => _AddressDiagnosticsPageState();
@@ -60,7 +64,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   String _query = '';
   int _duplicateOffset = 0;
   int _unmatchedOffset = 0;
-  final AppSettingsService _settingsService = AppSettingsService();
+  late final AppSettingsService _settingsService;
   static const _pageSize = 200;
 
   bool get _diagnosticsLoading =>
@@ -69,6 +73,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   @override
   void initState() {
     super.initState();
+    _settingsService = widget.settingsService ?? AppSettingsService();
     _tabs = TabController(length: 3, vsync: this);
     _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);

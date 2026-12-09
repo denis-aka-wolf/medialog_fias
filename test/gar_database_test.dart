@@ -22,6 +22,50 @@ void main() {
       expect(database.hierarchyCount('municipal'), 0);
     });
 
+    test('сохраняет данные после закрытия и повторного открытия файла', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'gar_database_persistence_',
+      );
+      final path = '${directory.path}/classifier/gar.sqlite';
+      try {
+        final first = GarDatabase.open(path);
+        first.setMetadata('persisted', 'yes');
+        first.close();
+
+        final reopened = GarDatabase.open(path);
+        try {
+          expect(reopened.schemaVersion, garDatabaseSchemaVersion);
+          expect(reopened.getMetadata('persisted'), 'yes');
+        } finally {
+          reopened.close();
+        }
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
+
+    test('открывает базу в стандартном подкаталоге каталога данных', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'gar_database_data_directory_',
+      );
+      try {
+        final opened = GarDatabase.openInDataDirectory(directory);
+        try {
+          expect(
+            opened.path,
+            endsWith(
+              '${Platform.pathSeparator}classifier'
+              '${Platform.pathSeparator}gar.sqlite',
+            ),
+          );
+        } finally {
+          opened.close();
+        }
+      } finally {
+        await directory.delete(recursive: true);
+      }
+    });
+
     test('сохраняет и обновляет метаданные', () {
       database.setMetadata('last_test', 'first');
       database.setMetadata('last_test', 'second');

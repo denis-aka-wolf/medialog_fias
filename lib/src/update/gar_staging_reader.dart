@@ -43,7 +43,11 @@ class GarStagingReader {
   Stream<GarAdministrativeHierarchyRecord> readAdministrativeHierarchy(
     PreparedImport prepared,
   ) async* {
-    final xmlPaths = _findXmlPaths(prepared, _isAdministrativeHierarchyFile);
+    final xmlPaths = _findXmlPaths(
+      prepared,
+      _isAdministrativeHierarchyFile,
+      required: false,
+    );
     for (final xmlPath in xmlPaths) {
       _validateXmlShape(
         prepared,
@@ -67,7 +71,11 @@ class GarStagingReader {
   Stream<GarMunicipalHierarchyRecord> readMunicipalHierarchy(
     PreparedImport prepared,
   ) async* {
-    final xmlPaths = _findXmlPaths(prepared, _isMunicipalHierarchyFile);
+    final xmlPaths = _findXmlPaths(
+      prepared,
+      _isMunicipalHierarchyFile,
+      required: false,
+    );
     for (final xmlPath in xmlPaths) {
       _validateXmlShape(
         prepared,
@@ -209,14 +217,15 @@ class GarStagingReader {
 
   List<String> _findXmlPaths(
     PreparedImport prepared,
-    bool Function(String baseName) matches,
-  ) {
+    bool Function(String baseName) matches, {
+    bool required = true,
+  }) {
     final matchesFound =
         prepared.recordFiles.keys
             .where((path) => matches(p.basename(path).toUpperCase()))
             .toList(growable: false)
           ..sort();
-    if (matchesFound.isEmpty) {
+    if (required && matchesFound.isEmpty) {
       throw const FormatException(
         'В подготовленном выпуске не найден обязательный XML-набор ГАР.',
       );

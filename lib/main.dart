@@ -161,6 +161,120 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     if (result != null) await _connect(result);
   }
 
+  Future<void> _openApplicationSettings() async {
+    final initial = await _settingsService.load();
+    if (!mounted) return;
+    final updated = await showDialog<AppSettings>(
+      context: context,
+      builder: (dialogContext) =>
+          _ApplicationSettingsDialog(initialSettings: initial),
+    );
+    if (updated == null) return;
+
+    final db = _database;
+    if (updated.useFiac && db != null) {
+      final schema = await MedialogSchemaInspector(db).inspect(
+        includeFiac: true,
+      );
+      final missingFiacTables = schema.missingTables
+          .where(MedialogSchemaInspector.fiacTables.contains)
+          .toList();
+      final missingFiacColumns = schema.missingColumns.entries
+          .where((entry) => MedialogSchemaInspector.fiacTables.contains(entry.key))
+          .toList();
+      if (missingFiacTables.isNotEmpty || missingFiacColumns.isNotEmpty) {
+        final details = <String>[
+          ...missingFiacTables.map((table) => 'Таблица: $table'),
+          ...missingFiacColumns.map(
+            (entry) => '${entry.key}: ${entry.value.join(', ')}',
+          ),
+        ];
+        if (mounted) {
+          setState(() {
+            _error = 'Нельзя включить FIAC. Схема неполная:\n'
+                '${details.join('\n')}';
+          });
+        }
+        return;
+      }
+    }
+
+    try {
+      await _settingsService.save(updated);
+      var saved = await _settingsService.load();
+      String? warning;
+
+      if (saved.fiacCleanupPending && db != null) {
+        final confirmed = mounted && await _confirmFiacCleanup();
+        if (confirmed) {
+          try {
+            final cleared = await MssqlFiacMaintenanceService(db).clear();
+            await _settingsService.markFiacCleanupCompleted();
+            saved = await _settingsService.load();
+            warning =
+                'FIAC очищен: таблиц ${cleared.clearedTableCount}, '
+                'удалено строк ${_formatCount(cleared.totalDeleted)}.';
+          } catch (error) {
+            warning =
+                'FIAC отключён и не используется, но очистка не выполнена. '
+                'Запрос сохранён: $error';
+          }
+        } else {
+          warning =
+              'FIAC отключён и не используется. Очистка отложена до '
+              'следующего подтверждения.';
+        }
+      }
+
+      if (db != null) {
+        final schema = await MedialogSchemaInspector(db).inspect(
+          includeFiac: saved.isFiacAvailable,
+        );
+        if (schema.missingTables.isNotEmpty ||
+            schema.missingColumns.isNotEmpty) {
+          throw StateError(
+            'После изменения настроек схема базы не прошла проверку.',
+          );
+        }
+        final service = MssqlAddressDataDiagnostics(
+          db,
+          useFiac: saved.isFiacAvailable,
+        );
+        _diagnostics = service;
+        _tableInventory = [];
+        _duplicates = [];
+        _unmatched = [];
+        _duplicateUsageFutures.clear();
+        _unmatchedUsageFutures.clear();
+        _duplicatesLoaded = false;
+        _unmatchedLoaded = false;
+        _useFiac = saved.isFiacAvailable;
+        _fiacCleanupPending = saved.fiacCleanupPending;
+        _inventoryLoading = true;
+        _duplicatesLoading = true;
+        _unmatchedLoading = saved.isFiacAvailable;
+        _tabs.index = 0;
+        if (mounted) setState(() {});
+        unawaited(_loadInitialDiagnostics(service));
+      } else {
+        if (mounted) {
+          setState(() {
+            _useFiac = saved.isFiacAvailable;
+            _fiacCleanupPending = saved.fiacCleanupPending;
+          });
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _error = warning;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Не удалось сохранить настройки: $error');
+    }
+  }
+
   Future<bool> _confirmFiacCleanup() async =>
       await showDialog<bool>(
         context: context,
@@ -640,6 +754,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             onPressed: _busy ? null : _connectDialog,
             icon: const Icon(Icons.storage),
             label: Text(connected ? 'Сменить базу' : 'Подключить базу'),
+          ),
+          TextButton.icon(
+            onPressed: _busy ? null : _openApplicationSettings,
+            icon: const Icon(Icons.settings_outlined),
+            label: const Text('Настройки'),
           ),
           const SizedBox(width: 12),
         ],
@@ -2018,6 +2137,172 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       FilledButton(
         onPressed: _testing ? null : _connectAndClose,
         child: const Text('Подключиться'),
+      ),
+    ],
+  );
+}
+
+class _ApplicationSettingsDialog extends StatefulWidget {
+  const _ApplicationSettingsDialog({required this.initialSettings});
+
+  final AppSettings initialSettings;
+
+  @override
+  State<_ApplicationSettingsDialog> createState() =>
+      _ApplicationSettingsDialogState();
+}
+
+class _ApplicationSettingsDialogState
+    extends State<_ApplicationSettingsDialog> {
+  late bool _loadAdr;
+  late bool _useFiac;
+  late bool _loadApartments;
+  late String _hierarchyKind;
+  late String _backupMode;
+  late String _loggingLevel;
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = widget.initialSettings;
+    _loadAdr = settings.loadAdr;
+    _useFiac = settings.useFiac;
+    _loadApartments = settings.loadApartments;
+    _hierarchyKind = settings.hierarchyKind;
+    _backupMode = settings.backupMode;
+    _loggingLevel = settings.loggingLevel;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Настройки загрузки и хранения'),
+    content: SizedBox(
+      width: 560,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _loadAdr,
+              onChanged: (value) => setState(() => _loadAdr = value ?? false),
+              title: const Text('Загружать данные в ADR_*'),
+              subtitle: const Text(
+                'Синхронизировать адресный классификатор Medialog.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const Divider(),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _useFiac,
+              onChanged: (value) => setState(() => _useFiac = value ?? false),
+              title: const Text('Использовать FIAC_*'),
+              subtitle: const Text(
+                'Если выключить, таблицы FIAC будут очищены после подтверждения. '
+                'Пока очистка не завершена, приложение не обращается к FIAC.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const Divider(),
+            DropdownButtonFormField<String>(
+              initialValue: _hierarchyKind,
+              decoration: const InputDecoration(
+                labelText: 'Тип иерархии',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'municipal',
+                  child: Text('Муниципальная'),
+                ),
+                DropdownMenuItem(
+                  value: 'administrative',
+                  child: Text('Административная'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _hierarchyKind = value ?? 'municipal',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _backupMode,
+              decoration: const InputDecoration(
+                labelText: 'Резервирование перед загрузкой',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'none',
+                  child: Text('Без резервной копии'),
+                ),
+                DropdownMenuItem(
+                  value: 'adrBackup',
+                  child: Text('Копировать ADR_* в ADR_*_BACKUP'),
+                ),
+                DropdownMenuItem(
+                  value: 'sqlFile',
+                  child: Text('Резервная копия SQL Server'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _backupMode = value ?? 'none',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _loggingLevel,
+              decoration: const InputDecoration(
+                labelText: 'Уровень журналирования',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'error', child: Text('Только ошибки')),
+                DropdownMenuItem(value: 'info', child: Text('Подробный журнал')),
+                DropdownMenuItem(value: 'none', child: Text('Не сохранять журнал')),
+              ],
+              onChanged: (value) => setState(
+                () => _loggingLevel = value ?? 'info',
+              ),
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _loadApartments,
+              onChanged: (value) =>
+                  setState(() => _loadApartments = value ?? true),
+              title: const Text('Загружать квартиры (AS_APARTMENTS)'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const Text(
+              'Параметры резервирования и импорта будут применяться при '
+              'реализации соответствующих этапов загрузчика.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(
+          context,
+          widget.initialSettings.copyWith(
+            loadAdr: _loadAdr,
+            useFiac: _useFiac,
+            loadApartments: _loadApartments,
+            hierarchyKind: _hierarchyKind,
+            backupMode: _backupMode,
+            loggingLevel: _loggingLevel,
+          ),
+        ),
+        child: const Text('Сохранить'),
       ),
     ],
   );

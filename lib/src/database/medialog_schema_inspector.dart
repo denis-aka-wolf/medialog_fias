@@ -192,7 +192,6 @@ class MedialogSchemaInspector {
       'NAME',
       'SOCR',
       'ADR_GOROD_ID',
-      'ADR_PLAN_ELEMENT_ID',
       'AOGUID',
       'ARCHIVE',
       'KRN_GUID',

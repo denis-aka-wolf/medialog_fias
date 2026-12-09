@@ -48,6 +48,26 @@ void main() {
       expect(MedialogSchemaInspector.findMissingColumns(actual), isEmpty);
     });
 
+    test('не требует FIAC-таблицы и столбцы, когда FIAC отключён', () {
+      final actual = <String, Set<String>>{
+        for (final entry in MedialogSchemaInspector.requiredColumns.entries)
+          if (!MedialogSchemaInspector.fiacTables.contains(entry.key))
+            entry.key: {...entry.value},
+      };
+
+      final requiredTables = MedialogSchemaInspector.tablesFor(
+        includeFiac: false,
+      );
+      final missing = MedialogSchemaInspector.findMissingColumns(
+        actual,
+        includeFiac: false,
+      );
+
+      expect(requiredTables, isNot(contains('FIAC_ADDROBJ')));
+      expect(requiredTables, isNot(contains('FIAC_DADDROBJ')));
+      expect(missing, isEmpty);
+    });
+
     test('FM_ADR не требует столбцов, так как таблица не изменяется', () {
       expect(
         MedialogSchemaInspector.requiredColumns.containsKey('FM_ADR'),

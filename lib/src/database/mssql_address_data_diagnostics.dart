@@ -252,6 +252,7 @@ class MssqlAddressDataDiagnostics {
 
   /// When false, no diagnostics query may read FIAC tables.
   final bool useFiac;
+  Future<Map<String, Set<String>>>? _schemaColumnsFuture;
 
   static int _intValue(Object? value) =>
       value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
@@ -262,6 +263,31 @@ class MssqlAddressDataDiagnostics {
   }
 
   static String? _nullableString(Object? value) => value?.toString();
+
+  Future<Map<String, Set<String>>> _schemaColumns() =>
+      _schemaColumnsFuture ??= () async {
+        final rows = await database.connection.queryRows('''
+          SELECT t.name AS table_name, c.name AS column_name
+          FROM sys.tables AS t
+          INNER JOIN sys.columns AS c ON c.object_id = t.object_id
+          WHERE t.schema_id = SCHEMA_ID('dbo')
+        ''');
+        final columns = <String, Set<String>>{};
+        for (final row in rows) {
+          final table = row['table_name']?.toString().toUpperCase();
+          final column = row['column_name']?.toString().toUpperCase();
+          if (table == null || column == null) continue;
+          columns.putIfAbsent(table, () => <String>{}).add(column);
+        }
+        return columns;
+      }();
+
+  Future<List<AddressClassifierTable>> _availableClassifierTables() async {
+    final columns = await _schemaColumns();
+    return addressClassifierTables
+        .where((table) => columns.containsKey(table.name))
+        .toList(growable: false);
+  }
 
   /// Ищет использования записей по связям, описанным в RM_LINKS.
   ///
@@ -486,33 +512,39 @@ class MssqlAddressDataDiagnostics {
   /// количество повторных вхождений рассчитывается только среди заполненных
   /// идентификаторов.
   Future<List<AddressTableDiagnosticSummary>> loadSummary() async {
-    final selects = addressClassifierTables
-        .map((table) {
-          return '''
+    final columns = await _schemaColumns();
+    final tables = addressClassifierTables
+        .where((table) => columns.containsKey(table.name))
+        .toList(growable: false);
+    if (tables.isEmpty) return const <AddressTableDiagnosticSummary>[];
+
+    final selects = tables.map((table) {
+      final hasAoguid = columns[table.name]!.contains('AOGUID');
+      final hasObjectId = columns[table.name]!.contains('OBJECTID');
+      final aoguid = hasAoguid ? 'AOGUID' : 'CAST(NULL AS varchar(36))';
+      final objectId = hasObjectId ? 'OBJECTID' : 'CAST(NULL AS int)';
+      return '''
         SELECT
           '${table.name}' AS table_name,
           COUNT(*) AS total_rows,
-          COUNT(AOGUID) AS rows_with_aoguid,
-          COUNT(OBJECTID) AS rows_with_objectid,
-          COUNT(DISTINCT AOGUID) AS distinct_aoguid,
-          COUNT(DISTINCT OBJECTID) AS distinct_objectid
+          COUNT($aoguid) AS rows_with_aoguid,
+          COUNT($objectId) AS rows_with_objectid,
+          COUNT(DISTINCT $aoguid) AS distinct_aoguid,
+          COUNT(DISTINCT $objectId) AS distinct_objectid
         FROM dbo.${table.name}
       ''';
-        })
-        .join('\nUNION ALL\n');
+    }).join('\nUNION ALL\n');
 
     final rows = await database.connection.queryRows(selects);
     return rows
-        .map((row) {
-          return AddressTableDiagnosticSummary(
-            tableName: row['table_name']?.toString() ?? '',
-            totalRows: _intValue(row['total_rows']),
-            rowsWithAoguid: _intValue(row['rows_with_aoguid']),
-            rowsWithObjectId: _intValue(row['rows_with_objectid']),
-            distinctAoguid: _intValue(row['distinct_aoguid']),
-            distinctObjectId: _intValue(row['distinct_objectid']),
-          );
-        })
+        .map((row) => AddressTableDiagnosticSummary(
+              tableName: row['table_name']?.toString() ?? '',
+              totalRows: _intValue(row['total_rows']),
+              rowsWithAoguid: _intValue(row['rows_with_aoguid']),
+              rowsWithObjectId: _intValue(row['rows_with_objectid']),
+              distinctAoguid: _intValue(row['distinct_aoguid']),
+              distinctObjectId: _intValue(row['distinct_objectid']),
+            ))
         .toList(growable: false);
   }
 
@@ -580,17 +612,29 @@ class MssqlAddressDataDiagnostics {
     int limit = 500,
   }) async {
     _validatePage(offset, limit);
+    final columns = await _schemaColumns();
     final branches = <String>[];
 
     for (final table in addressClassifierTables) {
-      branches
-        ..add('''
+      final actual = columns[table.name];
+      if (actual == null) continue;
+      final hasAoguid = actual.contains('AOGUID');
+      final hasObjectId = actual.contains('OBJECTID');
+      final aoguidExpression = hasAoguid
+          ? 'CAST(t.AOGUID AS varchar(36))'
+          : 'CAST(NULL AS varchar(36))';
+      final objectIdExpression = hasObjectId
+          ? 'CAST(t.OBJECTID AS int)'
+          : 'CAST(NULL AS int)';
+
+      if (hasAoguid) {
+        branches.add('''
           SELECT
             '${table.name}' AS table_name,
             CAST(t.${table.idColumn} AS bigint) AS record_id,
             CAST(t.NAME AS nvarchar(255)) AS record_name,
-            CAST(t.AOGUID AS varchar(36)) AS aoguid,
-            CAST(t.OBJECTID AS int) AS objectid,
+            $aoguidExpression AS aoguid,
+            $objectIdExpression AS objectid,
             CAST('AOGUID' AS varchar(20)) AS duplicate_kind,
             CAST(t.AOGUID AS varchar(100)) AS duplicate_value,
             d.group_size
@@ -602,14 +646,17 @@ class MssqlAddressDataDiagnostics {
             GROUP BY AOGUID
             HAVING COUNT(*) > 1
           ) AS d ON d.duplicate_value = t.AOGUID
-        ''')
-        ..add('''
+        ''');
+      }
+
+      if (hasObjectId) {
+        branches.add('''
           SELECT
             '${table.name}' AS table_name,
             CAST(t.${table.idColumn} AS bigint) AS record_id,
             CAST(t.NAME AS nvarchar(255)) AS record_name,
-            CAST(t.AOGUID AS varchar(36)) AS aoguid,
-            CAST(t.OBJECTID AS int) AS objectid,
+            $aoguidExpression AS aoguid,
+            $objectIdExpression AS objectid,
             CAST('OBJECTID' AS varchar(20)) AS duplicate_kind,
             CAST(t.OBJECTID AS varchar(100)) AS duplicate_value,
             d.group_size
@@ -622,10 +669,12 @@ class MssqlAddressDataDiagnostics {
             HAVING COUNT(*) > 1
           ) AS d ON d.duplicate_value = t.OBJECTID
         ''');
+      }
     }
 
-    final sql =
-        '''
+    if (branches.isEmpty) return const <AddressDuplicateRecord>[];
+
+    final sql = '''
       WITH duplicate_rows AS (
         ${branches.join('\nUNION ALL\n')}
       ),
@@ -645,20 +694,18 @@ class MssqlAddressDataDiagnostics {
 
     final rows = await database.connection.queryRows(sql);
     return rows
-        .map((row) {
-          return AddressDuplicateRecord(
-            tableName: row['table_name']?.toString() ?? '',
-            recordId: _intValue(row['record_id']),
-            name: _nullableString(row['record_name']),
-            aoguid: _nullableString(row['aoguid']),
-            objectId: _nullableInt(row['objectid']),
-            duplicateKind: row['duplicate_kind'] == 'AOGUID'
-                ? AddressDuplicateKind.aoguid
-                : AddressDuplicateKind.objectId,
-            duplicateValue: row['duplicate_value']?.toString() ?? '',
-            groupSize: _intValue(row['group_size']),
-          );
-        })
+        .map((row) => AddressDuplicateRecord(
+              tableName: row['table_name']?.toString() ?? '',
+              recordId: _intValue(row['record_id']),
+              name: _nullableString(row['record_name']),
+              aoguid: _nullableString(row['aoguid']),
+              objectId: _nullableInt(row['objectid']),
+              duplicateKind: row['duplicate_kind'] == 'AOGUID'
+                  ? AddressDuplicateKind.aoguid
+                  : AddressDuplicateKind.objectId,
+              duplicateValue: row['duplicate_value']?.toString() ?? '',
+              groupSize: _intValue(row['group_size']),
+            ))
         .toList(growable: false);
   }
 
@@ -674,136 +721,105 @@ class MssqlAddressDataDiagnostics {
   }) async {
     if (!useFiac) return const <AddressUnmatchedRecord>[];
     _validatePage(offset, limit);
-    // Поднимаем ближайший доступный контекст Medialog для ранжирования.
-    final branches = <String>[
-      '''
-        SELECT 'ADR_OBLAST' AS table_name,
-          CAST(a.ADR_OBLAST_ID AS bigint) AS record_id,
+    final columns = await _schemaColumns();
+    final branches = <String>[];
+
+    for (final table in addressClassifierTables) {
+      final actual = columns[table.name];
+      if (actual == null) continue;
+      final hasObjectId = actual.contains('OBJECTID');
+      final objectId = hasObjectId
+          ? 'CAST(a.OBJECTID AS int)'
+          : 'CAST(NULL AS int)';
+      final objectMatch = hasObjectId
+          ? '''
+            AND NOT EXISTS (
+              SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
+              WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
+            )
+          '''
+          : '';
+
+      String contextObjectId = 'CAST(NULL AS int)';
+      String contextName = 'CAST(NULL AS nvarchar(255))';
+      var joins = '';
+      switch (table.name) {
+        case 'ADR_REGION':
+          joins = '''
+            LEFT JOIN dbo.ADR_OBLAST AS parent
+              ON parent.ADR_OBLAST_ID = a.ADR_OBLAST_ID
+          ''';
+          final parentHasObjectId =
+              columns['ADR_OBLAST']?.contains('OBJECTID') ?? false;
+          contextObjectId = parentHasObjectId
+              ? 'CAST(parent.OBJECTID AS int)'
+              : 'CAST(NULL AS int)';
+          contextName = 'CAST(parent.NAME AS nvarchar(255))';
+        case 'ADR_GOROD':
+          joins = '''
+            LEFT JOIN dbo.ADR_REGION AS region
+              ON region.ADR_REGION_ID = a.ADR_REGION_ID
+            LEFT JOIN dbo.ADR_OBLAST AS oblast
+              ON oblast.ADR_OBLAST_ID = a.ADR_OBLAST_ID
+          ''';
+          final regionHasObjectId =
+              columns['ADR_REGION']?.contains('OBJECTID') ?? false;
+          final oblastHasObjectId =
+              columns['ADR_OBLAST']?.contains('OBJECTID') ?? false;
+          if (regionHasObjectId && oblastHasObjectId) {
+            contextObjectId =
+                'CAST(COALESCE(region.OBJECTID, oblast.OBJECTID) AS int)';
+          } else if (regionHasObjectId) {
+            contextObjectId = 'CAST(region.OBJECTID AS int)';
+          } else if (oblastHasObjectId) {
+            contextObjectId = 'CAST(oblast.OBJECTID AS int)';
+          }
+          contextName =
+              'CAST(COALESCE(region.NAME, oblast.NAME) AS nvarchar(255))';
+        case 'ADR_PLAN_ELEMENT':
+        case 'ADR_STREET':
+          joins = '''
+            LEFT JOIN dbo.ADR_GOROD AS city
+              ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
+          ''';
+          contextObjectId = (columns['ADR_GOROD']?.contains('OBJECTID') ?? false)
+              ? 'CAST(city.OBJECTID AS int)'
+              : 'CAST(NULL AS int)';
+          contextName = 'CAST(city.NAME AS nvarchar(255))';
+        default:
+          break;
+      }
+
+      branches.add('''
+        SELECT '${table.name}' AS table_name,
+          CAST(a.${table.idColumn} AS bigint) AS record_id,
           CAST(a.NAME AS nvarchar(255)) AS record_name,
           CAST(a.SOCR AS nvarchar(50)) AS socr,
           CAST(a.AOGUID AS varchar(36)) AS aoguid,
-          CAST(a.OBJECTID AS int) AS objectid,
-          CAST(NULL AS int) AS context_objectid,
-          CAST(NULL AS nvarchar(255)) AS context_name
-        FROM dbo.ADR_OBLAST AS a
+          $objectId AS objectid,
+          $contextObjectId AS context_objectid,
+          $contextName AS context_name
+        FROM dbo.${table.name} AS a
+        $joins
         WHERE NOT EXISTS (
           SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
           WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
         )
-        AND NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
-        )
-      ''',
-      '''
-        SELECT 'ADR_REGION',
-          CAST(a.ADR_REGION_ID AS bigint),
-          CAST(a.NAME AS nvarchar(255)),
-          CAST(a.SOCR AS nvarchar(50)),
-          CAST(a.AOGUID AS varchar(36)),
-          CAST(a.OBJECTID AS int),
-          CAST(parent.OBJECTID AS int),
-          CAST(parent.NAME AS nvarchar(255))
-        FROM dbo.ADR_REGION AS a
-        LEFT JOIN dbo.ADR_OBLAST AS parent
-          ON parent.ADR_OBLAST_ID = a.ADR_OBLAST_ID
-        WHERE NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
-        )
-      ''',
-      '''
-        SELECT 'ADR_GOROD',
-          CAST(a.ADR_GOROD_ID AS bigint),
-          CAST(a.NAME AS nvarchar(255)),
-          CAST(a.SOCR AS nvarchar(50)),
-          CAST(a.AOGUID AS varchar(36)),
-          CAST(a.OBJECTID AS int),
-          CAST(COALESCE(region.OBJECTID, oblast.OBJECTID) AS int),
-          CAST(COALESCE(region.NAME, oblast.NAME) AS nvarchar(255))
-        FROM dbo.ADR_GOROD AS a
-        LEFT JOIN dbo.ADR_REGION AS region
-          ON region.ADR_REGION_ID = a.ADR_REGION_ID
-        LEFT JOIN dbo.ADR_OBLAST AS oblast
-          ON oblast.ADR_OBLAST_ID = a.ADR_OBLAST_ID
-        WHERE NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
-        )
-      ''',
-      '''
-        SELECT 'ADR_PLAN_ELEMENT',
-          CAST(a.ADR_PLAN_ELEMENT_ID AS bigint),
-          CAST(a.NAME AS nvarchar(255)),
-          CAST(a.SOCR AS nvarchar(50)),
-          CAST(a.AOGUID AS varchar(36)),
-          CAST(a.OBJECTID AS int),
-          CAST(city.OBJECTID AS int),
-          CAST(city.NAME AS nvarchar(255))
-        FROM dbo.ADR_PLAN_ELEMENT AS a
-        LEFT JOIN dbo.ADR_GOROD AS city
-          ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
-        WHERE NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
-        )
-      ''',
-      '''
-        SELECT 'ADR_STREET',
-          CAST(a.ADR_STREET_ID AS bigint),
-          CAST(a.NAME AS nvarchar(255)),
-          CAST(a.SOCR AS nvarchar(50)),
-          CAST(a.AOGUID AS varchar(36)),
-          CAST(a.OBJECTID AS int),
-          CAST(city.OBJECTID AS int),
-          CAST(city.NAME AS nvarchar(255))
-        FROM dbo.ADR_STREET AS a
-        LEFT JOIN dbo.ADR_GOROD AS city
-          ON city.ADR_GOROD_ID = a.ADR_GOROD_ID
-        WHERE NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.AOGUID IS NOT NULL AND f.AOGUID = a.AOGUID
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
-          WHERE a.OBJECTID IS NOT NULL AND f.OBJECTID = a.OBJECTID
-        )
-      ''',
-    ];
+        $objectMatch
+      ''');
+    }
 
-    final boundedBranches = branches
-        .map(
-          (branch) =>
-              '''
-        SELECT *
-        FROM (
-          SELECT TOP (${offset + limit}) *
-          FROM (
-            $branch
-          ) AS branch_source (
-            table_name, record_id, record_name, socr, aoguid, objectid,
-            context_objectid, context_name
-          )
-          ORDER BY record_id
-        ) AS branch_page
-      ''',
-        )
-        .join('\nUNION ALL\n');
+    if (branches.isEmpty) return const <AddressUnmatchedRecord>[];
+    final boundedBranches = branches.map((branch) => '''
+      SELECT *
+      FROM (
+        SELECT TOP (${offset + limit}) *
+        FROM ($branch) AS branch_source
+        ORDER BY record_id
+      ) AS branch_page
+    ''').join('\nUNION ALL\n');
 
-    final sql =
-        '''
+    final sql = '''
       WITH unmatched AS (
         $boundedBranches
       ),
@@ -816,8 +832,8 @@ class MssqlAddressDataDiagnostics {
         SELECT *
         FROM numbered
         WHERE row_number > $offset AND row_number <= ${offset + limit}
-      )
-      , candidate_matches AS (
+      ),
+      candidate_matches AS (
         SELECT
           p.row_number AS page_row_number,
           f.OBJECTID,
@@ -829,12 +845,10 @@ class MssqlAddressDataDiagnostics {
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
                  UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
                  AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-              THEN 100
-            ELSE 80
+              THEN 100 ELSE 80
           END + CASE
             WHEN p.context_objectid IS NOT NULL
-             AND f.PARENTOBJID = p.context_objectid THEN 20
-            ELSE 0
+             AND f.PARENTOBJID = p.context_objectid THEN 20 ELSE 0
           END AS match_score,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
@@ -855,8 +869,7 @@ class MssqlAddressDataDiagnostics {
                 WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
                      UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
                      AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-                  THEN 0
-                ELSE 1
+                  THEN 0 ELSE 1
               END,
               CASE WHEN p.context_objectid IS NOT NULL
                         AND f.PARENTOBJID = p.context_objectid
@@ -870,9 +883,7 @@ class MssqlAddressDataDiagnostics {
              UPPER(LTRIM(RTRIM(p.record_name)))
       ),
       candidates AS (
-        SELECT *
-        FROM candidate_matches
-        WHERE candidate_rank <= 5
+        SELECT * FROM candidate_matches WHERE candidate_rank <= 5
       )
       SELECT
         p.table_name, p.record_id, p.record_name, p.socr, p.aoguid, p.objectid,
@@ -891,27 +902,25 @@ class MssqlAddressDataDiagnostics {
 
     final rows = await database.connection.queryRows(sql);
     return rows
-        .map((row) {
-          return AddressUnmatchedRecord(
-            tableName: row['table_name']?.toString() ?? '',
-            recordId: _intValue(row['record_id']),
-            name: _nullableString(row['record_name']),
-            socr: _nullableString(row['socr']),
-            aoguid: _nullableString(row['aoguid']),
-            objectId: _nullableInt(row['objectid']),
-            candidateObjectId: _nullableInt(row['candidate_objectid']),
-            candidateAoguid: _nullableString(row['candidate_aoguid']),
-            candidateName: _nullableString(row['candidate_name']),
-            candidateShortName: _nullableString(row['candidate_short_name']),
-            candidateParentObjectId: _nullableInt(
-              row['candidate_parent_objectid'],
-            ),
-            contextObjectId: _nullableInt(row['context_objectid']),
-            contextName: _nullableString(row['context_name']),
-            matchScore: _nullableInt(row['match_score']),
-            matchReason: _nullableString(row['match_reason']),
-          );
-        })
+        .map((row) => AddressUnmatchedRecord(
+              tableName: row['table_name']?.toString() ?? '',
+              recordId: _intValue(row['record_id']),
+              name: _nullableString(row['record_name']),
+              socr: _nullableString(row['socr']),
+              aoguid: _nullableString(row['aoguid']),
+              objectId: _nullableInt(row['objectid']),
+              candidateObjectId: _nullableInt(row['candidate_objectid']),
+              candidateAoguid: _nullableString(row['candidate_aoguid']),
+              candidateName: _nullableString(row['candidate_name']),
+              candidateShortName: _nullableString(row['candidate_short_name']),
+              candidateParentObjectId: _nullableInt(
+                row['candidate_parent_objectid'],
+              ),
+              contextObjectId: _nullableInt(row['context_objectid']),
+              contextName: _nullableString(row['context_name']),
+              matchScore: _nullableInt(row['match_score']),
+              matchReason: _nullableString(row['match_reason']),
+            ))
         .toList(growable: false);
   }
 

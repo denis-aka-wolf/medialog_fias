@@ -27,6 +27,7 @@ class PreparedImport {
     this.recordElementNames = const {},
     this.manifest,
     this.archiveVersion,
+    this.archiveSha256,
   });
 
   final String directoryPath;
@@ -48,6 +49,9 @@ class PreparedImport {
 
   /// Версия, прочитанная из корневого version.txt архива.
   final GarArchiveVersion? archiveVersion;
+
+  /// SHA-256 исходного ZIP-архива, проверенный загрузчиком.
+  final String? archiveSha256;
 }
 
 class ImportValidation {

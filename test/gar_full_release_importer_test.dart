@@ -117,9 +117,6 @@ Future<PreparedImport> _prepare(
   const addressPath = '01/AS_ADDR_OBJ.XML';
   const hierarchyPath = '01/AS_ADM_HIERARCHY.XML';
   const houseTypePath = 'AS_HOUSE_TYPES.XML';
-  const addressJson = '$addressPath.records.jsonl';
-  const hierarchyJson = '$hierarchyPath.records.jsonl';
-  const houseTypeJson = '$houseTypePath.records.jsonl';
 
   final address = <String, String>{
     'ID': '1',

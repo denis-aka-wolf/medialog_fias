@@ -146,7 +146,9 @@ class GarPackageValidator {
         chunkSize: duplicateSortChunkSize,
       );
       final administrativeRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
-        directory: Directory('${analysisDirectory.path}/administrative_record_ids'),
+        directory: Directory(
+          '${analysisDirectory.path}/administrative_record_ids',
+        ),
         chunkSize: duplicateSortChunkSize,
       );
       await for (final record in reader.readAdministrativeHierarchy(prepared)) {
@@ -335,7 +337,8 @@ class GarPackageValidator {
     );
 
     return GarPackageValidationReport(
-      isValid: outOfRangeCount == 0 &&
+      isValid:
+          outOfRangeCount == 0 &&
           duplicateAddressRecordIds == 0 &&
           duplicateAdministrativeHierarchyRecordIds == 0 &&
           duplicateMunicipalHierarchyRecordIds == 0,

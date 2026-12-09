@@ -1,4 +1,11 @@
-enum WorkerCommand { help, version, checkCatalog, runOnce, installSchedule, removeSchedule }
+enum WorkerCommand {
+  help,
+  version,
+  checkCatalog,
+  runOnce,
+  installSchedule,
+  removeSchedule,
+}
 
 class WorkerOptions {
   const WorkerOptions(this.command, {this.helpFor});

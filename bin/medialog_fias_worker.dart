@@ -115,11 +115,11 @@ Future<void> _runOnce() async {
       '${dataDirectory.path}${Platform.pathSeparator}classifier'
       '${Platform.pathSeparator}backups',
     );
-    final hasBackup = await backupDirectory.exists() &&
-        backupDirectory
-            .listSync()
-            .whereType<File>()
-            .any((file) => file.path.toLowerCase().endsWith('.sqlite'));
+    final hasBackup =
+        await backupDirectory.exists() &&
+        backupDirectory.listSync().whereType<File>().any(
+          (file) => file.path.toLowerCase().endsWith('.sqlite'),
+        );
     String? currentReleaseId;
     if (await activeDatabaseFile.exists() || hasBackup) {
       currentDatabase = GarDatabase.openInDataDirectory(dataDirectory);
@@ -237,12 +237,8 @@ Future<void> _runOnce() async {
       'Административная иерархия: '
       '${result.administrativeHierarchyCount}',
     );
-    logger!.info(
-      'Муниципальная иерархия: ${result.municipalHierarchyCount}',
-    );
-    logger!.info(
-      'Записей прочих семейств: ${result.otherFamilyRecordCount}',
-    );
+    logger!.info('Муниципальная иерархия: ${result.municipalHierarchyCount}');
+    logger!.info('Записей прочих семейств: ${result.otherFamilyRecordCount}');
     if (result.backupPath != null) {
       logger!.info('Предыдущая версия сохранена: ${result.backupPath}');
     }
@@ -313,7 +309,6 @@ Future<void> _checkCatalog() async {
   }
 }
 
-
 class _WorkerLogger {
   _WorkerLogger(this.level, this._sink);
 
@@ -333,9 +328,7 @@ class _WorkerLogger {
       '${dataDirectory.path}${Platform.pathSeparator}logs',
     );
     await directory.create(recursive: true);
-    final file = File(
-      '${directory.path}${Platform.pathSeparator}worker.log',
-    );
+    final file = File('${directory.path}${Platform.pathSeparator}worker.log');
     if (await file.exists() && await file.length() > 10 * 1024 * 1024) {
       final previous = File('${file.path}.1');
       if (await previous.exists()) await previous.delete();

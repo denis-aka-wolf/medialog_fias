@@ -49,18 +49,20 @@ class GarDatabase {
     final active = File(p.join(classifierDirectory.path, 'gar.sqlite'));
     if (active.existsSync()) return;
 
-    final backups = Directory(
-      p.join(classifierDirectory.path, 'backups'),
-    );
+    final backups = Directory(p.join(classifierDirectory.path, 'backups'));
     if (!backups.existsSync()) return;
 
-    final candidates = backups
-        .listSync()
-        .whereType<File>()
-        .where((file) => p.basename(file.path).startsWith('gar_') &&
-            p.extension(file.path).toLowerCase() == '.sqlite')
-        .toList()
-      ..sort((left, right) => right.path.compareTo(left.path));
+    final candidates =
+        backups
+            .listSync()
+            .whereType<File>()
+            .where(
+              (file) =>
+                  p.basename(file.path).startsWith('gar_') &&
+                  p.extension(file.path).toLowerCase() == '.sqlite',
+            )
+            .toList()
+          ..sort((left, right) => right.path.compareTo(left.path));
     if (candidates.isNotEmpty) {
       classifierDirectory.createSync(recursive: true);
       candidates.first.renameSync(active.path);

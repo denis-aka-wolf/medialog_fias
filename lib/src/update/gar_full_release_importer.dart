@@ -32,7 +32,9 @@ class GarFullReleaseImporter {
     required Directory dataDirectory,
   }) async {
     if (prepared.release.isDelta) {
-      throw StateError('Для дельта-выпуска нужен отдельный обработчик операций.');
+      throw StateError(
+        'Для дельта-выпуска нужен отдельный обработчик операций.',
+      );
     }
     if (!structuralValidation.isValid) {
       throw StateError(
@@ -57,8 +59,13 @@ class GarFullReleaseImporter {
     await backups.create(recursive: true);
 
     final runId = DateTime.now().toUtc().microsecondsSinceEpoch.toString();
-    final safeId = prepared.release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final candidate = File(p.join(staging.path, 'gar_' + safeId + '_' + runId + '.sqlite'));
+    final safeId = prepared.release.id.replaceAll(
+      RegExp(r'[^A-Za-z0-9._-]'),
+      '_',
+    );
+    final candidate = File(
+      p.join(staging.path, 'gar_' + safeId + '_' + runId + '.sqlite'),
+    );
     GarDatabase? opened;
 
     try {
@@ -94,23 +101,34 @@ class GarFullReleaseImporter {
       });
 
       final addressCount = await _importTyped<GarAddressObjectRecord>(
-        db, _reader.readAddressObjects(prepared), repository.upsertAddressObject,
+        db,
+        _reader.readAddressObjects(prepared),
+        repository.upsertAddressObject,
       );
       final administrativeCount =
           await _importTyped<GarAdministrativeHierarchyRecord>(
-        db, _reader.readAdministrativeHierarchy(prepared),
-        repository.upsertAdministrativeHierarchy,
-      );
+            db,
+            _reader.readAdministrativeHierarchy(prepared),
+            repository.upsertAdministrativeHierarchy,
+          );
       final municipalCount = await _importTyped<GarMunicipalHierarchyRecord>(
-        db, _reader.readMunicipalHierarchy(prepared),
+        db,
+        _reader.readMunicipalHierarchy(prepared),
         repository.upsertMunicipalHierarchy,
       );
 
-      final expectedAddress = _countFamily(prepared, GarXmlFamily.addressObjects);
-      final expectedAdministrative =
-          _countFamily(prepared, GarXmlFamily.administrativeHierarchy);
-      final expectedMunicipal =
-          _countFamily(prepared, GarXmlFamily.municipalHierarchy);
+      final expectedAddress = _countFamily(
+        prepared,
+        GarXmlFamily.addressObjects,
+      );
+      final expectedAdministrative = _countFamily(
+        prepared,
+        GarXmlFamily.administrativeHierarchy,
+      );
+      final expectedMunicipal = _countFamily(
+        prepared,
+        GarXmlFamily.municipalHierarchy,
+      );
       if (validation.addressObjectCount != expectedAddress ||
           validation.administrativeHierarchyCount != expectedAdministrative ||
           validation.municipalHierarchyCount != expectedMunicipal) {
@@ -123,10 +141,18 @@ class GarFullReleaseImporter {
           municipalCount != expectedMunicipal) {
         throw StateError(
           'Количество импортированных записей не совпало с манифестом: '
-          'AS_ADDR_OBJ ' + addressCount.toString() + '/' + expectedAddress.toString() +
-          '; AS_ADM.HIERARCHY ' + administrativeCount.toString() + '/' +
-          expectedAdministrative.toString() + '; AS_MUN.HIERARCHY ' +
-          municipalCount.toString() + '/' + expectedMunicipal.toString(),
+                  'AS_ADDR_OBJ ' +
+              addressCount.toString() +
+              '/' +
+              expectedAddress.toString() +
+              '; AS_ADM.HIERARCHY ' +
+              administrativeCount.toString() +
+              '/' +
+              expectedAdministrative.toString() +
+              '; AS_MUN.HIERARCHY ' +
+              municipalCount.toString() +
+              '/' +
+              expectedMunicipal.toString(),
         );
       }
 
@@ -135,8 +161,10 @@ class GarFullReleaseImporter {
         final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
         if (_isCore(family)) continue;
         otherFamilyCount += await _importRawFile(
-          db: db, prepared: prepared,
-          xmlPath: xmlPath, family: family.name,
+          db: db,
+          prepared: prepared,
+          xmlPath: xmlPath,
+          family: family.name,
         );
       }
       await _recordSourceFiles(db, prepared, runId);
@@ -146,8 +174,9 @@ class GarFullReleaseImporter {
       if (!integrity.isValid) {
         throw StateError(
           'SQLite-кандидат не прошёл проверку целостности: ' +
-          integrity.integrityMessages.join('; ') + '; FK violations=' +
-          integrity.foreignKeyViolations.length.toString(),
+              integrity.integrityMessages.join('; ') +
+              '; FK violations=' +
+              integrity.foreignKeyViolations.length.toString(),
         );
       }
 
@@ -164,7 +193,11 @@ class GarFullReleaseImporter {
           SET status = 'committed', finished_at = ?, counters_json = ?
           WHERE run_id = ?
           ''',
-          [DateTime.now().toUtc().toIso8601String(), jsonEncode(counters), runId],
+          [
+            DateTime.now().toUtc().toIso8601String(),
+            jsonEncode(counters),
+            runId,
+          ],
         );
         db.database.execute(
           "UPDATE gar_releases SET status = 'applied', applied_at = ? WHERE release_id = ?",
@@ -265,7 +298,9 @@ class GarFullReleaseImporter {
     if (!p.isWithin(root, recordPath) ||
         await FileSystemEntity.type(recordPath, followLinks: false) !=
             FileSystemEntityType.file) {
-      throw FormatException('JSONL отсутствует или выходит за staging: ' + xmlPath);
+      throw FormatException(
+        'JSONL отсутствует или выходит за staging: ' + xmlPath,
+      );
     }
 
     final recordFile = File(recordPath);
@@ -273,13 +308,16 @@ class GarFullReleaseImporter {
     if (expectedHash == null || expectedHash.isEmpty) {
       throw FormatException('Для ' + xmlPath + ' отсутствует SHA-256.');
     }
-    final actualHash = (await sha256.bind(recordFile.openRead()).first).toString();
+    final actualHash = (await sha256.bind(recordFile.openRead()).first)
+        .toString();
     if (actualHash != expectedHash) {
       throw FormatException('SHA-256 JSONL не совпадает: ' + xmlPath);
     }
     final expectedRows = prepared.rowCounts[xmlPath];
     if (expectedRows == null) {
-      throw FormatException('Для ' + xmlPath + ' не задано количество записей.');
+      throw FormatException(
+        'Для ' + xmlPath + ' не задано количество записей.',
+      );
     }
 
     final batch = <_RawRecord>[];
@@ -296,9 +334,14 @@ class GarFullReleaseImporter {
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''',
             [
-              prepared.release.id, family, xmlPath, row.rowNumber,
-              row.attributes['ID'], row.attributes['OBJECTID'],
-              row.attributes['PARENTOBJID'], jsonEncode(row.attributes),
+              prepared.release.id,
+              family,
+              xmlPath,
+              row.rowNumber,
+              row.attributes['ID'],
+              row.attributes['OBJECTID'],
+              row.attributes['PARENTOBJID'],
+              jsonEncode(row.attributes),
             ],
           );
         }
@@ -306,20 +349,29 @@ class GarFullReleaseImporter {
       batch.clear();
     }
 
-    await for (final line in recordFile.openRead()
-        .transform(utf8.decoder).transform(const LineSplitter())) {
+    await for (final line
+        in recordFile
+            .openRead()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
       rowNumber++;
       if (line.trim().isEmpty) {
-        throw FormatException('Пустая строка JSONL: ' + xmlPath + ':' + rowNumber.toString());
+        throw FormatException(
+          'Пустая строка JSONL: ' + xmlPath + ':' + rowNumber.toString(),
+        );
       }
       final decoded = jsonDecode(line);
       if (decoded is! Map<String, dynamic>) {
-        throw FormatException('Ожидался JSON-объект: ' + xmlPath + ':' + rowNumber.toString());
+        throw FormatException(
+          'Ожидался JSON-объект: ' + xmlPath + ':' + rowNumber.toString(),
+        );
       }
       final attributes = <String, String>{};
       for (final entry in decoded.entries) {
         if (entry.value is! String) {
-          throw FormatException('Атрибут ' + entry.key + ' должен быть строкой.');
+          throw FormatException(
+            'Атрибут ' + entry.key + ' должен быть строкой.',
+          );
         }
         attributes[entry.key.toUpperCase()] = entry.value as String;
       }
@@ -329,8 +381,12 @@ class GarFullReleaseImporter {
     await flush();
     if (rowNumber != expectedRows) {
       throw FormatException(
-        'Количество записей ' + xmlPath + ' изменилось: ожидалось ' +
-        expectedRows.toString() + ', прочитано ' + rowNumber.toString(),
+        'Количество записей ' +
+            xmlPath +
+            ' изменилось: ожидалось ' +
+            expectedRows.toString() +
+            ', прочитано ' +
+            rowNumber.toString(),
       );
     }
 
@@ -351,7 +407,9 @@ class GarFullReleaseImporter {
       final file = File(absolute);
       if (await FileSystemEntity.type(absolute, followLinks: false) !=
           FileSystemEntityType.file) {
-        throw FormatException('Исходный XML отсутствует или небезопасен: ' + xmlPath);
+        throw FormatException(
+          'Исходный XML отсутствует или небезопасен: ' + xmlPath,
+        );
       }
       final digest = (await sha256.bind(file.openRead()).first).toString();
       final byteSize = await file.length();
@@ -365,7 +423,11 @@ class GarFullReleaseImporter {
           ) VALUES (?, ?, ?, ?, ?, ?, 'valid')
           ''',
           [
-            runId, xmlPath, family.name, byteSize, digest,
+            runId,
+            xmlPath,
+            family.name,
+            byteSize,
+            digest,
             prepared.rowCounts[xmlPath] ?? 0,
           ],
         );
@@ -403,7 +465,8 @@ class GarFullReleaseImporter {
   static int _countFamily(PreparedImport prepared, GarXmlFamily family) {
     var count = 0;
     for (final entry in prepared.rowCounts.entries) {
-      if (GarPackageManifest.classifyFileName(p.basename(entry.key)) == family) {
+      if (GarPackageManifest.classifyFileName(p.basename(entry.key)) ==
+          family) {
         count += entry.value;
       }
     }
@@ -416,7 +479,10 @@ class GarFullReleaseImporter {
       family == GarXmlFamily.municipalHierarchy;
 
   static Future<String?> _publish(
-    File candidate, Directory classifier, Directory backups, String runId,
+    File candidate,
+    Directory classifier,
+    Directory backups,
+    String runId,
   ) async {
     final active = File(p.join(classifier.path, 'gar.sqlite'));
     for (final suffix in ['-wal', '-shm']) {

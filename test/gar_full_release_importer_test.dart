@@ -27,54 +27,63 @@ void main() {
       }
     });
 
-    test('импортирует полный выпуск в отдельную SQLite и публикует его', () async {
-      final prepared = await _prepare(stagingDirectory, releaseId: 'release-1');
-      final result = await GarFullReleaseImporter(batchSize: 1).import(
-        prepared: prepared,
-        structuralValidation: const ImportValidation(isValid: true, errors: []),
-        validation: const GarPackageValidationReport(
-          isValid: true,
-          addressObjectCount: 1,
-          administrativeHierarchyCount: 1,
-          errors: [],
-          warnings: [],
-        ),
-        dataDirectory: dataDirectory,
-      );
+    test(
+      'импортирует полный выпуск в отдельную SQLite и публикует его',
+      () async {
+        final prepared = await _prepare(
+          stagingDirectory,
+          releaseId: 'release-1',
+        );
+        final result = await GarFullReleaseImporter(batchSize: 1).import(
+          prepared: prepared,
+          structuralValidation: const ImportValidation(
+            isValid: true,
+            errors: [],
+          ),
+          validation: const GarPackageValidationReport(
+            isValid: true,
+            addressObjectCount: 1,
+            administrativeHierarchyCount: 1,
+            errors: [],
+            warnings: [],
+          ),
+          dataDirectory: dataDirectory,
+        );
 
-      expect(result.addressObjectCount, 1);
-      expect(result.administrativeHierarchyCount, 1);
-      expect(result.otherFamilyRecordCount, 1);
-      expect(result.backupPath, isNull);
+        expect(result.addressObjectCount, 1);
+        expect(result.administrativeHierarchyCount, 1);
+        expect(result.otherFamilyRecordCount, 1);
+        expect(result.backupPath, isNull);
 
-      final database = GarDatabase.openInDataDirectory(dataDirectory);
-      try {
-        expect(database.getMetadata('current_release_id'), 'release-1');
-        expect(database.addressObjectCount, 1);
-        expect(database.hierarchyCount('administrative'), 1);
-        expect(
-          database.database.select(
-            'SELECT archive_sha256 FROM gar_releases',
-          ).single['archive_sha256'],
-          'a' * 64,
-        );
-        expect(
-          database.database.select(
-            'SELECT COUNT(*) AS count FROM gar_source_files',
-          ).single['count'],
-          3,
-        );
-        final raw = database.database.select(
-          'SELECT family, record_id FROM gar_family_records',
-        );
-        expect(raw, hasLength(1));
-        expect(raw.single['family'], 'houseTypes');
-        expect(raw.single['record_id'], '77');
-        expect(database.verifyIntegrity().isValid, isTrue);
-      } finally {
-        database.checkpointAndClose();
-      }
-    });
+        final database = GarDatabase.openInDataDirectory(dataDirectory);
+        try {
+          expect(database.getMetadata('current_release_id'), 'release-1');
+          expect(database.addressObjectCount, 1);
+          expect(database.hierarchyCount('administrative'), 1);
+          expect(
+            database.database
+                .select('SELECT archive_sha256 FROM gar_releases')
+                .single['archive_sha256'],
+            'a' * 64,
+          );
+          expect(
+            database.database
+                .select('SELECT COUNT(*) AS count FROM gar_source_files')
+                .single['count'],
+            3,
+          );
+          final raw = database.database.select(
+            'SELECT family, record_id FROM gar_family_records',
+          );
+          expect(raw, hasLength(1));
+          expect(raw.single['family'], 'houseTypes');
+          expect(raw.single['record_id'], '77');
+          expect(database.verifyIntegrity().isValid, isTrue);
+        } finally {
+          database.checkpointAndClose();
+        }
+      },
+    );
 
     test('ошибка кандидата не повреждает опубликованную базу', () async {
       final first = await _prepare(stagingDirectory, releaseId: 'release-1');
@@ -101,14 +110,17 @@ void main() {
       await expectLater(
         GarFullReleaseImporter().import(
           prepared: invalid,
-          structuralValidation: const ImportValidation(isValid: true, errors: []),
-        validation: const GarPackageValidationReport(
-          isValid: true,
-          addressObjectCount: 1,
-          administrativeHierarchyCount: 1,
-          errors: [],
-          warnings: [],
-        ),
+          structuralValidation: const ImportValidation(
+            isValid: true,
+            errors: [],
+          ),
+          validation: const GarPackageValidationReport(
+            isValid: true,
+            addressObjectCount: 1,
+            administrativeHierarchyCount: 1,
+            errors: [],
+            warnings: [],
+          ),
           dataDirectory: dataDirectory,
         ),
         throwsA(isA<FormatException>()),
@@ -132,14 +144,17 @@ void main() {
       await expectLater(
         GarFullReleaseImporter().import(
           prepared: prepared,
-          structuralValidation: const ImportValidation(isValid: true, errors: []),
-        validation: const GarPackageValidationReport(
-          isValid: true,
-          addressObjectCount: 1,
-          administrativeHierarchyCount: 1,
-          errors: [],
-          warnings: [],
-        ),
+          structuralValidation: const ImportValidation(
+            isValid: true,
+            errors: [],
+          ),
+          validation: const GarPackageValidationReport(
+            isValid: true,
+            addressObjectCount: 1,
+            administrativeHierarchyCount: 1,
+            errors: [],
+            warnings: [],
+          ),
           dataDirectory: dataDirectory,
         ),
         throwsA(isA<StateError>()),

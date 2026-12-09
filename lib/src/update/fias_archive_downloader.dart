@@ -132,7 +132,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       final digest = (await sha256.bind(entity.openRead()).first)
           .toString()
           .toLowerCase();
-      if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
+      if (expectedSha != null &&
+          expectedSha.isNotEmpty &&
+          digest != expectedSha) {
         continue;
       }
       final expectedName = prefix + digest.substring(0, 16) + '.zip';

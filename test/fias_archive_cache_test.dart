@@ -27,7 +27,9 @@ void main() {
         catalog: _Catalog(),
         storageDirectory: directory,
         httpClientFactory: () {
-          throw StateError('Сетевой клиент не должен создаваться для cache hit.');
+          throw StateError(
+            'Сетевой клиент не должен создаваться для cache hit.',
+          );
         },
       );
       final release = FiasRelease(

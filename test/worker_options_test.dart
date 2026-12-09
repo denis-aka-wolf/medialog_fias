@@ -87,7 +87,10 @@ void main() {
 
     test('справка объясняет, что worker пока не синхронизирует Medialog', () {
       expect(WorkerOptions.usage, contains('ADR/FIAC SQL Server'));
-      expect(WorkerOptions.usage, contains('Дельта-обновления пока не применяются'));
+      expect(
+        WorkerOptions.usage,
+        contains('Дельта-обновления пока не применяются'),
+      );
     });
   });
 }

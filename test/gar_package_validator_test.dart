@@ -31,10 +31,23 @@ void main() {
         'TYPENAME': 'г.',
         'LEVEL': '4',
         'OPERTYPEID': '1',
+        'CHANGEID': '1',
+        'UPDATEDATE': '2022-02-16',
+        'STARTDATE': '2022-02-16',
+        'ENDDATE': '2079-01-01',
+        'ISACTUAL': '1',
+        'ISACTIVE': '1',
       };
       final hierarchyRecord = {
+        'ID': '10',
         'OBJECTID': objectId,
         'PARENTOBJID': parentObjectId,
+        'CHANGEID': '1',
+        'ISACTIVE': '1',
+        'UPDATEDATE': '2022-02-16',
+        'STARTDATE': '2022-02-16',
+        'ENDDATE': '2079-01-01',
+        'PATH': '1/2/3',
       };
       final addressRecords = List.generate(
         duplicateCount,

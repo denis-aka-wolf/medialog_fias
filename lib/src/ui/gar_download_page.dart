@@ -97,6 +97,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           source: false,
         ),
         (
+          title: 'Распакованные данные и JSONL staging',
+          directory: Directory(p.join(root.path, 'staging')),
+          source: false,
+        ),
+        (
           title: 'Дельты и промежуточные данные',
           directory: Directory(p.join(root.path, 'delta_staging')),
           source: false,

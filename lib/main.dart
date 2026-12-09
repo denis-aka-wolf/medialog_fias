@@ -184,6 +184,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _inventoryError = null;
       _inventoryLoading = false;
       _duplicates = [];
+      _duplicateUsageFutures.clear();
       _unmatched = [];
       _duplicatesLoaded = false;
       _unmatchedLoaded = false;
@@ -393,6 +394,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await service.deleteUnusedDuplicateRecord(
         tableName: record.tableName,
         recordId: record.recordId,
+        duplicateKind: record.duplicateKind,
+        duplicateValue: record.duplicateValue,
       );
       _duplicateUsageFutures.remove(usageKey);
       await _fetchDuplicates(service, reset: true);

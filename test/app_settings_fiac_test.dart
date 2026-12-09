@@ -62,6 +62,16 @@ void main() {
       }
     });
 
+    test('first-time opt-out schedules cleanup of pre-existing FIAC data',
+        () async {
+      await service.save(const AppSettings(useFiac: false));
+
+      final settings = await service.load();
+      expect(settings.useFiac, isFalse);
+      expect(settings.fiacCleanupPending, isTrue);
+      expect(settings.isFiacAvailable, isFalse);
+    });
+
     test('disabling previously enabled FIAC schedules cleanup', () async {
       await service.save(const AppSettings(useFiac: true));
 

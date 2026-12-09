@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -97,6 +98,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       await root.create(recursive: true);
       if (!mounted) return;
       setState(() => _rootDirectory = root.path);
+      await _loadOperationLog(root);
       await _loadCurrentVersion(root);
       await _refreshStorage();
     } catch (error) {
@@ -165,7 +167,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       setState(() {
         _scheduleEnabled = enabled;
         _scheduleHour = hour.clamp(0, 23).toInt();
-        _scheduleMinute = minute.clamp(0, 59).toInt();
+        _scheduleMinute = const [0, 15, 30, 45].contains(minute) ? minute : 0;
         _scheduleRegistered = registered;
       });
     } catch (error) {
@@ -178,12 +180,43 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final now = DateTime.now();
     final timestamp =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+    final line = '$timestamp  $message';
     setState(() {
-      _operationLog.insert(0, '$timestamp  $message');
+      _operationLog.insert(0, line);
       if (_operationLog.length > 100) {
         _operationLog.removeRange(100, _operationLog.length);
       }
     });
+    final root = _rootDirectory;
+    if (root != null) unawaited(_appendOperationLog(root, line));
+  }
+
+  Future<void> _loadOperationLog(Directory root) async {
+    final file = File(p.join(root.path, 'logs', 'client-update.log'));
+    if (!await file.exists()) return;
+    final lines = await file.readAsLines();
+    if (!mounted) return;
+    setState(() {
+      _operationLog
+        ..clear()
+        ..addAll(lines.reversed.take(100));
+    });
+  }
+
+  Future<void> _appendOperationLog(Directory root, String line) async {
+    try {
+      final directory = Directory(p.join(root.path, 'logs'));
+      await directory.create(recursive: true);
+      final file = File(p.join(directory.path, 'client-update.log'));
+      if (await file.exists() && await file.length() > 10 * 1024 * 1024) {
+        final previous = File('${file.path}.1');
+        if (await previous.exists()) await previous.delete();
+        await file.rename(previous.path);
+      }
+      await file.writeAsString('$line\\n', mode: FileMode.append, flush: true);
+    } catch (_) {
+      // A logging failure must not interrupt a classifier update.
+    }
   }
 
   Future<void> _installLatestRelease() async {
@@ -1159,7 +1192,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: _total != null && _total! > 0
-                  ? (_received / _total!).clamp(0.0, 1.0)
+                  ? (_received / _total!).clamp(0.0, 1.0).toDouble()
                   : null,
             ),
             const SizedBox(height: 4),

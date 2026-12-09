@@ -55,6 +55,7 @@ void main() {
         sqlTrustServerCertificate: false,
         sqlAllowLegacyTlsLogin: true,
         schedule: <String, Object?>{'enabled': true, 'hour': 3},
+        dataDirectory: r'F:\\Medialog\\FiasData',
       );
 
       await service.save(settings);
@@ -75,6 +76,7 @@ void main() {
       expect(loaded.sqlTrustServerCertificate, isFalse);
       expect(loaded.sqlAllowLegacyTlsLogin, isTrue);
       expect(loaded.schedule, settings.schedule);
+      expect(loaded.dataDirectory, settings.dataDirectory);
 
       final rawJson = await File(
         '${directory.path}/${AppSettingsService.settingsFileName}',

@@ -17,7 +17,7 @@ void main() {
 
     test('создаёт схему первой версии', () {
       expect(database.schemaVersion, garDatabaseSchemaVersion);
-      expect(database.getMetadata('storage_mode'), 'full_pending_review');
+      expect(database.getMetadata('storage_mode'), 'pending_review');
       expect(database.addressObjectCount, 0);
       expect(database.hierarchyCount('municipal'), 0);
     });

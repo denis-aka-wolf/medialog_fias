@@ -139,7 +139,7 @@ try { \$null = \$service.GetFolder(\$taskPath.TrimEnd('\\')) } catch { \$rootFol
 \$action = New-ScheduledTaskAction -Execute ${_psQuote(config.executablePath)} -Argument ${_psQuote(arguments)} -WorkingDirectory ${_psQuote(config.workingDirectory)}
 \$trigger = New-ScheduledTaskTrigger -Daily -At (Get-Date -Hour ${config.hour} -Minute ${config.minute} -Second 0)
 \$principal = New-ScheduledTaskPrincipal -UserId \$userId -LogonType Interactive -RunLevel Limited
-\$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 4)
+\$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 12)
 Register-ScheduledTask -TaskName \$taskName -TaskPath \$taskPath -Action \$action -Trigger \$trigger -Principal \$principal -Settings \$settings -Force | Out-Null
 ''';
   }

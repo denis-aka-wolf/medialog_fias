@@ -15,7 +15,7 @@ enum GarHierarchyKind {
   final String storageValue;
 }
 
-/// Репозиторий текущего состояния адресных объектов и иерархий ГАР.
+/// Репозиторий записей адресных объектов и иерархий ГАР.
 ///
 /// Исторические версии пока не записываются: их состав будет утверждён после
 /// проверки реального delta-архива и правил применения операций.
@@ -29,7 +29,7 @@ class GarClassifierRepository {
     final db = _database.database;
     db.execute(
       '''
-      INSERT INTO gar_addr_objects_current (
+      INSERT INTO gar_addr_object_records (
         record_id, object_id, object_guid, name, type_name, level,
         operation_type_id, change_id, update_date, start_date, end_date,
         is_actual, is_active, previous_record_id, next_record_id,
@@ -124,7 +124,7 @@ class GarClassifierRepository {
   }) {
     _database.database.execute(
       '''
-      INSERT INTO gar_hierarchy_current (
+      INSERT INTO gar_hierarchy_records (
         hierarchy_kind, record_id, object_id, parent_object_id, change_id,
         is_active, update_date, start_date, end_date, path, attributes_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -162,7 +162,7 @@ class GarClassifierRepository {
       SELECT record_id, object_id, object_guid, name, type_name, level,
              operation_type_id, change_id, update_date, start_date, end_date,
              is_actual, is_active, attributes_json
-      FROM gar_addr_objects_current
+      FROM gar_addr_object_records
       WHERE object_guid = ?
       ORDER BY record_id
       LIMIT 1
@@ -180,13 +180,13 @@ class GarClassifierRepository {
     return result;
   }
 
-  /// Удаляет текущее состояние внутри транзакции вызывающего кода.
+  /// Удаляет сохранённые записи внутри транзакции вызывающего кода.
   ///
   /// Метод не запускает транзакцию сам, чтобы вызывающий код мог очищать
   /// несколько семейств как единую операцию.
-  void clearCurrentData() {
+  void clearClassifierRecords() {
     final db = _database.database;
-    db.execute('DELETE FROM gar_addr_objects_current');
-    db.execute('DELETE FROM gar_hierarchy_current');
+    db.execute('DELETE FROM gar_addr_object_records');
+    db.execute('DELETE FROM gar_hierarchy_records');
   }
 }

@@ -111,6 +111,13 @@ class GarFullReleaseImporter {
           _countFamily(prepared, GarXmlFamily.administrativeHierarchy);
       final expectedMunicipal =
           _countFamily(prepared, GarXmlFamily.municipalHierarchy);
+      if (validation.addressObjectCount != expectedAddress ||
+          validation.administrativeHierarchyCount != expectedAdministrative ||
+          validation.municipalHierarchyCount != expectedMunicipal) {
+        throw StateError(
+          'Отчёт логической проверки относится к другому составу данных.',
+        );
+      }
       if (addressCount != expectedAddress ||
           administrativeCount != expectedAdministrative ||
           municipalCount != expectedMunicipal) {

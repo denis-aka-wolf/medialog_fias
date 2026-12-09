@@ -424,9 +424,16 @@ class MssqlAddressDataDiagnostics {
           'Удаление отменено: найдены использования (${usage.totalUsageCount}).',
         );
       }
+      final schema = await _schemaColumns();
+      final availableColumns = schema[tableName] ?? const <String>{};
       final duplicateColumn = duplicateKind == AddressDuplicateKind.aoguid
           ? 'AOGUID'
           : 'OBJECTID';
+      if (!availableColumns.contains(duplicateColumn)) {
+        throw StateError(
+          'Нельзя удалить дубль $duplicateColumn: такого столбца нет в $tableName.',
+        );
+      }
       final expectedValue = duplicateKind == AddressDuplicateKind.aoguid
           ? duplicateValue
           : int.tryParse(duplicateValue);
@@ -483,6 +490,11 @@ class MssqlAddressDataDiagnostics {
       }
 
       final idColumn = table.single.idColumn;
+      final columns = await _schemaColumns();
+      final hasObjectId = columns[tableName]?.contains('OBJECTID') ?? false;
+      final objectIdMatch = hasObjectId
+          ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)'
+          : '';
       final affected = await transaction.execute(
         '''
         DELETE source
@@ -492,7 +504,7 @@ class MssqlAddressDataDiagnostics {
             SELECT 1
             FROM dbo.FIAC_ADDROBJ AS fias
             WHERE (source.AOGUID IS NOT NULL AND fias.AOGUID = source.AOGUID)
-               OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)
+              $objectIdMatch
           )
         ''',
         parameters: {'record_id': recordId},
@@ -755,6 +767,7 @@ class MssqlAddressDataDiagnostics {
               ? 'CAST(parent.OBJECTID AS int)'
               : 'CAST(NULL AS int)';
           contextName = 'CAST(parent.NAME AS nvarchar(255))';
+          break;
         case 'ADR_GOROD':
           joins = '''
             LEFT JOIN dbo.ADR_REGION AS region
@@ -776,6 +789,7 @@ class MssqlAddressDataDiagnostics {
           }
           contextName =
               'CAST(COALESCE(region.NAME, oblast.NAME) AS nvarchar(255))';
+          break;
         case 'ADR_PLAN_ELEMENT':
         case 'ADR_STREET':
           joins = '''
@@ -786,6 +800,7 @@ class MssqlAddressDataDiagnostics {
               ? 'CAST(city.OBJECTID AS int)'
               : 'CAST(NULL AS int)';
           contextName = 'CAST(city.NAME AS nvarchar(255))';
+          break;
         default:
           break;
       }

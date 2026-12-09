@@ -48,6 +48,22 @@ class MedialogSchemaInspector {
     'OMI_COUNTRY',
   ];
 
+  /// Таблицы FIAC проверяются только при включённом FIAC-контуре.
+  static const fiacTables = <String>{
+    'FIAC_ADDROBJ',
+    'FIAC_DADDROBJ',
+    'FIAC_CENTERST',
+    'FIAC_CURENTST',
+    'FIAC_OPERSTAT',
+    'FIAC_PARAMTYPES',
+    'FIAC_SOCRBASE',
+  };
+
+  static List<String> tablesFor({required bool includeFiac}) =>
+      requiredTables
+          .where((table) => includeFiac || !fiacTables.contains(table))
+          .toList(growable: false);
+
   /// Минимальные поля, на наличие которых опираются анализ схемы и
   /// последующий импорт. Неизвестные и пользовательские поля не проверяются.
   static const requiredColumns = <String, Set<String>>{
@@ -132,8 +148,9 @@ class MedialogSchemaInspector {
   /// Имена сравниваются без учёта регистра, как в обычной конфигурации
   /// SQL Server. Метод также используется модульными тестами.
   static Map<String, List<String>> findMissingColumns(
-    Map<String, Set<String>> actualColumns,
-  ) {
+    Map<String, Set<String>> actualColumns, {
+    bool includeFiac = true,
+  }) {
     final actualByTable = <String, Set<String>>{
       for (final entry in actualColumns.entries)
         entry.key.toUpperCase(): {
@@ -143,6 +160,7 @@ class MedialogSchemaInspector {
 
     final missing = <String, List<String>>{};
     for (final entry in requiredColumns.entries) {
+      if (!includeFiac && fiacTables.contains(entry.key)) continue;
       final actual = actualByTable[entry.key] ?? const <String>{};
       final absent =
           entry.value.where((column) => !actual.contains(column)).toList()
@@ -154,7 +172,7 @@ class MedialogSchemaInspector {
     return missing;
   }
 
-  Future<SchemaCheckResult> inspect() async {
+  Future<SchemaCheckResult> inspect({bool includeFiac = true}) async {
     final rows = await database.connection.queryRows('''
       SELECT
         DB_NAME() AS database_name,
@@ -179,12 +197,11 @@ class MedialogSchemaInspector {
         .whereType<String>()
         .toSet();
 
+    final required = tablesFor(includeFiac: includeFiac);
     final present =
-        requiredTables.where((name) => actualTables.contains(name)).toList()
-          ..sort();
+        required.where((name) => actualTables.contains(name)).toList()..sort();
     final missing =
-        requiredTables.where((name) => !actualTables.contains(name)).toList()
-          ..sort();
+        required.where((name) => !actualTables.contains(name)).toList()..sort();
 
     final columnRows = await database.connection.queryRows('''
       SELECT t.name AS table_name, c.name AS column_name
@@ -208,7 +225,10 @@ class MedialogSchemaInspector {
       compatibilityLevel: (row['compatibility_level'] as num).toInt(),
       presentTables: present,
       missingTables: missing,
-      missingColumns: findMissingColumns(actualColumns),
+      missingColumns: findMissingColumns(
+        actualColumns,
+        includeFiac: includeFiac,
+      ),
     );
   }
 }

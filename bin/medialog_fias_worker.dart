@@ -44,9 +44,7 @@ Future<void> _installSchedule() async {
   }
   try {
     final executable = Platform.resolvedExecutable;
-    final releaseDirectory = Directory(
-      File(executable).parent.parent.path,
-    );
+    final releaseDirectory = Directory(File(executable).parent.path);
     final scheduler = WindowsTaskScheduler(
       commandRunner: const ProcessTaskSchedulerCommandRunner(),
     );

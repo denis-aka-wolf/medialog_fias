@@ -38,7 +38,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   MssqlAddressDataDiagnostics? _diagnostics;
   List<AddressTableStorageSummary> _tableInventory = [];
   List<AddressDuplicateRecord> _duplicates = [];
-  final Map<String, Future<AddressDuplicateUsageSummary>> _duplicateUsageFutures = {};
+  final Map<String, Future<AddressDuplicateUsageSummary>>
+  _duplicateUsageFutures = {};
   List<AddressUnmatchedRecord> _unmatched = [];
   bool _duplicatesLoaded = false;
   bool _unmatchedLoaded = false;
@@ -400,9 +401,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicateUsageFutures.remove(usageKey);
       await _fetchDuplicates(service, reset: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Запись удалена.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Запись удалена.')));
       }
     } catch (error) {
       if (mounted) {
@@ -885,7 +885,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                   ListTile(
                                     dense: true,
                                     contentPadding: EdgeInsets.zero,
-                                    leading: const Icon(Icons.fiber_manual_record),
+                                    leading: const Icon(
+                                      Icons.fiber_manual_record,
+                                    ),
                                     title: Text(record.name ?? 'Без названия'),
                                     subtitle: Text(
                                       'ID ${record.recordId} · '
@@ -914,11 +916,15 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                       }
                                       if (snapshot.hasError) {
                                         return Padding(
-                                          padding: const EdgeInsets.only(left: 44),
+                                          padding: const EdgeInsets.only(
+                                            left: 44,
+                                          ),
                                           child: Text(
                                             'Не удалось проверить использования: ${snapshot.error}',
                                             style: TextStyle(
-                                              color: Theme.of(context).colorScheme.error,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
                                             ),
                                           ),
                                         );
@@ -926,7 +932,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                       final usage = snapshot.data!;
                                       if (usage.canDelete) {
                                         return Padding(
-                                          padding: const EdgeInsets.only(left: 44),
+                                          padding: const EdgeInsets.only(
+                                            left: 44,
+                                          ),
                                           child: Row(
                                             children: [
                                               const Expanded(
@@ -937,8 +945,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                               FilledButton.tonalIcon(
                                                 onPressed: _busy
                                                     ? null
-                                                    : () => _deleteDuplicateRecord(record),
-                                                icon: const Icon(Icons.delete_outline),
+                                                    : () =>
+                                                          _deleteDuplicateRecord(
+                                                            record,
+                                                          ),
+                                                icon: const Icon(
+                                                  Icons.delete_outline,
+                                                ),
                                                 label: const Text('Удалить'),
                                               ),
                                             ],
@@ -951,15 +964,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                           bottom: 8,
                                         ),
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               'Всего использований: ${_formatCount(usage.totalUsageCount)}',
-                                              style: Theme.of(context).textTheme.titleSmall,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall,
                                             ),
                                             for (final item in usage.usages)
                                               Padding(
-                                                padding: const EdgeInsets.only(top: 3),
+                                                padding: const EdgeInsets.only(
+                                                  top: 3,
+                                                ),
                                                 child: Text(
                                                   '${item.tableName} · RM_TABLES_ID: '
                                                   '${item.rmTablesIds.join(', ')} · '

@@ -78,10 +78,7 @@ void main() {
     });
 
     test('разрешает удаление только при нулевом количестве использований', () {
-      const summary = AddressDuplicateUsageSummary(
-        recordId: 42,
-        usages: [],
-      );
+      const summary = AddressDuplicateUsageSummary(recordId: 42, usages: []);
 
       expect(summary.totalUsageCount, 0);
       expect(summary.canDelete, isTrue);

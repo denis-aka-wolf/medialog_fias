@@ -323,10 +323,7 @@ class MssqlAddressDataDiagnostics {
           AND t.name = @table_name
           AND c.name = @column_name
         ''',
-        parameters: {
-          'table_name': childTable,
-          'column_name': keyField,
-        },
+        parameters: {'table_name': childTable, 'column_name': keyField},
       );
       if (columnRows.isEmpty ||
           _intValue(columnRows.first['column_count']) == 0) {
@@ -336,10 +333,8 @@ class MssqlAddressDataDiagnostics {
       final key = '${childTable.toUpperCase()}.${keyField.toUpperCase()}';
       final item = grouped.putIfAbsent(
         key,
-        () => _DuplicateUsageMetadata(
-          tableName: childTable,
-          keyField: keyField,
-        ),
+        () =>
+            _DuplicateUsageMetadata(tableName: childTable, keyField: keyField),
       );
       item.rmTablesIds.add(rmTablesId);
     }
@@ -383,7 +378,9 @@ class MssqlAddressDataDiagnostics {
     required AddressDuplicateKind duplicateKind,
     required String duplicateValue,
   }) async {
-    final table = addressClassifierTables.where((item) => item.name == tableName);
+    final table = addressClassifierTables.where(
+      (item) => item.name == tableName,
+    );
     if (table.length != 1) {
       throw ArgumentError.value(tableName, 'tableName', 'Неизвестная таблица.');
     }
@@ -418,10 +415,7 @@ class MssqlAddressDataDiagnostics {
             WHERE $duplicateColumn = @duplicate_value
           ) > 1
         ''',
-        parameters: {
-          'record_id': recordId,
-          'duplicate_value': expectedValue,
-        },
+        parameters: {'record_id': recordId, 'duplicate_value': expectedValue},
       );
       if (affected != 1) {
         throw StateError(

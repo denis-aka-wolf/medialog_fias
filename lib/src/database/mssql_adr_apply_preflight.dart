@@ -422,7 +422,9 @@ class AdrApplyPreflightService {
           FROM dbo.ID_VALUES
           WHERE KEY_NAME IN (
             'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
-            'ADR_PLAN_ELEMENT', 'ADR_STREET'
+            'ADR_PLAN_ELEMENT', 'ADR_STREET',
+            'ADR_OBLAST_ID', 'ADR_REGION_ID', 'ADR_GOROD_ID',
+            'ADR_PLAN_ELEMENT_ID', 'ADR_STREET_ID'
           )
         ''');
         for (final row in keyRows) {

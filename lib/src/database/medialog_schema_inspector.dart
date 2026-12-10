@@ -238,8 +238,7 @@ class MedialogSchemaInspector {
     for (final entry in columns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
       if (selectedProfile == MedialogSchemaProfile.legacy &&
-          (entry.key == 'ADR_PLAN_ELEMENT' ||
-              entry.key == 'FIAC_PARAMTYPES')) {
+          (entry.key == 'ADR_PLAN_ELEMENT' || entry.key == 'FIAC_PARAMTYPES')) {
         continue;
       }
       final actual = actualByTable[entry.key] ?? const <String>{};

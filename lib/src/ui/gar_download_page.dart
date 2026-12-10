@@ -23,6 +23,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   List<FiasRelease> _deltaReleases = const [];
   Map<String, _LocalDeltaArchive> _localDeltaArchives = const {};
   Map<String, _LocalDeltaArchive> _localFullArchives = const {};
+  Map<String, FiasPartialDownload> _partialDeltaDownloads = const {};
+  Map<String, FiasPartialDownload> _partialFullDownloads = const {};
   List<_LocalDeltaArchive> _localArchivesOutsideCatalog = const [];
   final Map<String, int?> _remoteDeltaSizes = {};
   final Map<String, int?> _remoteFullSizes = {};
@@ -614,6 +616,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         byRelease.putIfAbsent(archive.releaseId, () => archive);
       }
     }
+    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(downloads);
     final catalogIds = _deltaReleases.map((release) => release.id).toSet();
     for (final archive in byRelease.values) {
       if (!catalogIds.contains(archive.releaseId)) {
@@ -623,6 +626,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     if (!mounted) return;
     setState(() {
       _localDeltaArchives = byRelease;
+      _partialDeltaDownloads = partialDownloads;
       _localArchivesOutsideCatalog = outsideCatalog;
     });
   }
@@ -657,8 +661,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
     }
+    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(directory);
     if (!mounted) return;
-    setState(() => _localFullArchives = archives);
+    setState(() {
+      _localFullArchives = archives;
+      _partialFullDownloads = partialDownloads;
+    });
   }
 
   Future<void> _loadRemoteSizes(FiasRelease release) async {
@@ -1139,6 +1147,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Widget _deltaReleaseTile(FiasRelease release) {
     final local = _localDeltaArchives[release.id];
     final fullLocal = _localFullArchives[release.id];
+    final partialDelta = _partialDeltaDownloads[release.id];
+    final partialFull = _partialFullDownloads[release.id];
     final downloaded = local != null && local.bytes > 0;
     final fullDownloaded = fullLocal != null && fullLocal.bytes > 0;
     final active = _activeReleaseId == release.id && _busy;
@@ -1192,6 +1202,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             SelectableText('Местоположение: ${local.file.path}'),
             if (package != null) SelectableText('SHA-256: ${package.sha256}'),
           ],
+          if (partialDelta != null && !downloaded) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Частичная загрузка сохранена: ${_formatBytes(partialDelta.receivedBytes)}'
+              '${partialDelta.totalBytes == null ? '' : ' из ${_formatBytes(partialDelta.totalBytes!)}'}.'
+              '${partialDelta.remainingBytes == null ? ' Продолжение возможно при поддержке HTTP Range сервером.' : ' Осталось ${_formatBytes(partialDelta.remainingBytes!)}. Повторный запуск продолжит загрузку.'}',
+            ),
+          ],
           if (_activeReleaseId == release.id && _operationStatus != null) ...[
             const SizedBox(height: 8),
             Text(_operationStatus!),
@@ -1206,7 +1224,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             const SizedBox(height: 4),
             Text(
               'Получено: ${_formatBytes(_received)}'
-              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}',
+              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
+              '${_total == null ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
             ),
           ],
           if (prepared != null &&
@@ -1244,7 +1263,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
-                  label: const Text('Скачать дельту'),
+                  label: Text(partialDelta == null ? 'Скачать дельту' : 'Продолжить загрузку'),
                 ),
               if (local != null && local.bytes > 0)
                 OutlinedButton.icon(
@@ -1263,6 +1282,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             Text(
               'Размер на сервере: ${fullSize == null ? 'не определён' : _formatBytes(fullSize)}',
             ),
+            if (partialFull != null && !fullDownloaded) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Частичная загрузка сохранена: ${_formatBytes(partialFull.receivedBytes)}'
+                '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
+                '${partialFull.remainingBytes == null ? ' Повторный запуск попробует продолжить загрузку.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.'}',
+              ),
+            ],
             if (fullLocal != null) ...[
               Text('Архив: ${p.basename(fullLocal.file.path)}'),
               Text('Размер на диске: ${_formatBytes(fullLocal.bytes)}'),
@@ -1281,7 +1308,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _downloadFull(release),
                 icon: const Icon(Icons.download_for_offline_outlined),
-                label: const Text('Скачать полный архив'),
+                label: Text(partialFull == null ? 'Скачать полный архив' : 'Продолжить полный архив'),
               ),
             ],
           ],
@@ -1337,7 +1364,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             Text(
               _total == null
                   ? _formatBytes(_received)
-                  : '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+                  : '${_formatBytes(_received)} из ${_formatBytes(_total!)} · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}',
             ),
           ],
           const SizedBox(height: 12),

@@ -273,7 +273,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     var lockAcquired = false;
     String? preparedDirectoryPath;
     var importCompleted = false;
-    DownloadedPackage? installedPackage;
     setState(() {
       _installing = true;
       _error = null;
@@ -349,7 +348,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         },
       );
       final package = await downloader.download(latestFull);
-      installedPackage = package;
       _downloadControl = null;
       _downloadPaused = false;
       _logOperation(
@@ -599,7 +597,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           source: false,
         ),
         (
-          title: 'Распакованные данные и JSONL staging',
+          title: 'Промежуточные записи JSONL staging',
           directory: Directory(p.join(root.path, 'staging')),
           source: false,
         ),

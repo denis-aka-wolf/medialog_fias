@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 import 'src/ui/gar_download_page.dart';
+import 'src/ui/region_selection_panel.dart';
 
 void main() => runApp(const MedialogFiasApp());
 
@@ -3402,6 +3403,8 @@ class _ApplicationSettingsDialogState
   late bool _removeKladr;
   late bool _loadApartments;
   late bool _deleteArchivesAfterImport;
+  late bool _downloadAllRegions;
+  late Set<String> _selectedRegionCodes;
   late String _hierarchyKind;
   late String _backupMode;
   late String _loggingLevel;
@@ -3432,6 +3435,8 @@ class _ApplicationSettingsDialogState
     _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
     _deleteArchivesAfterImport = settings.deleteArchivesAfterImport;
+    _downloadAllRegions = settings.downloadAllRegions;
+    _selectedRegionCodes = settings.selectedRegionCodes.toSet();
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
@@ -3522,208 +3527,237 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     }
   }
 
+  Widget _buildGeneralSettings() => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Каталог данных приложения',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _dataDirectoryController,
+                decoration: const InputDecoration(
+                  labelText: 'Путь к каталогу',
+                  border: OutlineInputBorder(),
+                  helperText: 'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Выбрать каталог',
+              onPressed: Platform.isWindows ? _chooseDataDirectory : null,
+              icon: const Icon(Icons.folder_open),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'При смене пути существующие файлы останутся в прежнем каталоге. '
+          'Новый путь будет использоваться для следующих операций.',
+          style: TextStyle(fontSize: 12),
+        ),
+        const Divider(height: 28),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _loadAdr,
+          onChanged: (value) => setState(() => _loadAdr = value ?? false),
+          title: const Text('Загружать данные в ADR_*'),
+          subtitle: const Text(
+            'Синхронизировать адресный классификатор Medialog.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const Divider(),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _useFiac,
+          onChanged: (value) => setState(() => _useFiac = value ?? false),
+          title: const Text('Использовать FIAC_*'),
+          subtitle: const Text(
+            'Если выключить, таблицы FIAC будут очищены после подтверждения. '
+            'Пока очистка не завершена, приложение не обращается к FIAC.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const Divider(),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _removeKladr,
+          onChanged: (value) => setState(() => _removeKladr = value ?? false),
+          title: const Text('Удалить старый справочник KLADR'),
+          subtitle: const Text(
+            'Однократно очистить строки dbo.KLADR после подтверждения. '
+            'Таблица и её структура останутся в базе.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const Divider(),
+        DropdownButtonFormField<String>(
+          initialValue: _hierarchyKind,
+          decoration: const InputDecoration(
+            labelText: 'Тип иерархии',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'municipal', child: Text('Муниципальная')),
+            DropdownMenuItem(value: 'administrative', child: Text('Административная')),
+          ],
+          onChanged: (value) =>
+              setState(() => _hierarchyKind = value ?? 'municipal'),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _backupMode,
+          decoration: const InputDecoration(
+            labelText: 'Резервирование перед загрузкой',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'none', child: Text('Без резервной копии')),
+            DropdownMenuItem(value: 'adrBackup', child: Text('Копировать ADR_* в ADR_*_BACKUP')),
+            DropdownMenuItem(value: 'sqlFile', child: Text('Резервная копия SQL Server')),
+          ],
+          onChanged: (value) =>
+              setState(() => _backupMode = value ?? 'none'),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _loggingLevel,
+          decoration: const InputDecoration(
+            labelText: 'Уровень журналирования',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'error', child: Text('Только ошибки')),
+            DropdownMenuItem(value: 'info', child: Text('Подробный журнал')),
+            DropdownMenuItem(value: 'none', child: Text('Не сохранять журнал')),
+          ],
+          onChanged: (value) =>
+              setState(() => _loggingLevel = value ?? 'info'),
+        ),
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _loadApartments,
+          onChanged: (value) =>
+              setState(() => _loadApartments = value ?? true),
+          title: const Text('Загружать квартиры (AS_APARTMENTS)'),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _deleteArchivesAfterImport,
+          onChanged: (value) => setState(
+            () => _deleteArchivesAfterImport = value ?? false,
+          ),
+          title: const Text('Удалять ZIP-архив после успешной загрузки'),
+          subtitle: const Text(
+            'Архив удаляется только после импорта и проверки SQLite. '
+            'При ошибке ZIP остаётся для повторной попытки.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        const Text(
+          'Параметры резервирования и импорта будут применяться при '
+          'реализации соответствующих этапов загрузчика.',
+          style: TextStyle(fontSize: 12),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildAutomaticUpdateSettings() => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _scheduleEnabled,
+          onChanged: (value) => setState(() => _scheduleEnabled = value),
+          title: const Text('Автоматически обновлять локальный ГАР'),
+          subtitle: const Text(
+            'Ежедневный запуск фонового worker. Сейчас обновляется локальная '
+            'SQLite-база приложения, таблицы ADR_* в SQL Server не меняются.',
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          enabled: _scheduleEnabled,
+          title: const Text('Время запуска'),
+          subtitle: Text(_scheduleTime.format(context)),
+          trailing: const Icon(Icons.schedule),
+          onTap: _scheduleEnabled ? _chooseScheduleTime : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 16, bottom: 8),
+          child: Text(
+            !Platform.isWindows
+                ? 'Планировщик доступен только в Windows.'
+                : _scheduleStatusLoading
+                ? 'Проверка состояния задачи в Планировщике Windows…'
+                : _scheduleRegistered == true
+                ? 'Задача найдена в Планировщике Windows.'
+                : _scheduleRegistered == false
+                ? 'Задача не зарегистрирована в Планировщике Windows.'
+                : 'Не удалось определить состояние задачи.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const Divider(height: 28),
+        Text(
+          'Регионы для установки',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        RegionSelectionPanel(
+          dataDirectory: widget.initialSettings.dataDirectory,
+          downloadAllRegions: _downloadAllRegions,
+          selectedRegionCodes: _selectedRegionCodes,
+          onChanged: (allRegions, selectedCodes) {
+            setState(() {
+              _downloadAllRegions = allRegions;
+              _selectedRegionCodes = selectedCodes;
+            });
+          },
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Настройки загрузки и хранения'),
-    content: SizedBox(
-      width: 560,
-      child: SingleChildScrollView(
+    content: DefaultTabController(
+      length: 2,
+      child: SizedBox(
+        width: 720,
+        height: 650,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Каталог данных приложения',
-              style: Theme.of(context).textTheme.titleSmall,
+            const TabBar(
+              tabs: [
+                Tab(text: 'Основные'),
+                Tab(text: 'Автообновление и регионы'),
+              ],
             ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _dataDirectoryController,
-                    decoration: const InputDecoration(
-                      labelText: 'Путь к каталогу',
-                      border: OutlineInputBorder(),
-                      helperText: 'Здесь хранятся архивы, staging, SQLite, журналы и резервные копии.',
-                    ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  SingleChildScrollView(child: _buildGeneralSettings()),
+                  SingleChildScrollView(
+                    child: _buildAutomaticUpdateSettings(),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: 'Выбрать каталог',
-                  onPressed: Platform.isWindows ? _chooseDataDirectory : null,
-                  icon: const Icon(Icons.folder_open),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'При смене пути существующие файлы останутся в прежнем каталоге. '
-              'Новый путь будет использоваться для следующих операций.',
-              style: TextStyle(fontSize: 12),
-            ),
-            const Divider(height: 28),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _scheduleEnabled,
-              onChanged: (value) => setState(() => _scheduleEnabled = value),
-              title: const Text('Автоматически обновлять локальный ГАР'),
-              subtitle: const Text(
-                'Ежедневный запуск фонового worker. Сейчас обновляется локальная '
-                'SQLite-база приложения, таблицы ADR_* в SQL Server не меняются.',
+                ],
               ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              enabled: _scheduleEnabled,
-              title: const Text('Время запуска'),
-              subtitle: Text(_scheduleTime.format(context)),
-              trailing: const Icon(Icons.schedule),
-              onTap: _scheduleEnabled ? _chooseScheduleTime : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 16, bottom: 8),
-              child: Text(
-                !Platform.isWindows
-                    ? 'Планировщик доступен только в Windows.'
-                    : _scheduleStatusLoading
-                    ? 'Проверка состояния задачи в Планировщике Windows…'
-                    : _scheduleRegistered == true
-                    ? 'Задача найдена в Планировщике Windows.'
-                    : _scheduleRegistered == false
-                    ? 'Задача не зарегистрирована в Планировщике Windows.'
-                    : 'Не удалось определить состояние задачи.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            const Divider(height: 28),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _loadAdr,
-              onChanged: (value) => setState(() => _loadAdr = value ?? false),
-              title: const Text('Загружать данные в ADR_*'),
-              subtitle: const Text(
-                'Синхронизировать адресный классификатор Medialog.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Divider(),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _useFiac,
-              onChanged: (value) => setState(() => _useFiac = value ?? false),
-              title: const Text('Использовать FIAC_*'),
-              subtitle: const Text(
-                'Если выключить, таблицы FIAC будут очищены после подтверждения. '
-                'Пока очистка не завершена, приложение не обращается к FIAC.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Divider(),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _removeKladr,
-              onChanged: (value) =>
-                  setState(() => _removeKladr = value ?? false),
-              title: const Text('Удалить старый справочник KLADR'),
-              subtitle: const Text(
-                'Однократно очистить строки dbo.KLADR после подтверждения. '
-                'Таблица и её структура останутся в базе.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Divider(),
-            DropdownButtonFormField<String>(
-              initialValue: _hierarchyKind,
-              decoration: const InputDecoration(
-                labelText: 'Тип иерархии',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'municipal',
-                  child: Text('Муниципальная'),
-                ),
-                DropdownMenuItem(
-                  value: 'administrative',
-                  child: Text('Административная'),
-                ),
-              ],
-              onChanged: (value) =>
-                  setState(() => _hierarchyKind = value ?? 'municipal'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _backupMode,
-              decoration: const InputDecoration(
-                labelText: 'Резервирование перед загрузкой',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'none',
-                  child: Text('Без резервной копии'),
-                ),
-                DropdownMenuItem(
-                  value: 'adrBackup',
-                  child: Text('Копировать ADR_* в ADR_*_BACKUP'),
-                ),
-                DropdownMenuItem(
-                  value: 'sqlFile',
-                  child: Text('Резервная копия SQL Server'),
-                ),
-              ],
-              onChanged: (value) =>
-                  setState(() => _backupMode = value ?? 'none'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _loggingLevel,
-              decoration: const InputDecoration(
-                labelText: 'Уровень журналирования',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(value: 'error', child: Text('Только ошибки')),
-                DropdownMenuItem(
-                  value: 'info',
-                  child: Text('Подробный журнал'),
-                ),
-                DropdownMenuItem(
-                  value: 'none',
-                  child: Text('Не сохранять журнал'),
-                ),
-              ],
-              onChanged: (value) =>
-                  setState(() => _loggingLevel = value ?? 'info'),
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _loadApartments,
-              onChanged: (value) =>
-                  setState(() => _loadApartments = value ?? true),
-              title: const Text('Загружать квартиры (AS_APARTMENTS)'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _deleteArchivesAfterImport,
-              onChanged: (value) =>
-                  setState(() => _deleteArchivesAfterImport = value ?? false),
-              title: const Text('Удалять ZIP-архив после успешной загрузки'),
-              subtitle: const Text(
-                'Архив удаляется только после импорта и проверки SQLite. '
-                'При ошибке ZIP остаётся для повторной попытки.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Text(
-              'Параметры резервирования и импорта будут применяться при '
-              'реализации соответствующих этапов загрузчика.',
-              style: TextStyle(fontSize: 12),
             ),
           ],
         ),
@@ -3740,6 +3774,14 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           if (selectedPath.isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Укажите каталог данных.')),
+            );
+            return;
+          }
+          if (!_downloadAllRegions && _selectedRegionCodes.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Выберите хотя бы один регион или включите загрузку всех регионов.'),
+              ),
             );
             return;
           }
@@ -3764,6 +3806,8 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 hierarchyKind: _hierarchyKind,
                 backupMode: _backupMode,
                 loggingLevel: _loggingLevel,
+                downloadAllRegions: _downloadAllRegions,
+                selectedRegionCodes: _selectedRegionCodes.toList()..sort(),
               ),
             );
           } catch (error) {
@@ -3777,4 +3821,4 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       ),
     ],
   );
-}
+

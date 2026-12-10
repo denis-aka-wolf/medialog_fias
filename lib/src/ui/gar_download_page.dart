@@ -1646,7 +1646,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(
-                          _latestRelease == null
+                          _error != null || _latestRelease == null
                               ? Icons.cloud_sync_outlined
                               : hasUpdate || !hasCurrent
                               ? Icons.download_rounded

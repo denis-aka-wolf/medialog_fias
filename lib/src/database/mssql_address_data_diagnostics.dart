@@ -876,11 +876,11 @@ class MssqlAddressDataDiagnostics {
       candidate_matches AS (
         SELECT
           p.row_number AS page_row_number,
-          ${candidateObjectId} AS candidate_objectid,
+          $candidateObjectId AS candidate_objectid,
           f.AOGUID,
           f.FORMALNAME,
           f.SHORTNAME,
-          ${candidateParentObjectId} AS candidate_parent_objectid,
+          $candidateParentObjectId AS candidate_parent_objectid,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
                  UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
@@ -888,7 +888,7 @@ class MssqlAddressDataDiagnostics {
               THEN 100 ELSE 80
           END + CASE
             WHEN p.context_objectid IS NOT NULL
-             AND ${parentMatch} THEN 20 ELSE 0
+             AND $parentMatch THEN 20 ELSE 0
           END AS match_score,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
@@ -898,7 +898,7 @@ class MssqlAddressDataDiagnostics {
             ELSE N'Совпало только название'
           END + CASE
             WHEN p.context_objectid IS NOT NULL
-             AND ${parentMatch}
+             AND $parentMatch
               THEN N'; совпал родительский объект'
             ELSE N''
           END AS match_reason,
@@ -911,9 +911,9 @@ class MssqlAddressDataDiagnostics {
                      AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
                   THEN 0 ELSE 1
               END,
-              CASE WHEN ${parentMatch}
+              CASE WHEN $parentMatch
                    THEN 0 ELSE 1 END,
-              ${candidateOrder}
+              $candidateOrder
           ) AS candidate_rank
         FROM page AS p
         INNER JOIN dbo.FIAC_ADDROBJ AS f

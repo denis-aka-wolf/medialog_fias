@@ -734,7 +734,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   '${_formatCount(table.rowCount)} строк · '
                   'PK: ${table.primaryKeyColumns.isEmpty ? 'не найден' : table.primaryKeyColumns.join(', ')} · '
                   '${table.columns.length} столбцов · '
-                  '${table.triggers.length} триггеров',
+                  '${table.triggers.length} триггеров\\n'
+                  'AOGUID NULL: ${_formatCount(table.nullAoguidRows)} · '
+                  'групп дублей AOGUID: ${table.duplicateAoguidGroups} · '
+                  'групп дублей OBJECTID: ${table.duplicateObjectIdGroups}',
                 ),
               ),
             ),

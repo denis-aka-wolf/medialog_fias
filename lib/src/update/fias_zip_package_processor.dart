@@ -530,4 +530,3 @@ class _SingleXmlInspection {
   final String recordName;
 }
 
-}

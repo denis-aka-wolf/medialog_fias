@@ -178,10 +178,22 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     final initial = await _settingsService.load();
     final dataDirectory = await _settingsService.dataDirectory;
     if (!mounted) return;
+    bool? scheduleRegistered;
+    if (Platform.isWindows) {
+      try {
+        scheduleRegistered = await WindowsTaskScheduler(
+          commandRunner: const ProcessTaskSchedulerCommandRunner(),
+        ).isRegistered(taskName: 'Automatic Update');
+      } catch (_) {
+        scheduleRegistered = null;
+      }
+    }
+    if (!mounted) return;
     final updated = await showDialog<AppSettings>(
       context: context,
       builder: (dialogContext) => _ApplicationSettingsDialog(
         initialSettings: initial.copyWith(dataDirectory: dataDirectory.path),
+        scheduleRegistered: scheduleRegistered,
       ),
     );
     if (updated == null) return;
@@ -2546,9 +2558,13 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
 }
 
 class _ApplicationSettingsDialog extends StatefulWidget {
-  const _ApplicationSettingsDialog({required this.initialSettings});
+  const _ApplicationSettingsDialog({
+    required this.initialSettings,
+    required this.scheduleRegistered,
+  });
 
   final AppSettings initialSettings;
+  final bool? scheduleRegistered;
 
   @override
   State<_ApplicationSettingsDialog> createState() =>
@@ -2725,6 +2741,19 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               subtitle: Text(_scheduleTime.format(context)),
               trailing: const Icon(Icons.schedule),
               onTap: _scheduleEnabled ? _chooseScheduleTime : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 16, bottom: 8),
+              child: Text(
+                !Platform.isWindows
+                    ? 'Планировщик доступен только в Windows.'
+                    : widget.scheduleRegistered == true
+                    ? 'Задача найдена в Планировщике Windows.'
+                    : widget.scheduleRegistered == false
+                    ? 'Задача не зарегистрирована в Планировщике Windows.'
+                    : 'Не удалось определить состояние задачи.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
             const Divider(height: 28),
             CheckboxListTile(

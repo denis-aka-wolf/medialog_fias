@@ -22,6 +22,7 @@ class AppSettings {
     this.loggingLevel = 'info',
     this.dataDirectory = '',
     this.loadApartments = true,
+    this.deleteArchivesAfterImport = false,
   });
 
   final String sqlServer;
@@ -79,6 +80,9 @@ class AppSettings {
 
   final bool loadApartments;
 
+  /// Delete the downloaded full ZIP only after a successful GAR import.
+  final bool deleteArchivesAfterImport;
+
   bool get isFiacAvailable => useFiac;
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
@@ -107,6 +111,8 @@ class AppSettings {
     loggingLevel: json['loggingLevel'] as String? ?? 'info',
     dataDirectory: json['dataDirectory'] as String? ?? '',
     loadApartments: json['loadApartments'] as bool? ?? true,
+    deleteArchivesAfterImport:
+        json['deleteArchivesAfterImport'] as bool? ?? false,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -132,6 +138,7 @@ class AppSettings {
     'loggingLevel': loggingLevel,
     'dataDirectory': dataDirectory,
     'loadApartments': loadApartments,
+    'deleteArchivesAfterImport': deleteArchivesAfterImport,
   };
 
   AppSettings copyWith({
@@ -156,6 +163,7 @@ class AppSettings {
     String? loggingLevel,
     String? dataDirectory,
     bool? loadApartments,
+    bool? deleteArchivesAfterImport,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
@@ -181,5 +189,7 @@ class AppSettings {
     loggingLevel: loggingLevel ?? this.loggingLevel,
     dataDirectory: dataDirectory ?? this.dataDirectory,
     loadApartments: loadApartments ?? this.loadApartments,
+    deleteArchivesAfterImport:
+        deleteArchivesAfterImport ?? this.deleteArchivesAfterImport,
   );
 }

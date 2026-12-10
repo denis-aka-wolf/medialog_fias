@@ -3401,6 +3401,7 @@ class _ApplicationSettingsDialogState
   late bool _useFiac;
   late bool _removeKladr;
   late bool _loadApartments;
+  late bool _deleteArchivesAfterImport;
   late String _hierarchyKind;
   late String _backupMode;
   late String _loggingLevel;
@@ -3430,6 +3431,7 @@ class _ApplicationSettingsDialogState
     _useFiac = settings.useFiac;
     _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
+    _deleteArchivesAfterImport = settings.deleteArchivesAfterImport;
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
@@ -3706,6 +3708,19 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               title: const Text('Загружать квартиры (AS_APARTMENTS)'),
               controlAffinity: ListTileControlAffinity.leading,
             ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _deleteArchivesAfterImport,
+              onChanged: (value) => setState(
+                () => _deleteArchivesAfterImport = value ?? false,
+              ),
+              title: const Text('Удалять ZIP-архив после успешной загрузки'),
+              subtitle: const Text(
+                'Архив удаляется только после импорта и проверки SQLite. '
+                'При ошибке ZIP остаётся для повторной попытки.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
             const Text(
               'Параметры резервирования и импорта будут применяться при '
               'реализации соответствующих этапов загрузчика.',
@@ -3746,6 +3761,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 useFiac: _useFiac,
                 removeKladr: _removeKladr,
                 loadApartments: _loadApartments,
+                deleteArchivesAfterImport: _deleteArchivesAfterImport,
                 hierarchyKind: _hierarchyKind,
                 backupMode: _backupMode,
                 loggingLevel: _loggingLevel,

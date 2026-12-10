@@ -80,7 +80,7 @@ void main() {
       expect(district.dictionaryCandidates.single.levelMatches, isTrue);
     });
 
-    test('не считает совпадение при разных значениях и учитывает отсутствие LEVEL',
+    test('сравнивает без учёта регистра и пробелов; LEVEL может отсутствовать',
         () {
       final candidates = AdrGarClassificationCandidatePlanner.build(
         groups: const [

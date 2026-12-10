@@ -18,7 +18,18 @@ void main() {
       duplicateAoguidGroups: duplicateAoguidGroups,
       duplicateObjectIdGroups: duplicateObjectIdGroups,
       primaryKeyColumns: primaryKey,
-      columns: const {},
+      columns: {
+        for (final column in primaryKey)
+          column: AdrApplyColumnSnapshot(
+            name: column,
+            typeName: 'int',
+            maxLength: 4,
+            isNullable: false,
+            isIdentity: false,
+            isComputed: false,
+            hasDefault: false,
+          ),
+      },
       triggers: triggers,
     );
 

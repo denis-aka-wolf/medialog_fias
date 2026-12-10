@@ -541,6 +541,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       final old = _database;
       _database = db;
       _diagnostics = service;
+      _adrPreflight = null;
+      _adrPreflightError = null;
+      _adrPreflightLoading = false;
       _tableInventory = [];
       _inventoryError = null;
       _inventoryLoading = false;

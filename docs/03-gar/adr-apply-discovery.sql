@@ -1,0 +1,142 @@
+/*
+  Read-only discovery for a future GAR -> Medialog ADR importer.
+  Run in the target Medialog database. This script performs SELECT only.
+  Results are needed to confirm internal key allocation and dependency rules.
+*/
+
+SET NOCOUNT ON;
+
+-- 1. ADR primary keys, identity properties, defaults and column contracts.
+SELECT
+    t.name AS table_name,
+    c.column_id,
+    c.name AS column_name,
+    ty.name AS type_name,
+    c.max_length,
+    c.precision,
+    c.scale,
+    c.is_nullable,
+    c.is_identity,
+    ic.seed_value,
+    ic.increment_value,
+    dc.definition AS default_definition,
+    CASE WHEN pk.column_id IS NULL THEN 0 ELSE 1 END AS is_primary_key
+FROM sys.tables AS t
+INNER JOIN sys.columns AS c ON c.object_id = t.object_id
+INNER JOIN sys.types AS ty ON ty.user_type_id = c.user_type_id
+LEFT JOIN sys.identity_columns AS ic
+    ON ic.object_id = c.object_id AND ic.column_id = c.column_id
+LEFT JOIN sys.default_constraints AS dc
+    ON dc.parent_object_id = c.object_id
+    AND dc.parent_column_id = c.column_id
+LEFT JOIN (
+    SELECT ic.object_id, ic.column_id
+    FROM sys.indexes AS i
+    INNER JOIN sys.index_columns AS ic
+        ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+    WHERE i.is_primary_key = 1
+) AS pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
+WHERE t.schema_id = SCHEMA_ID('dbo')
+  AND t.name IN (
+      'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+      'ADR_PLAN_ELEMENT', 'ADR_STREET'
+  )
+ORDER BY t.name, c.column_id;
+
+-- 2. Trigger status and source code for all ADR tables.
+SELECT
+    t.name AS table_name,
+    tr.name AS trigger_name,
+    tr.is_disabled,
+    tr.is_instead_of_trigger,
+    OBJECT_DEFINITION(tr.object_id) AS trigger_definition
+FROM sys.triggers AS tr
+INNER JOIN sys.tables AS t ON t.object_id = tr.parent_id
+WHERE t.schema_id = SCHEMA_ID('dbo')
+  AND t.name IN (
+      'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+      'ADR_PLAN_ELEMENT', 'ADR_STREET'
+  )
+ORDER BY t.name, tr.name;
+
+-- 3. Declared foreign keys into or out of ADR tables.
+SELECT
+    fk.name AS foreign_key_name,
+    child_schema.name AS child_schema,
+    child_table.name AS child_table,
+    child_column.name AS child_column,
+    parent_schema.name AS parent_schema,
+    parent_table.name AS parent_table,
+    parent_column.name AS parent_column,
+    fk.is_disabled,
+    fk.is_not_trusted
+FROM sys.foreign_keys AS fk
+INNER JOIN sys.foreign_key_columns AS fkc
+    ON fkc.constraint_object_id = fk.object_id
+INNER JOIN sys.tables AS child_table
+    ON child_table.object_id = fkc.parent_object_id
+INNER JOIN sys.schemas AS child_schema
+    ON child_schema.schema_id = child_table.schema_id
+INNER JOIN sys.columns AS child_column
+    ON child_column.object_id = fkc.parent_object_id
+    AND child_column.column_id = fkc.parent_column_id
+INNER JOIN sys.tables AS parent_table
+    ON parent_table.object_id = fkc.referenced_object_id
+INNER JOIN sys.schemas AS parent_schema
+    ON parent_schema.schema_id = parent_table.schema_id
+INNER JOIN sys.columns AS parent_column
+    ON parent_column.object_id = fkc.referenced_object_id
+    AND parent_column.column_id = fkc.referenced_column_id
+WHERE (
+    child_table.name LIKE 'ADR[_]%'
+    OR parent_table.name LIKE 'ADR[_]%'
+)
+ORDER BY parent_table.name, child_table.name, fk.name;
+
+-- 4. SQL modules that mention ADR keys or table names.
+-- This is a search aid, not proof that every returned module allocates IDs.
+SELECT
+    s.name AS schema_name,
+    o.name AS object_name,
+    o.type_desc,
+    m.definition
+FROM sys.sql_modules AS m
+INNER JOIN sys.objects AS o ON o.object_id = m.object_id
+INNER JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+WHERE
+    m.definition LIKE '%ADR_OBLAST_ID%'
+    OR m.definition LIKE '%ADR_REGION_ID%'
+    OR m.definition LIKE '%ADR_GOROD_ID%'
+    OR m.definition LIKE '%ADR_PLAN_ELEMENT_ID%'
+    OR m.definition LIKE '%ADR_STREET_ID%'
+ORDER BY s.name, o.name;
+
+-- 5. SQL sequences that may participate in key allocation.
+SELECT
+    SCHEMA_NAME(schema_id) AS schema_name,
+    name AS sequence_name,
+    TYPE_NAME(user_type_id) AS type_name,
+    start_value,
+    increment,
+    current_value
+FROM sys.sequences
+ORDER BY schema_name, sequence_name;
+
+-- 6. Table row counts and key-column availability.
+SELECT
+    t.name AS table_name,
+    SUM(p.rows) AS row_count,
+    MAX(CASE WHEN c.name = 'AOGUID' THEN 1 ELSE 0 END) AS has_aoguid,
+    MAX(CASE WHEN c.name = 'OBJECTID' THEN 1 ELSE 0 END) AS has_objectid,
+    MAX(CASE WHEN c.name = 'ARCHIVE' THEN 1 ELSE 0 END) AS has_archive
+FROM sys.tables AS t
+INNER JOIN sys.partitions AS p
+    ON p.object_id = t.object_id AND p.index_id IN (0, 1)
+LEFT JOIN sys.columns AS c ON c.object_id = t.object_id
+WHERE t.schema_id = SCHEMA_ID('dbo')
+  AND t.name IN (
+      'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+      'ADR_PLAN_ELEMENT', 'ADR_STREET'
+  )
+GROUP BY t.name
+ORDER BY t.name;

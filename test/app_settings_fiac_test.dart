@@ -163,15 +163,18 @@ void main() {
       },
     );
 
-    test('re-enabling FIAC cancels pending cleanup and restores availability', () async {
-      await service.save(const AppSettings(useFiac: true));
-      await service.save(const AppSettings(useFiac: false));
-      await service.save((await service.load()).copyWith(useFiac: true));
+    test(
+      're-enabling FIAC cancels pending cleanup and restores availability',
+      () async {
+        await service.save(const AppSettings(useFiac: true));
+        await service.save(const AppSettings(useFiac: false));
+        await service.save((await service.load()).copyWith(useFiac: true));
 
-      final settings = await service.load();
-      expect(settings.useFiac, isTrue);
-      expect(settings.fiacCleanupPending, isTrue);
-      expect(settings.isFiacAvailable, isFalse);
-    });
+        final settings = await service.load();
+        expect(settings.useFiac, isTrue);
+        expect(settings.fiacCleanupPending, isTrue);
+        expect(settings.isFiacAvailable, isFalse);
+      },
+    );
   });
 }

@@ -43,17 +43,29 @@ class MssqlBackupService {
     );
 
     try {
-      for (final table in backupTables) {
-        final backupTable = 'FIAS_BAK_${runId}_$table';
-        final sourceExists = await conn.queryScalar<int>(
-          "SELECT COUNT(*) FROM sys.tables "
-          "WHERE schema_id = SCHEMA_ID('dbo') AND name = @table",
-          parameters: {'table': table},
+      final existing = await conn.queryRows('''
+        SELECT name FROM sys.tables
+        WHERE schema_id = SCHEMA_ID('dbo')
+          AND name IN (${backupTables.map((t) => "'$t'").join(', ')})
+      ''');
+      final existingNames = existing
+          .map((row) => row['name']?.toString().toUpperCase())
+          .whereType<String>()
+          .toSet();
+      const requiredAddressTables = {
+        'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD', 'ADR_STREET'
+      };
+      final missingRequired = requiredAddressTables.difference(existingNames);
+      if (missingRequired.isNotEmpty) {
+        throw StateError(
+          'Не найдены обязательные таблицы: ${missingRequired.join(', ')}',
         );
-        if (sourceExists != 1) {
-          throw StateError('Required backup source dbo.$table does not exist.');
-        }
-
+      }
+      final tablesToCopy = backupTables
+          .where((table) => existingNames.contains(table))
+          .toList(growable: false);
+      for (final table in tablesToCopy) {
+        final backupTable = 'FIAS_BAK_${runId}_$table';
         final backupExists = await conn.queryScalar<int>(
           "SELECT COUNT(*) FROM sys.tables "
           "WHERE schema_id = SCHEMA_ID('dbo') AND name = @table",

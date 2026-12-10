@@ -508,6 +508,141 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
+
+  Future<void> _refreshBackups() async {
+    final db = _database;
+    if (db == null || !db.isConnected || _backupsLoading) return;
+    setState(() { _backupsLoading = true; _backupsError = null; });
+    try {
+      await SqlSupportSchema(db).install();
+      final backups = await MssqlBackupService(db).listBackups();
+      final dataDirectory = await _settingsService.dataDirectory;
+      final directory = Directory('\${dataDirectory.path}\${Platform.pathSeparator}backups');
+      final files = <File>[];
+      if (await directory.exists()) {
+        await for (final entity in directory.list(followLinks: false)) {
+          if (entity is File && entity.path.toLowerCase().endsWith('.sql')) files.add(entity);
+        }
+        files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      }
+      if (mounted) setState(() { _databaseBackups = backups; _sqlBackups = files; });
+    } catch (error) {
+      if (mounted) setState(() => _backupsError = error.toString());
+    } finally {
+      if (mounted) setState(() => _backupsLoading = false);
+    }
+  }
+
+  Future<void> _createDatabaseBackup() async {
+    final db = _database;
+    if (db == null || _busy) return;
+    setState(() { _busy = true; _backupsError = null; });
+    try {
+      await SqlSupportSchema(db).install();
+      final receipt = await MssqlBackupService(db).create(
+        DateTime.now().microsecondsSinceEpoch.toString(),
+      );
+      await _refreshBackups();
+      if (mounted) {
+        final rows = receipt.tableRowCounts.values.fold<int>(0, (a, b) => a + b);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Копия \${receipt.backupId} проверена: \${receipt.tableRowCounts.length} таблиц, \${_formatCount(rows)} строк.'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _backupsError = 'Не удалось создать копию в БД: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _createSqlBackup() async {
+    final db = _database;
+    if (db == null || _busy) return;
+    setState(() { _busy = true; _backupsError = null; });
+    try {
+      final dataDirectory = await _settingsService.dataDirectory;
+      final directory = Directory('\${dataDirectory.path}\${Platform.pathSeparator}backups');
+      await directory.create(recursive: true);
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final name = 'medialog_backup_\${now.year}\${two(now.month)}\${two(now.day)}_\${two(now.hour)}\${two(now.minute)}\${two(now.second)}.sql';
+      final path = '\${directory.path}\${Platform.pathSeparator}$name';
+      final receipt = await MssqlBackupService(db).exportSqlFile(path);
+      await _refreshBackups();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('SQL-файл создан: \${receipt.tableCount} таблиц, \${_formatCount(receipt.rowCount)} строк, \${_formatStorageSize(receipt.byteLength)}.'),
+      ));
+    } catch (error) {
+      if (mounted) setState(() => _backupsError = 'Не удалось создать SQL-файл: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _backupsTab() {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Резервное копирование адресного классификатора', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text('Сохраняются ADR_* и все существующие FIAC_*. Отсутствующие необязательные таблицы пропускаются. FM_ADR не затрагивается.'),
+        const SizedBox(height: 12),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          FilledButton.icon(
+            onPressed: _busy ? null : _createSqlBackup,
+            icon: const Icon(Icons.description_outlined),
+            label: const Text('Сделать бэкап в SQL-файл'),
+          ),
+          FilledButton.icon(
+            onPressed: _busy ? null : _createDatabaseBackup,
+            icon: const Icon(Icons.storage),
+            label: const Text('Сделать бэкап в БД Medialog'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _backupsLoading ? null : _refreshBackups,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Обновить список'),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        Text('Копии в базе Medialog', style: theme.textTheme.titleMedium),
+        if (_databaseBackups.isEmpty) const ListTile(title: Text('Резервных копий в базе пока нет')),
+        for (final backup in _databaseBackups)
+          ListTile(
+            leading: Icon(backup.status == 'VERIFIED' ? Icons.verified : Icons.warning),
+            title: Text(backup.backupId),
+            subtitle: Text('\${backup.createdAt.toLocal()} · \${backup.status} · \${backup.tableCount} таблиц · \${_formatCount(backup.rowCount)} строк'),
+          ),
+        const Divider(),
+        Text('SQL-файлы', style: theme.textTheme.titleMedium),
+        if (_sqlBackups.isEmpty) const ListTile(title: Text('SQL-файлов пока нет')),
+        for (final file in _sqlBackups)
+          ListTile(
+            leading: const Icon(Icons.description),
+            title: Text(file.uri.pathSegments.last),
+            subtitle: Text('\${file.lastModifiedSync()} · \${_formatStorageSize(file.lengthSync())}'),
+            trailing: IconButton(
+              tooltip: 'Открыть файл в проводнике',
+              icon: const Icon(Icons.folder_open),
+              onPressed: Platform.isWindows ? () => Process.start('explorer.exe', ['/select,', file.path]) : null,
+            ),
+          ),
+        if (_backupsLoading) const LinearProgressIndicator(),
+        if (_backupsError != null) Text(_backupsError!, style: TextStyle(color: theme.colorScheme.error)),
+        const SizedBox(height: 8),
+        FutureBuilder<Directory>(
+          future: _settingsService.dataDirectory,
+          builder: (context, snapshot) => Text(
+            snapshot.hasData ? 'Каталог SQL-файлов: \${snapshot.data!.path}\${Platform.pathSeparator}backups' : 'Каталог резервных копий загружается…',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _loadDuplicates({bool reset = false}) async {
     final service = _diagnostics;
     if (service == null || _busy || _diagnosticsLoading) return;

@@ -403,6 +403,37 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }
     }
 
+    final actualFiles = <String>{};
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is Link) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['В staging-каталоге обнаружена символическая ссылка.'],
+        );
+      }
+      if (entity is File) {
+        final absolute = p.normalize(p.absolute(entity.path)).toLowerCase();
+        if (!expectedRecordPaths.contains(absolute)) {
+          return const ImportValidation(
+            isValid: false,
+            errors: [
+              'В staging обнаружен посторонний файл или не удалённый XML.',
+            ],
+          );
+        }
+        actualFiles.add(absolute);
+      }
+    }
+    if (actualFiles.length != expectedRecordPaths.length) {
+      return const ImportValidation(
+        isValid: false,
+        errors: ['Состав JSONL staging изменился после подготовки.'],
+      );
+    }
+
     final manifest = prepared.manifest;
     if (manifest == null) {
       return const ImportValidation(

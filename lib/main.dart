@@ -567,7 +567,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await directory.create(recursive: true);
       final now = DateTime.now();
       String two(int v) => v.toString().padLeft(2, '0');
-      final name = 'medialog_backup_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}${two(now.second)}.sql';
+      final name = 'medialog_backup_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}${two(now.second)}_${now.microsecond}.sql';
       final path = '${directory.path}${Platform.pathSeparator}$name';
       final receipt = await MssqlBackupService(db).exportSqlFile(path);
       await _refreshBackups();

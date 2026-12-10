@@ -905,6 +905,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                   sample.entries
                                       .map((entry) => '${entry.key} = ${entry.value}')
                                       .join(' · '),
+                                ),
                               ),
                         ],
                       ),

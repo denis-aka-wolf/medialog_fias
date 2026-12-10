@@ -305,7 +305,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           if (range == null ||
               range.start != requestedOffset ||
               range.end < range.start ||
-              (range.total != null && range.end >= range.total!)) {
+              (range.total != null &&
+                  (range.end >= range.total! ||
+                      range.end != range.total! - 1))) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException(
               'Сервер вернул некорректный Content-Range; '

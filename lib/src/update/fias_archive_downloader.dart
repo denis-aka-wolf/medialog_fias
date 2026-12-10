@@ -32,7 +32,6 @@ class FiasDownloadControl {
     _client?.close(force: true);
   }
 
-
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;

@@ -1436,7 +1436,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 partial.totalBytes == null
                     ? 'Скачано ${_formatBytes(partial.receivedBytes)}'
                     : 'Скачано ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
-                      ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
+                          ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
               ),
               Text(
                 partial.canResume
@@ -1493,7 +1493,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 label: const Text('Проверить обновления'),
               ),
               FilledButton.tonalIcon(
-                onPressed: _busy ||
+                onPressed:
+                    _busy ||
                         (!_hasNewerRelease && _partialFullDownloads.isEmpty)
                     ? null
                     : _installLatestRelease,

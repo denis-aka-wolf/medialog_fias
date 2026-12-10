@@ -265,7 +265,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       LEFT JOIN object_index i ON i.object_id = h.object_id
-      WHERE h.hierarchy_kind = ? AND i.object_id IS NULL
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.object_id IS NULL
       ''',
       [kind],
     ).first['issue_count'] as int;
@@ -275,7 +275,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.object_id
-      WHERE h.hierarchy_kind = ? AND i.actual_count = 0
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.actual_count = 0
       ''',
       [kind],
     ).first['issue_count'] as int;
@@ -285,7 +285,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.object_id
-      WHERE h.hierarchy_kind = ? AND i.current_count > 1
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.current_count > 1
       ''',
       [kind],
     ).first['issue_count'] as int;
@@ -296,7 +296,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       LEFT JOIN object_index i ON i.object_id = h.parent_object_id
-      WHERE h.hierarchy_kind = ?
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1'
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.object_id IS NULL
       ''',
@@ -308,7 +308,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.parent_object_id
-      WHERE h.hierarchy_kind = ?
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1'
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.actual_count = 0
       ''',
@@ -320,7 +320,7 @@ class GarClassificationProfileService {
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.parent_object_id
-      WHERE h.hierarchy_kind = ?
+      WHERE h.hierarchy_kind = ? AND h.is_active = '1'
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.current_count > 1
       ''',
@@ -337,7 +337,7 @@ class GarClassificationProfileService {
                COALESCE(i.actual_count, 0) AS actual_count
         FROM gar_hierarchy_records h
         LEFT JOIN object_index i ON i.object_id = h.$joinColumn
-        WHERE h.hierarchy_kind = ?
+        WHERE h.hierarchy_kind = ? AND h.is_active = '1'
           AND h.$joinColumn IS NOT NULL AND h.$joinColumn <> ''
           AND (i.object_id IS NULL OR COALESCE(i.actual_count, 0) = 0
                OR COALESCE(i.current_count, 0) > 1)

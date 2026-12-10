@@ -140,3 +140,70 @@ WHERE t.schema_id = SCHEMA_ID('dbo')
   )
 GROUP BY t.name
 ORDER BY t.name;
+
+-- 7. Existing Medialog type vocabulary. Compare these values with the GAR
+-- AS_OBJECT_LEVELS and AS_ADDR_OBJ_TYPES dictionaries from the same release.
+IF OBJECT_ID('dbo.FIAC_ADDROBJ', 'U') IS NOT NULL
+   AND COL_LENGTH('dbo.FIAC_ADDROBJ', 'AOLEVEL') IS NOT NULL
+   AND COL_LENGTH('dbo.FIAC_ADDROBJ', 'SHORTNAME') IS NOT NULL
+BEGIN
+    SELECT
+        AOLEVEL,
+        SHORTNAME,
+        COUNT_BIG(*) AS row_count
+    FROM dbo.FIAC_ADDROBJ
+    GROUP BY AOLEVEL, SHORTNAME
+    ORDER BY AOLEVEL, SHORTNAME;
+END;
+
+-- 8. Existing ADR vocabulary by application table.
+-- These are observations only; equal abbreviations do not prove equal GAR levels.
+IF OBJECT_ID('dbo.ADR_OBLAST', 'U') IS NOT NULL
+BEGIN
+    SELECT 'ADR_OBLAST' AS table_name, SOCR, ARCHIVE,
+        COUNT_BIG(*) AS row_count,
+        SUM(CASE WHEN AOGUID IS NULL THEN 1 ELSE 0 END) AS null_aoguid_rows
+    FROM dbo.ADR_OBLAST
+    GROUP BY SOCR, ARCHIVE
+    ORDER BY SOCR, ARCHIVE;
+END;
+
+IF OBJECT_ID('dbo.ADR_REGION', 'U') IS NOT NULL
+BEGIN
+    SELECT 'ADR_REGION' AS table_name, SOCR, ARCHIVE,
+        COUNT_BIG(*) AS row_count,
+        SUM(CASE WHEN AOGUID IS NULL THEN 1 ELSE 0 END) AS null_aoguid_rows
+    FROM dbo.ADR_REGION
+    GROUP BY SOCR, ARCHIVE
+    ORDER BY SOCR, ARCHIVE;
+END;
+
+IF OBJECT_ID('dbo.ADR_GOROD', 'U') IS NOT NULL
+BEGIN
+    SELECT 'ADR_GOROD' AS table_name, SOCR, ARCHIVE,
+        COUNT_BIG(*) AS row_count,
+        SUM(CASE WHEN AOGUID IS NULL THEN 1 ELSE 0 END) AS null_aoguid_rows
+    FROM dbo.ADR_GOROD
+    GROUP BY SOCR, ARCHIVE
+    ORDER BY SOCR, ARCHIVE;
+END;
+
+IF OBJECT_ID('dbo.ADR_PLAN_ELEMENT', 'U') IS NOT NULL
+BEGIN
+    SELECT 'ADR_PLAN_ELEMENT' AS table_name, SOCR, ARCHIVE,
+        COUNT_BIG(*) AS row_count,
+        SUM(CASE WHEN AOGUID IS NULL THEN 1 ELSE 0 END) AS null_aoguid_rows
+    FROM dbo.ADR_PLAN_ELEMENT
+    GROUP BY SOCR, ARCHIVE
+    ORDER BY SOCR, ARCHIVE;
+END;
+
+IF OBJECT_ID('dbo.ADR_STREET', 'U') IS NOT NULL
+BEGIN
+    SELECT 'ADR_STREET' AS table_name, SOCR, ARCHIVE,
+        COUNT_BIG(*) AS row_count,
+        SUM(CASE WHEN AOGUID IS NULL THEN 1 ELSE 0 END) AS null_aoguid_rows
+    FROM dbo.ADR_STREET
+    GROUP BY SOCR, ARCHIVE
+    ORDER BY SOCR, ARCHIVE;
+END;

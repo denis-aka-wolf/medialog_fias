@@ -53,4 +53,61 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
+  test('превращает полностью скачанный .part в архив без сетевого запроса', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'fias_complete_partial_',
+    );
+    try {
+      final archive = Archive()
+        ..addFile(ArchiveFile('payload.txt', 7, [1, 2, 3, 4, 5, 6, 7]));
+      final bytes = ZipEncoder().encode(archive);
+      final digest = sha256.convert(bytes).toString();
+      final partial = File(
+        '${directory.path}${Platform.pathSeparator}release-77.zip.part',
+      );
+      await partial.writeAsBytes(bytes);
+
+      final phases = <String>[];
+      final downloader = FiasArchiveDownloader(
+        catalog: _Catalog(),
+        storageDirectory: directory,
+        status: phases.add,
+        uriValidator: (_) {},
+        httpClientFactory: () {
+          throw StateError(
+            'Сеть не должна использоваться для целого локального ZIP.',
+          );
+        },
+      );
+      final release = FiasRelease(
+        id: 'release-77',
+        version: 'test',
+        publishedAt: DateTime.utc(2026, 12, 10),
+        downloadUri: Uri.https('fias.nalog.ru', '/release.zip'),
+        isDelta: false,
+      );
+
+      final package = await downloader.download(release);
+
+      expect(package.sha256, digest);
+      expect(package.byteLength, bytes.length);
+      expect(File(package.filePath).existsSync(), isTrue);
+      expect(partial.existsSync(), isFalse);
+      expect(
+        phases,
+        contains('Проверка целостности ZIP и CRC'),
+      );
+      expect(
+        phases,
+        contains('Проверка SHA-256 ранее скачанного архива'),
+      );
+      expect(
+        await FiasArchiveDownloader.findPartialDownloads(directory),
+        isEmpty,
+      );
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
 }

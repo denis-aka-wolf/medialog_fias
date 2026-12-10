@@ -1336,7 +1336,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             ),
             const SizedBox(height: 4),
             Text(
-              'Получено: ${_formatBytes(_received)}'
+              '${(_installPhase ?? '').startsWith('Проверка') ? 'Проверено' : 'Скачано'}: ${_formatBytes(_received)}'
               '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
               '${_total == null ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
             ),
@@ -1404,9 +1404,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             if (partialFull != null && !fullDownloaded) ...[
               const SizedBox(height: 6),
               Text(
-                'Частичная загрузка сохранена: ${_formatBytes(partialFull.receivedBytes)}'
-                '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
-                '${partialFull.canResume ? (partialFull.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново.'}',
+                partialFull.totalBytes != null &&
+                        partialFull.receivedBytes >= partialFull.totalBytes!
+                    ? 'Получен полный объём архива: ${_formatBytes(partialFull.receivedBytes)}. Файл ещё не прошёл проверку ZIP и SHA-256. При установке сначала проверим его локально, без повторного скачивания.'
+                    : 'Частичная загрузка сохранена: ${_formatBytes(partialFull.receivedBytes)}'
+                          '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
+                          '${partialFull.canResume ? (partialFull.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново, если файл окажется неполным.'}',
               ),
             ],
             if (fullLocal != null) ...[

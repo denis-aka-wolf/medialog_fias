@@ -66,7 +66,7 @@
 - наличие dbo.ID_VALUES и dbo.ids_get_method;
 - режим, возвращаемый dbo.ids_get_method (если функция доступна);
 - доступность определения dbo.up_get_id и наличие в нём UPDLOCK/ROWLOCK;
-- текущие строки ID_VALUES для кандидатных ключей ADR_OBLAST, ADR_REGION, ADR_GOROD, ADR_PLAN_ELEMENT, ADR_STREET.
+- текущие строки ID_VALUES для кандидатных ключей с именами ADR-таблиц и их PK-столбцов.
 
 В предоставленном структурном дампе процедура dbo.up_get_id получает @KeyName, @Shift, @ID OUTPUT, начинает транзакцию, увеличивает ID_VALUES.LAST_VALUE под UPDLOCK, ROWLOCK, создаёт строку ключа при её отсутствии и возвращает первый выделенный ID. Это подтверждает наличие штатного атомарного механизма в структуре из дампа.
 

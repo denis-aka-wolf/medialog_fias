@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -15,7 +16,9 @@ void main() {
       'fias_archive_cache_',
     );
     try {
-      final bytes = [1, 2, 3, 4, 5, 6];
+      final archive = Archive()
+        ..addFile(ArchiveFile('cached.txt', 6, [1, 2, 3, 4, 5, 6]));
+      final bytes = ZipEncoder().encode(archive)!;
       final digest = sha256.convert(bytes).toString();
       final file = File(
         '${directory.path}${Platform.pathSeparator}release-42_'

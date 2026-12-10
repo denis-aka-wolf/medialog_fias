@@ -54,8 +54,8 @@ class AppSettings {
   /// workflow. The transition is tracked by [fiacCleanupPending].
   final bool useFiac;
 
-  /// Persisted safety marker. The application must clear FIAC_* before it
-  /// acknowledges this marker and may not use FIAC while it is true.
+  /// Persisted cleanup request while FIAC is disabled. Re-enabling FIAC
+  /// explicitly cancels the pending cleanup request.
   final bool fiacCleanupPending;
 
   /// Explicit one-time request to remove the obsolete dbo.KLADR dataset.
@@ -79,7 +79,7 @@ class AppSettings {
 
   final bool loadApartments;
 
-  bool get isFiacAvailable => useFiac && !fiacCleanupPending;
+  bool get isFiacAvailable => useFiac;
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
     sqlServer: json['sqlServer'] as String? ?? 'localhost',

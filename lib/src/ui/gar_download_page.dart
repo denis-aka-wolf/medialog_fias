@@ -413,6 +413,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         maxFileBytes: 100 * 1024 * 1024 * 1024,
         onProgress: (progress) {
           if (!mounted) return;
+          final previous = _processingProgress;
+          if (previous?.stage != progress.stage ||
+              previous?.filePath != progress.filePath) {
+            _logOperation(
+              '${progress.stage}${progress.filePath == null ? '' : ': ${progress.filePath}'}'
+              '${progress.fileIndex == null || progress.fileCount == null ? '' : ' (${progress.fileIndex}/${progress.fileCount})'}.',
+            );
+          }
           setState(() {
             _processingProgress = progress;
             _installPhase = progress.stage;

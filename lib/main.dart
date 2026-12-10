@@ -705,10 +705,14 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         setState(() => _adrMatchReport = report);
       }
     } catch (error) {
-      if (mounted) setState(() => _adrMatchError = error.toString());
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrMatchError = error.toString());
+      }
     } finally {
       garDatabase?.close();
-      if (mounted) setState(() => _adrMatchLoading = false);
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrMatchLoading = false);
+      }
     }
   }
 
@@ -879,7 +883,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                     if (match.samples.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text(
-                        'Примеры записей (до ${match.samples.length})',
+                        'Примеры записей (показано до 30 из ${match.samples.length})',
                         style: theme.textTheme.titleSmall,
                       ),
                       for (final item in match.samples.take(30))

@@ -255,9 +255,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       builder: (dialogContext) => AlertDialog(
         title: const Text('Установить полный выпуск ГАР?'),
         content: Text(
-          'Будет загружен полный архив ФНС, проверены XML и связи, '
-          'затем создана новая локальная SQLite-база. Предыдущая версия '
-          'сохранится в резервной копии. Таблицы ADR/FIAC в SQL Server '
+          'Будет использован уже скачанный архив выбранного выпуска, если он найден. '
+          'Иначе архив будет загружен из ФНС. Затем проверяются XML и связи, '
+          'создаётся новая локальная SQLite-база, а предыдущая версия '
+          'сохраняется в резервной копии. Таблицы ADR/FIAC в SQL Server '
           'Medialog эта операция не изменяет.\n\n'
           'Выпуск: ${fullRelease.version}\n'
           'VersionId: ${fullRelease.id}\n\n'
@@ -1461,7 +1462,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('Удалить полный ZIP'),
               ),
-            if (fullDownloaded && newerThanInstalled && !installedAtOrAfter) ...[
+            if (fullDownloaded && newerThanInstalled && !installedAtOrAfter && !newerFullAlreadyPresent) ...[
               const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release),
@@ -1605,11 +1606,16 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               FilledButton.tonalIcon(
                 onPressed:
                     _busy ||
+                        _localFullArchives.isNotEmpty ||
                         (!_hasNewerRelease && _partialFullDownloads.isEmpty)
                     ? null
                     : _installLatestRelease,
                 icon: const Icon(Icons.download_done),
-                label: const Text('Загрузить и установить'),
+                label: Text(
+                  _localFullArchives.isNotEmpty
+                      ? 'Сначала установите скачанный полный выпуск'
+                      : 'Загрузить и установить',
+                ),
               ),
             ],
           ),

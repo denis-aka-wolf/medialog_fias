@@ -271,6 +271,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
 
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
+    String? preparedDirectoryPath;
+    var importCompleted = false;
+    DownloadedPackage? installedPackage;
     setState(() {
       _installing = true;
       _error = null;
@@ -346,6 +349,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         },
       );
       final package = await downloader.download(latestFull);
+      installedPackage = package;
       _downloadControl = null;
       _downloadPaused = false;
       _logOperation(
@@ -356,9 +360,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
-        maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
       );
       final prepared = await processor.prepare(latestFull, package);
+      preparedDirectoryPath = prepared.directoryPath;
 
       _setInstallPhase('Структурная проверка XML');
       final structuralValidation = await processor.validate(prepared);
@@ -391,6 +395,22 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         validation: validation,
         dataDirectory: root,
       );
+      importCompleted = true;
+      final preparedDirectory = Directory(prepared.directoryPath);
+      if (await preparedDirectory.exists()) {
+        await preparedDirectory.delete(recursive: true);
+        _logOperation('Временные данные импорта удалены.');
+      }
+      final savedSettings = await _settings.load();
+      if (savedSettings.deleteArchivesAfterImport) {
+        final archive = File(package.filePath);
+        if (await archive.exists()) {
+          await archive.delete();
+          _logOperation('ZIP-архив удалён согласно настройке хранения.');
+        }
+      } else {
+        _logOperation('ZIP-архив сохранён согласно настройке хранения.');
+      }
       _logOperation('Новый классификатор установлен.');
       _logOperation('Версия: ${result.releaseVersion}.');
       _logOperation('Адресных объектов: ${result.addressObjectCount}.');
@@ -441,6 +461,18 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         });
       }
     } finally {
+      // If preparation succeeded but a later validation/import step failed,
+      // discard derived staging data. The original ZIP remains available for retry.
+      if (!importCompleted && preparedDirectoryPath != null) {
+        final preparedDirectory = Directory(preparedDirectoryPath);
+        if (await preparedDirectory.exists()) {
+          try {
+            await preparedDirectory.delete(recursive: true);
+          } catch (cleanupError) {
+            _logOperation('Не удалось очистить временные данные: $cleanupError');
+          }
+        }
+      }
       _downloadControl = null;
       _downloadPaused = false;
       final handle = lockHandle;

@@ -92,7 +92,10 @@ class AdrGarMatchReport {
 
 /// Matches GAR identity fields against a read-only snapshot of ADR_* rows.
 ///
-/// Only ISACTUAL=1 records are analyzed. GAR packages can contain historical\n/// versions with the same OBJECTGUID; those rows are counted separately and\n/// never mistaken for duplicate current objects.\n///\n/// A unique AOGUID match is an identity observation, not permission to update:
+/// Only ISACTUAL=1 records are analyzed. GAR packages can contain historical\n/// versions with the same OBJECTGUID; those rows are counted separately and
+/// never mistaken for duplicate current objects.
+///
+/// A unique AOGUID match is an identity observation, not permission to update:
 /// GAR LEVEL/TYPENAME to ADR table mapping and field conversion rules remain
 /// separately unverified. OBJECTID is deliberately candidate-only.
 class AdrGarMatchPlanner {
@@ -136,7 +139,7 @@ class AdrGarMatchPlanner {
         nonActualGarRecords++;
         continue;
       }
-      final guid = _normalizeGuid(record.objectGuid);
+      final guid = _normalizeGuid(record.objectGuid)!;
       final objectId = int.tryParse(record.objectId);
       final guidMatches = List<AdrExistingAddressRow>.unmodifiable(
         byGuid[guid] ?? const <AdrExistingAddressRow>[],

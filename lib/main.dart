@@ -699,7 +699,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         preflight: preflight,
         garObjects: GarClassifierRepository(
           garDatabase,
-        ).streamActualAddressObjects(),
+        ).streamAddressObjects(),
       );
       if (mounted && identical(db, _database)) {
         setState(() => _adrMatchReport = report);

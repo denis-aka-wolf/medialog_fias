@@ -124,6 +124,7 @@ void main() {
           expect(partial!.receivedBytes, greaterThan(0));
           expect(partial.receivedBytes, lessThan(bytes.length));
           expect(partial.totalBytes, bytes.length);
+          expect(partial.canResume, isTrue);
           expect(partial.remainingBytes, bytes.length - partial.receivedBytes);
 
           final progress = <(int, int?)>[];

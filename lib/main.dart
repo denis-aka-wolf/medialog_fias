@@ -1034,7 +1034,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   ),
                   const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: _adrClassificationCrosscheckLoading ||
+                    onPressed:
+                        _adrClassificationCrosscheckLoading ||
                             _adrPreflightLoading ||
                             _busy
                         ? null
@@ -1118,7 +1119,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                 ),
                                 subtitle: Text(
                                   'LEVEL справочника: '
-                                  '${dictionaryCandidate.levelMatches == null ? 'не указан' : dictionaryCandidate.levelMatches! ? 'совпадает' : 'не совпадает'}\n'
+                                  '${dictionaryCandidate.levelMatches == null
+                                      ? 'не указан'
+                                      : dictionaryCandidate.levelMatches!
+                                      ? 'совпадает'
+                                      : 'не совпадает'}\n'
                                   '${dictionaryCandidate.attributes.entries.map((entry) => '${entry.key}=${entry.value}').join(' · ')}',
                                 ),
                               ),
@@ -1163,11 +1168,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       style: TextStyle(fontSize: 12),
                     ),
                   ],
-                ],
-              ),
-            ),
-          ),
-
                 ],
               ),
             ),

@@ -7,10 +7,7 @@ import 'mssql_database.dart';
 
 /// Одно значение SOCR из конкретной таблицы ADR и число его употреблений.
 class AdrGarSocrValue {
-  const AdrGarSocrValue({
-    required this.value,
-    required this.rowCount,
-  });
+  const AdrGarSocrValue({required this.value, required this.rowCount});
 
   final String value;
   final int rowCount;
@@ -111,9 +108,8 @@ class AdrGarClassificationCrosscheckService {
       throw ArgumentError.value(sampleLimit, 'sampleLimit');
     }
 
-    final profile = GarClassificationProfileService(
-      garDatabase,
-    ).inspect(sampleLimit: sampleLimit);
+    final profile = GarClassificationProfileService(garDatabase)
+        .inspect(sampleLimit: sampleLimit);
     final releaseId = profile.releaseId;
     final dictionaryRows = _readAddressObjectTypes(releaseId);
     final socrTables = await _readSocrTables(preflight);
@@ -138,15 +134,12 @@ class AdrGarClassificationCrosscheckService {
     final args = releaseId == null
         ? <Object?>['addressObjectTypes']
         : <Object?>['addressObjectTypes', releaseId];
-    final rows = garDatabase.database.select(
-      '''
+    final rows = garDatabase.database.select('''
       SELECT attributes_json
       FROM gar_family_records
       WHERE $where
       ORDER BY source_path, row_number
-      ''',
-      args,
-    );
+      ''', args);
     final result = <Map<String, String>>[];
     for (final row in rows) {
       final decoded = jsonDecode(row['attributes_json'] as String);
@@ -164,8 +157,8 @@ class AdrGarClassificationCrosscheckService {
     AdrApplyPreflightReport preflight,
   ) async {
     final result = <AdrGarSocrTableSnapshot>[];
-    for (final tableName in AdrApplyPreflightService.addressTables.toList()
-      ..sort()) {
+    for (final tableName
+        in AdrApplyPreflightService.addressTables.toList()..sort()) {
       final table = preflight.tables[tableName];
       if (table == null || !table.exists) {
         result.add(
@@ -256,9 +249,7 @@ class AdrGarClassificationCandidatePlanner {
 
       final matchingTables = <String>[];
       for (final table in socrTables) {
-        if (normalizedType.isEmpty ||
-            !table.exists ||
-            !table.hasSocrColumn) {
+        if (normalizedType.isEmpty || !table.exists || !table.hasSocrColumn) {
           continue;
         }
         if (table.values.any(

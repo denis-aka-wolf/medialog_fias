@@ -168,12 +168,17 @@ void main() {
     final bytes = await _zipBytes();
     var requestCount = 0;
     final requests = <String?>[];
+    final ifRanges = <String?>[];
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       requestCount++;
       requests.add(request.headers.value(HttpHeaders.rangeHeader));
+      ifRanges.add(request.headers.value(HttpHeaders.ifRangeHeader));
       final response = request.response;
-      response.headers.set(HttpHeaders.etagHeader, '"same-file"');
+      response.headers.set(
+        HttpHeaders.etagHeader,
+        requestCount == 1 ? '"same-file"' : '"changed-file"',
+      );
       response.contentLength = bytes.length;
       if (requestCount == 1) {
         response.add(bytes.sublist(0, bytes.length ~/ 2));
@@ -202,6 +207,7 @@ void main() {
       );
       final package = await _downloader(directory).download(release);
       expect(requests, [null, startsWith('bytes=')]);
+      expect(ifRanges, [null, '"same-file"']);
       expect(requestCount, 2);
       expect(await File(package.filePath).readAsBytes(), bytes);
     } finally {
@@ -247,4 +253,42 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
+  test('отклоняет архив с несовпадающей SHA-256', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_bad_sha_');
+    final bytes = await _zipBytes();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      request.response.contentLength = bytes.length;
+      request.response.add(bytes);
+      await request.response.close();
+    });
+
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/wrong-sha.zip');
+      final release = _release(
+        id: 'wrong-sha-1',
+        uri: uri,
+        delta: false,
+        sha256: List<String>.filled(64, '0').join(),
+      );
+      await expectLater(
+        _downloader(directory).download(release),
+        throwsA(
+          isA<FiasArchiveDownloadException>().having(
+            (error) => error.message,
+            'message',
+            contains('SHA-256'),
+          ),
+        ),
+      );
+      expect(
+        await File(directory.path + '/wrong-sha-1.zip.part').exists(),
+        isFalse,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
 }

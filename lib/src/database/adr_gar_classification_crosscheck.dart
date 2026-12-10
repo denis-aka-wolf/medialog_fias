@@ -244,7 +244,7 @@ class AdrGarClassificationCandidatePlanner {
           final dictionaryLevel = attributes['LEVEL'];
           dictionaryCandidates.add(
             AdrGarDictionaryTypeCandidate(
-              attributes: Map.unmodifiable(attributes),
+              attributes: Map<String, String>.unmodifiable(attributes),
               matchingAttributeNames: matchingNames,
               levelMatches: dictionaryLevel == null
                   ? null
@@ -256,7 +256,11 @@ class AdrGarClassificationCandidatePlanner {
 
       final matchingTables = <String>[];
       for (final table in socrTables) {
-        if (!table.exists || !table.hasSocrColumn) continue;
+        if (normalizedType.isEmpty ||
+            !table.exists ||
+            !table.hasSocrColumn) {
+          continue;
+        }
         if (table.values.any(
           (value) => _normalize(value.value) == normalizedType,
         )) {

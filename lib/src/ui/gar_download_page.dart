@@ -1481,22 +1481,28 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             const SizedBox(height: 8),
             const Divider(),
             Text(
-              'Незавершённые загрузки',
+              'Сохранённые загрузки и архивы, ожидающие проверки',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             for (final partial in _partialFullDownloads.values) ...[
               const SizedBox(height: 4),
               Text('VersionId ${partial.releaseId}'),
               Text(
-                partial.totalBytes == null
-                    ? 'Скачано ${_formatBytes(partial.receivedBytes)}'
-                    : 'Скачано ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
+                partial.totalBytes != null &&
+                        partial.receivedBytes >= partial.totalBytes!
+                    ? 'Получено полностью: ${_formatBytes(partial.receivedBytes)}'
+                    : partial.totalBytes == null
+                    ? 'Получено: ${_formatBytes(partial.receivedBytes)}'
+                    : 'Получено: ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
                           ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
               ),
               Text(
-                partial.canResume
+                partial.totalBytes != null &&
+                        partial.receivedBytes >= partial.totalBytes!
+                    ? 'Полный объём получен. ZIP и SHA-256 будут проверены локально перед установкой.'
+                    : partial.canResume
                     ? 'Архив сохранён. Нажмите «Загрузить и установить», чтобы продолжить.'
-                    : 'Частичный архив сохранён, но сервер не предоставил валидатор для безопасного продолжения. Повторная загрузка начнётся сначала.',
+                    : 'Частичный архив сохранён, но сервер не предоставил валидатор для безопасного продолжения. Если файл неполный, повторная загрузка начнётся сначала.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -1514,9 +1520,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             ),
             const SizedBox(height: 4),
             Text(
-              _total == null
-                  ? _formatBytes(_received)
-                  : '${_formatBytes(_received)} из ${_formatBytes(_total!)} · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}',
+              '${(_installPhase ?? '').startsWith('Проверка') ? 'Проверено' : 'Скачано'}: ${_formatBytes(_received)}'
+              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
+              '${_total == null || (_installPhase ?? '').startsWith('Проверка') ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
             ),
           ],
           if (_installing && _downloadControl != null) ...[

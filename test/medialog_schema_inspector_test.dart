@@ -126,6 +126,32 @@ void main() {
       },
     );
 
+    test(
+      'поддерживает старую FIAC-схему без PARAMTYPES и полей OBJECTID',
+      () {
+        final actual = <String, Set<String>>{
+          for (final entry in MedialogSchemaInspector.requiredColumns.entries)
+            if (entry.key != 'ADR_PLAN_ELEMENT' &&
+                entry.key != 'FIAC_PARAMTYPES')
+              entry.key: {...entry.value},
+        };
+        actual['FIAC_ADDROBJ']!.remove('OBJECTID');
+        actual['FIAC_ADDROBJ']!.remove('PARENTOBJID');
+
+        final requiredTables = MedialogSchemaInspector.tablesFor(
+          includeFiac: true,
+          profile: MedialogSchemaProfile.legacy,
+        );
+        final missing = MedialogSchemaInspector.findMissingColumns(
+          actual,
+          profile: MedialogSchemaProfile.legacy,
+        );
+
+        expect(requiredTables, isNot(contains('FIAC_PARAMTYPES')));
+        expect(missing, isEmpty);
+      },
+    );
+
     test('FM_ADR не требует столбцов, так как таблица не изменяется', () {
       expect(
         MedialogSchemaInspector.requiredColumns.containsKey('FM_ADR'),

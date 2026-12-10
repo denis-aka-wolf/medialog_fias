@@ -342,9 +342,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
             ? responseEtag
             : lastModified;
         if (append &&
-            metadata?.validator != null &&
-            responseValidator != null &&
-            metadata!.validator != responseValidator) {
+            ((metadata?.validator != null &&
+                    responseValidator != null &&
+                    metadata!.validator != responseValidator) ||
+                (metadata?.totalBytes != null &&
+                    responseTotal != null &&
+                    metadata!.totalBytes != responseTotal))) {
           await response.drain<void>();
           offset = 0;
           received = 0;

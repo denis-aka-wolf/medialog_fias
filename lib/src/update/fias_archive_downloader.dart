@@ -235,8 +235,6 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     File metadataFile, {
     FiasDownloadControl? control,
   }) async {
-    final client = _httpClientFactory();
-    control?._attach(client);
     var uri = initialUri;
     var redirects = 0;
     var timedOut = false;
@@ -279,6 +277,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
 
     var received = offset;
     progress?.call(received, knownTotal);
+    final client = _httpClientFactory();
+    control?._attach(client);
     final deadline = Timer(timeout, () {
       timedOut = true;
       client.close(force: true);

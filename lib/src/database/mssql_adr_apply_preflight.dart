@@ -196,7 +196,7 @@ class AdrApplyPreflightReport {
     else if (unresolvedKeyAllocators.isNotEmpty)
       'Не подтверждён способ выдачи внутренних PK для новых строк: '
           '${unresolvedKeyAllocators.join(', ')}.',
-    if (idAllocator.procedureExists && !idAllocator.keyValuesReadable)
+    if (idAllocator.valuesTableExists && !idAllocator.keyValuesReadable)
       'Не удалось прочитать текущие значения ID_VALUES для ключей ADR_*.',
     if (externalReferences.isNotEmpty)
       'Обнаружены внешние ссылки на ADR_* (${externalReferences.length}); '

@@ -764,7 +764,8 @@ class MssqlAddressDataDiagnostics {
 
     final boundedBranches = branches
         .map(
-          (branch) => '''
+          (branch) =>
+              '''
             SELECT *
             FROM (
               SELECT TOP (${offset + limit}) *
@@ -833,11 +834,7 @@ class MssqlAddressDataDiagnostics {
     _validatePage(offset, limit);
     final columns = await _schemaColumns();
     if (!useFiac) {
-      return _loadWithoutFiac(
-        columns: columns,
-        offset: offset,
-        limit: limit,
-      );
+      return _loadWithoutFiac(columns: columns, offset: offset, limit: limit);
     }
     final fiacColumns = columns['FIAC_ADDROBJ'] ?? const <String>{};
     final fiacHasObjectId = fiacColumns.contains('OBJECTID');

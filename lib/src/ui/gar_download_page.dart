@@ -1634,7 +1634,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 child: FilledButton.icon(
                   onPressed: _busy
                       ? null
-                      : _latestRelease == null
+                      : _error != null || _latestRelease == null
                       ? _checkCatalog
                       : hasUpdate || !hasCurrent
                       ? _installLatestRelease
@@ -1655,8 +1655,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   label: Text(
                     checking
                         ? 'Проверяем...'
-                        : _latestRelease == null
-                        ? 'Проверить обновления'
+                        : _error != null || _latestRelease == null
+                        ? 'Повторить проверку'
                         : hasUpdate || !hasCurrent
                         ? 'Установить обновление'
                         : 'Проверить ещё раз',

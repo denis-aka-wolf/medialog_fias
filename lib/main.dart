@@ -541,6 +541,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _adrMatchLoading = false;
       _adrMatchReport = null;
       _adrMatchError = null;
+      _garClassificationProfile = null;
+      _garClassificationError = null;
+      _garClassificationLoading = false;
       _tableInventory = [];
       _inventoryError = null;
       _inventoryLoading = false;

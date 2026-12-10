@@ -252,7 +252,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (requestedOffset > 0) {
           request.headers.set(
             HttpHeaders.rangeHeader,
-            'bytes=${requestedOffset}-',
+            'bytes=$requestedOffset-',
           );
           final validator = metadata?.validator;
           if (validator != null) {

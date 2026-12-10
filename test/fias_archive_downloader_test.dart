@@ -275,7 +275,7 @@ void main() {
         request.response.statusCode = HttpStatus.partialContent;
         request.response.headers.set(
           HttpHeaders.contentRangeHeader,
-          'bytes $offset-\${bytes.length - 1}/\${bytes.length}',
+          'bytes $offset-${bytes.length - 1}/${bytes.length}',
         );
         request.response.contentLength = bytes.length - offset;
         request.response.add(bytes.sublist(offset));
@@ -283,7 +283,7 @@ void main() {
       }
     });
     try {
-      final uri = Uri.parse('http://127.0.0.1:\${server.port}/full.zip');
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/full.zip');
       final release = _release(
         id: 'pause-1',
         uri: uri,
@@ -307,14 +307,14 @@ void main() {
       expect(partials['pause-1'], isNotNull);
       expect(partials['pause-1']!.receivedBytes, greaterThan(0));
       expect(
-        await File('\${directory.path}/pause-1.zip.part.json').exists(),
+        await File('${directory.path}/pause-1.zip.part.json').exists(),
         isTrue,
       );
 
       final resumed = await _downloader(directory).download(release);
       expect(requestCount, 2);
       expect(ranges.first, isNull);
-      expect(ranges.last, 'bytes=\${partials['pause-1']!.receivedBytes}-');
+      expect(ranges.last, 'bytes=${partials['pause-1']!.receivedBytes}-');
       expect(await File(resumed.filePath).readAsBytes(), bytes);
     } finally {
       await server.close(force: true);

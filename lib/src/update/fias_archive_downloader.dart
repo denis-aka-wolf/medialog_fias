@@ -55,7 +55,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final cachedPackage = await _findCachedPackage(release);
     if (cachedPackage != null) return cachedPackage;
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final partialFile = File('${storageDirectory.path}${Platform.pathSeparator}${safeId}.zip.part');
+    final partialFile = File('${storageDirectory.path}${Platform.pathSeparator}$safeId.zip.part');
     final metadataFile = File('${partialFile.path}.json');
     try {
       final result = await _downloadToFile(release.downloadUri, partialFile, metadataFile);
@@ -188,7 +188,83 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         }
         if (append) {
           final contentRange = response.headers.value('content-range');
-          if (contentRange == null || !RegExp('^bytes $offset-[0-9]+/[0-9*]+$').hasMatch(contentRange)) {
+          if (contentRange == null || !RegExp(r'^bytes $offset-[0-9]+/[0-9*]+.hasMatch(contentRange)) {
+            await response.drain<void>();
+            throw const FiasArchiveDownloadException('Сервер вернул некорректный Content-Range; частичная загрузка сохранена.');
+          }
+        }
+        final etag = response.headers.value(HttpHeaders.etagHeader);
+        final lastModified = response.headers.value(HttpHeaders.lastModifiedHeader);
+        if (etag != null) {
+          savedEtag = etag;
+        } else if (lastModified != null) {
+          savedEtag = lastModified;
+        }
+        await metadataFile.writeAsString('$initialUri\n${savedEtag ?? ''}\n', flush: true);
+        final contentLength = response.contentLength;
+        if (contentLength > maxDownloadBytes || offset + contentLength > maxDownloadBytes) {
+          await response.drain<void>();
+          throw FiasArchiveDownloadException('Размер архива превышает лимит $maxDownloadBytes байт.');
+        }
+        final sink = target.openWrite(mode: append ? FileMode.append : FileMode.write);
+        try {
+          await for (final chunk in response.timeout(timeout)) {
+            received += chunk.length;
+            if (received > maxDownloadBytes) throw FiasArchiveDownloadException('Загружаемый архив превысил лимит $maxDownloadBytes байт.');
+            sink.add(chunk);
+            progress?.call(received, contentLength >= 0 ? offset + contentLength : null);
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
+        if (contentLength >= 0 && received != offset + contentLength) {
+          throw const FiasArchiveDownloadException('Соединение прервано: частичный файл сохранён. Повторная попытка продолжит загрузку.');
+        }
+        if (received == 0) throw const FiasArchiveDownloadException('Сервер вернул пустой архив.');
+        return _DownloadResult(received);
+      }
+    } on FiasArchiveDownloadException {
+      rethrow;
+    } on SocketException catch (error) {
+      if (timedOut) throw const FiasArchiveDownloadException('Истекло время ожидания. Частичный файл сохранён.');
+      throw FiasArchiveDownloadException('Ошибка сети: $error. Частичный файл сохранён.');
+    } on HttpException catch (error) {
+      throw FiasArchiveDownloadException('Ошибка HTTP: $error. Частичный файл сохранён.');
+    } on TimeoutException {
+      throw const FiasArchiveDownloadException('Истекло время ожидания сервера. Частичный файл сохранён.');
+    } finally {
+      deadline.cancel();
+      client.close(force: true);
+    }
+  }
+
+  static bool _isRedirect(int statusCode) =>
+      statusCode == HttpStatus.movedPermanently ||
+      statusCode == HttpStatus.found ||
+      statusCode == HttpStatus.seeOther ||
+      statusCode == HttpStatus.temporaryRedirect ||
+      statusCode == HttpStatus.permanentRedirect;
+
+  static void _validateUri(Uri uri) {
+    final host = uri.host.toLowerCase();
+    final officialHost = host == 'nalog.ru' || host.endsWith('.nalog.ru');
+    if (!uri.isAbsolute ||
+        uri.scheme.toLowerCase() != 'https' ||
+        !officialHost ||
+        uri.userInfo.isNotEmpty) {
+      throw const FiasArchiveDownloadException(
+        'Загрузка разрешена только по HTTPS с официального домена nalog.ru.',
+      );
+    }
+  }
+}
+
+class _DownloadResult {
+  const _DownloadResult(this.byteLength);
+  final int byteLength;
+}
+).hasMatch(contentRange)) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException('Сервер вернул некорректный Content-Range; частичная загрузка сохранена.');
           }

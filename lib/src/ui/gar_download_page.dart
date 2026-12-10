@@ -271,8 +271,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
 
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
-    _downloadControl = FiasDownloadControl();
-    _downloadPaused = false;
     setState(() {
       _installing = true;
       _error = null;
@@ -322,6 +320,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
 
+      _downloadControl = FiasDownloadControl();
+      _downloadPaused = false;
       _setInstallPhase('Загрузка полного архива ФНС');
       final downloader = FiasArchiveDownloader(
         catalog: catalog,

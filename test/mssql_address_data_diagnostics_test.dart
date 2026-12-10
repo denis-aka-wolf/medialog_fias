@@ -2,6 +2,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() {
+  group('FIAC candidate ORDER BY', () {
+    test('legacy schema produces a valid list without empty fragments', () {
+      final orderBy = buildFiacCandidateOrderBy(
+        hasParentObjectId: false,
+        hasObjectId: false,
+      );
+
+      expect(orderBy, contains('END DESC, f.AOID'));
+      expect(orderBy, isNot(contains(', ,')));
+      expect(orderBy, isNot(endsWith(',')));
+    });
+
+    test('modern schema adds parent and numeric object ordering', () {
+      final orderBy = buildFiacCandidateOrderBy(
+        hasParentObjectId: true,
+        hasObjectId: true,
+      );
+
+      expect(orderBy, contains('f.PARENTOBJID = p.context_objectid'));
+      expect(orderBy, contains('f.OBJECTID'));
+      expect(orderBy, isNot(contains(', ,')));
+      expect(orderBy, isNot(endsWith(',')));
+    });
+  });
+
   group('Address database diagnostics models', () {
     test('список диагностируемых таблиц содержит пять классификаторов', () {
       expect(addressClassifierTables.map((table) => table.name), [

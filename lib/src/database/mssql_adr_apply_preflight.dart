@@ -402,10 +402,17 @@ class AdrApplyPreflightService {
       allocatorRow['method_function_exists'],
     );
     final definition = allocatorRow['procedure_definition']?.toString();
-    final allocatorMethod = methodFunctionExists
-        ? await connection.queryScalar<int>('SELECT dbo.ids_get_method()')
-        : null;
-    var keyValuesReadable = !valuesTableExists;
+    int? allocatorMethod;
+    if (methodFunctionExists) {
+      try {
+        allocatorMethod = await connection.queryScalar<int>(
+          'SELECT dbo.ids_get_method()',
+        );
+      } catch (_) {
+        allocatorMethod = null;
+      }
+    }
+    var keyValuesReadable = false;
     final keyValues = <String, int>{};
     if (valuesTableExists) {
       try {

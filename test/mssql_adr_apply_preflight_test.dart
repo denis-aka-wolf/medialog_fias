@@ -21,6 +21,22 @@ void main() {
       expect(allocator.allocatorMethod, 1);
     });
 
+    test('does not accept an alternative allocator mode as ID_VALUES', () {
+      const allocator = AdrIdAllocatorSnapshot(
+        procedureExists: true,
+        valuesTableExists: true,
+        methodFunctionExists: true,
+        allocatorMethod: 2,
+        procedureDefinitionAvailable: true,
+        usesUpdateLock: true,
+        usesRowLock: true,
+        keyValuesReadable: true,
+        keyValues: {'ADR_GOROD': 120},
+      );
+
+      expect(allocator.hasObservedIdValuesLockingContract, isFalse);
+    });
+
     test('does not confirm allocator when locking contract is incomplete', () {
       const allocator = AdrIdAllocatorSnapshot(
         procedureExists: true,

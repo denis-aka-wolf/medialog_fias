@@ -122,9 +122,12 @@ class AdrApplyPreflightReport {
         if (!trigger.isDisabled) '${table.name}.${trigger.name}',
   ];
 
-  bool get canUpdateMatchedRows =>
+  bool get hasPrimaryKeyStructure =>
       missingTables.isEmpty &&
       tables.values.every((table) => table.primaryKeyColumns.isNotEmpty);
+
+  /// No write path is enabled by this read-only inventory.
+  bool get canUpdateMatchedRows => false;
 
   bool get canInsertNewRows => false;
 

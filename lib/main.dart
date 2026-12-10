@@ -58,6 +58,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _adrPreflightLoading = false;
   AdrApplyPreflightReport? _adrPreflight;
   String? _adrPreflightError;
+  bool _adrMatchLoading = false;
+  AdrGarMatchReport? _adrMatchReport;
+  String? _adrMatchError;
   List<DatabaseBackupInfo> _databaseBackups = [];
   List<File> _sqlBackups = [];
   String? _backupsError;
@@ -544,6 +547,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _adrPreflight = null;
       _adrPreflightError = null;
       _adrPreflightLoading = false;
+      _adrMatchLoading = false;
+      _adrMatchReport = null;
+      _adrMatchError = null;
       _tableInventory = [];
       _inventoryError = null;
       _inventoryLoading = false;
@@ -655,6 +661,64 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
+  Future<void> _buildAdrGarMatchPreview() async {
+    final db = _database;
+    final preflight = _adrPreflight;
+    if (db == null ||
+        !db.isConnected ||
+        preflight == null ||
+        _adrMatchLoading) {
+      return;
+    }
+    setState(() {
+      _adrMatchLoading = true;
+      _adrMatchError = null;
+      _adrMatchReport = null;
+    });
+
+    GarDatabase? garDatabase;
+    try {
+      if (preflight.missingTables.isNotEmpty) {
+        throw StateError(
+          'Сначала устраните отсутствие таблиц ADR: '
+          '${preflight.missingTables.join(', ')}.',
+        );
+      }
+      final dataDirectory = await _settingsService.dataDirectory;
+      garDatabase = GarDatabase.openInDataDirectory(dataDirectory);
+      if (garDatabase.addressObjectCount == 0) {
+        throw StateError(
+          'Локальный классификатор ГАР пуст. Сначала загрузите и '
+          'подготовьте выпуск ГАР на вкладке «Загрузка ГАР».',
+        );
+      }
+
+      final report = await MssqlAdrGarMatchService(db).analyze(
+        preflight: preflight,
+        garObjects: GarClassifierRepository(
+          garDatabase,
+        ).streamActualAddressObjects(),
+      );
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrMatchReport = report);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _adrMatchError = error.toString());
+    } finally {
+      garDatabase?.close();
+      if (mounted) setState(() => _adrMatchLoading = false);
+    }
+  }
+
+  String _adrMatchStatusLabel(AdrGarMatchStatus status) => switch (status) {
+    AdrGarMatchStatus.uniqueGuid => 'Единственный AOGUID',
+    AdrGarMatchStatus.ambiguousGuid => 'Неоднозначный AOGUID',
+    AdrGarMatchStatus.objectIdCandidate => 'Кандидат по OBJECTID',
+    AdrGarMatchStatus.identityConflict => 'Конфликт идентификаторов',
+    AdrGarMatchStatus.unmatched => 'Не найдено',
+    AdrGarMatchStatus.duplicateSourceGuid => 'Повтор GUID в ГАР',
+  };
+
   Widget _adrApplyPreflightTab() {
     final theme = Theme.of(context);
     final report = _adrPreflight;
@@ -714,6 +778,132 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   Text(
                     'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Сопоставление ГАР с текущими ADR_*',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Сверяет актуальные объекты локального ГАР с AOGUID и '
+                    'OBJECTID в ADR_*. Читает данные пакетами, не меняет SQL '
+                    'Server и не назначает таблицу по LEVEL автоматически.',
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _adrMatchLoading ||
+                            _adrPreflightLoading ||
+                            _busy ||
+                            report.missingTables.isNotEmpty
+                        ? null
+                        : _buildAdrGarMatchPreview,
+                    icon: _adrMatchLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.compare_arrows),
+                    label: const Text('Сформировать план сопоставления'),
+                  ),
+                  if (_adrMatchLoading) ...[
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 6),
+                    const Text('Чтение актуальных объектов ГАР и поиск в ADR_*…'),
+                  ],
+                  if (_adrMatchError != null)
+                    _queryError(_adrMatchError!, _buildAdrGarMatchPreview),
+                  if (_adrMatchReport case final match?) ...[
+                    const Divider(height: 24),
+                    Text(
+                      'Результат: ${_formatCount(match.totalGarObjects)} '
+                      'записей ГАР, из них исторических пропущено '
+                      '${_formatCount(match.nonActualGarRecords)}',
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _overviewMetric(
+                          'Единственный AOGUID',
+                          _formatCount(match.uniqueGuidMatches),
+                          Icons.link,
+                        ),
+                        _overviewMetric(
+                          'Неоднозначные AOGUID',
+                          _formatCount(match.ambiguousGuidMatches),
+                          Icons.warning_amber_outlined,
+                        ),
+                        _overviewMetric(
+                          'Кандидаты OBJECTID',
+                          _formatCount(match.objectIdCandidates),
+                          Icons.help_outline,
+                        ),
+                        _overviewMetric(
+                          'Конфликты ID',
+                          _formatCount(match.identityConflicts),
+                          Icons.error_outline,
+                        ),
+                        _overviewMetric(
+                          'Без совпадений',
+                          _formatCount(match.unmatched),
+                          Icons.link_off,
+                        ),
+                        _overviewMetric(
+                          'Повторы GUID в ГАР',
+                          _formatCount(match.duplicateSourceGuidOccurrences),
+                          Icons.copy_all,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Совпадение по AOGUID пока подтверждает только внешний '
+                      'идентификатор. Оно не означает, что поля можно обновлять: '
+                      'правила LEVEL/TYPENAME и связи ещё проверяются.',
+                    ),
+                    if (match.samples.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Примеры записей (до ${match.samples.length})',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      for (final item in match.samples.take(30))
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            item.status == AdrGarMatchStatus.uniqueGuid
+                                ? Icons.link
+                                : item.status ==
+                                      AdrGarMatchStatus.unmatched
+                                ? Icons.link_off
+                                : Icons.warning_amber_outlined,
+                          ),
+                          title: Text(
+                            '${item.name} · ${item.typeName} · LEVEL ${item.level}',
+                          ),
+                          subtitle: Text(
+                            '${_adrMatchStatusLabel(item.status)}'
+                            '${item.guidMatches.isNotEmpty ? ' · ${item.guidMatches.first.tableName} ID ${item.guidMatches.first.recordId}' : ''}'
+                            '\n${item.explanation}',
+                          ),
+                          isThreeLine: true,
+                        ),
+                    ],
+                  ],
                 ],
               ),
             ),

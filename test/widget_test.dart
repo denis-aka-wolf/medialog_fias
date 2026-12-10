@@ -49,12 +49,6 @@ void main() {
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Загрузить и установить'), findsOneWidget);
     expect(
-      find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
-      ),
-      findsNWidgets(2),
-    );
-    expect(
       find.textContaining(
         'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.',
       ),
@@ -66,6 +60,14 @@ void main() {
     await tester.drag(find.byType(ListView).last, const Offset(0, -650));
     await tester.pumpAndSettle();
     expect(find.text('Автоматическое обновление'), findsOneWidget);
+    await tester.ensureVisible(find.text('Время запуска'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
+      ),
+      findsNWidgets(2),
+    );
 
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();

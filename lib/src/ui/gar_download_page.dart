@@ -271,7 +271,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Загрузить и установить'),
+            child: const Text('Установить выпуск'),
           ),
         ],
       ),
@@ -1464,6 +1464,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('Удалить полный ZIP'),
               ),
+            if (newerFullAlreadyPresent) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Существует скачанный полный архив более нового выпуска (VersionId $newestLocalFullId). Этот выпуск устанавливать не нужно.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (fullDownloaded && newerThanInstalled && !installedAtOrAfter && !newerFullAlreadyPresent) ...[
               const SizedBox(height: 8),
               FilledButton.icon(

@@ -783,7 +783,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   ),
                   Text('Активных триггеров: ${report.enabledTriggers.length}'),
                   Text(
-                    'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',
+                    'PK без подтверждённого KEY_NAME генератора: ${report.unresolvedKeyAllocators.length}',
                   ),
                   const SizedBox(height: 10),
                   Text(

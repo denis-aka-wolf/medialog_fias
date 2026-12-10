@@ -101,6 +101,7 @@ class AdrIdAllocatorSnapshot {
   final bool procedureExists;
   final bool valuesTableExists;
   final bool methodFunctionExists;
+
   /// 1 = ID_VALUES, 2 = IDENTITY, 3 = SEQUENCES, null = unknown.
   final int? allocatorMethod;
   final bool procedureDefinitionAvailable;
@@ -194,7 +195,8 @@ class AdrApplyPreflightReport {
       'В базе обнаружена штатная процедура dbo.up_get_id и её контракт '
           'блокировки ID_VALUES (UPDLOCK/ROWLOCK). Это ещё не подтверждает '
           'KEY_NAME для каждой ADR-таблицы и не разрешает вставки.',
-    else if (unresolvedKeyAllocators.isNotEmpty)
+    if (!idAllocator.hasObservedIdValuesLockingContract &&
+        unresolvedKeyAllocators.isNotEmpty)
       'Не подтверждён способ выдачи внутренних PK для новых строк: '
           '${unresolvedKeyAllocators.join(', ')}.',
     if (idAllocator.valuesTableExists && !idAllocator.keyValuesReadable)

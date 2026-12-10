@@ -804,7 +804,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   ),
                   Text(
                     'Найденные ключи ID_VALUES для ADR: '
-                    '${!report.idAllocator.valuesTableExists ? 'таблица отсутствует' : !report.idAllocator.keyValuesReadable ? 'нет доступа к чтению' : report.idAllocator.keyValues.isEmpty ? 'ключи не найдены' : report.idAllocator.keyValues.entries.map((entry) => '${entry.key} = ${entry.value}').join('; ')}',
+                    '${!report.idAllocator.valuesTableExists
+                        ? 'таблица отсутствует'
+                        : !report.idAllocator.keyValuesReadable
+                        ? 'нет доступа к чтению'
+                        : report.idAllocator.keyValues.isEmpty
+                        ? 'ключи не найдены'
+                        : report.idAllocator.keyValues.entries.map((entry) => '${entry.key} = ${entry.value}').join('; ')}',
                   ),
                   const Text(
                     'Проверка только читает настройки генератора. '
@@ -2970,9 +2976,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
 }
 
 class _ApplicationSettingsDialog extends StatefulWidget {
-  const _ApplicationSettingsDialog({
-    required this.initialSettings,
-  });
+  const _ApplicationSettingsDialog({required this.initialSettings});
 
   final AppSettings initialSettings;
 

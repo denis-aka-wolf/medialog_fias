@@ -256,10 +256,7 @@ void main() {
       expect(report.canInsertNewRows, isFalse);
       expect(report.canUpdateMatchedRows, isFalse);
       expect(report.canDeleteRows, isFalse);
-      expect(
-        report.safetyNotes.join(' '),
-        contains('не разрешает вставки'),
-      );
+      expect(report.safetyNotes.join(' '), contains('не разрешает вставки'));
     });
 
     test('never authorizes update, insert or delete from preflight alone', () {

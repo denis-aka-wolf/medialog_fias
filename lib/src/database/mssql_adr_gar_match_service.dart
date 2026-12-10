@@ -250,6 +250,5 @@ class MssqlAdrGarMatchService {
   static int? _nullableInt(Object? value) =>
       value == null ? null : _intValue(value);
 
-  static String? _nullableString(Object? value) =>
-      value?.toString();
+  static String? _nullableString(Object? value) => value?.toString();
 }

@@ -195,8 +195,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         xmlFiles++;
         final portablePath = relativePath.replaceAll('\\', '/');
-        final sourceHash =
-            (await sha256.bind(temporaryFile.openRead()).first).toString();
+        final sourceHash = (await sha256.bind(temporaryFile.openRead()).first)
+            .toString();
         final inspection = await _stageXmlFile(
           temporaryFile,
           workDirectory,
@@ -362,14 +362,22 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         prepared.recordFiles.length != inspectedXmlFiles.length ||
         !prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
         prepared.recordFileSha256.length != inspectedXmlFiles.length ||
-        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles) ||
+        !prepared.recordFileSha256.keys.toSet().containsAll(
+          inspectedXmlFiles,
+        ) ||
         prepared.sourceFileByteSizes.length != inspectedXmlFiles.length ||
-        !prepared.sourceFileByteSizes.keys.toSet().containsAll(inspectedXmlFiles) ||
+        !prepared.sourceFileByteSizes.keys.toSet().containsAll(
+          inspectedXmlFiles,
+        ) ||
         prepared.sourceFileSha256.length != inspectedXmlFiles.length ||
-        !prepared.sourceFileSha256.keys.toSet().containsAll(inspectedXmlFiles)) {
+        !prepared.sourceFileSha256.keys.toSet().containsAll(
+          inspectedXmlFiles,
+        )) {
       return const ImportValidation(
         isValid: false,
-        errors: ['Набор метаданных подготовленных XML-файлов неполон или изменён.'],
+        errors: [
+          'Набор метаданных подготовленных XML-файлов неполон или изменён.',
+        ],
       );
     }
 
@@ -453,8 +461,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       isValid: true,
       errors: const [],
       warnings: [
-        if (prepared.archiveVersion == null)
-          'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
+        if (prepared.archiveVersion == null) 'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
         if (prepared.archiveVersion != null &&
             !prepared.archiveVersion!.hasSameDateAs(
               prepared.release.publishedAt,
@@ -529,4 +536,3 @@ class _SingleXmlInspection {
   final String rootName;
   final String recordName;
 }
-

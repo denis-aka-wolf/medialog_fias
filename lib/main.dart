@@ -3711,9 +3711,8 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _deleteArchivesAfterImport,
-              onChanged: (value) => setState(
-                () => _deleteArchivesAfterImport = value ?? false,
-              ),
+              onChanged: (value) =>
+                  setState(() => _deleteArchivesAfterImport = value ?? false),
               title: const Text('Удалять ZIP-архив после успешной загрузки'),
               subtitle: const Text(
                 'Архив удаляется только после импорта и проверки SQLite. '

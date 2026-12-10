@@ -400,7 +400,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           await preparedDirectory.delete(recursive: true);
           _logOperation('Временные данные импорта удалены.');
         } catch (cleanupError) {
-          _logOperation('Предупреждение: не удалось удалить staging: $cleanupError');
+          _logOperation(
+            'Предупреждение: не удалось удалить staging: $cleanupError',
+          );
         }
       }
       try {
@@ -415,7 +417,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           _logOperation('ZIP-архив сохранён согласно настройке хранения.');
         }
       } catch (cleanupError) {
-        _logOperation('Предупреждение: не удалось применить очистку ZIP: $cleanupError');
+        _logOperation(
+          'Предупреждение: не удалось применить очистку ZIP: $cleanupError',
+        );
       }
       _logOperation('Новый классификатор установлен.');
       _logOperation('Версия: ${result.releaseVersion}.');
@@ -475,7 +479,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           try {
             await preparedDirectory.delete(recursive: true);
           } catch (cleanupError) {
-            _logOperation('Не удалось очистить временные данные: $cleanupError');
+            _logOperation(
+              'Не удалось очистить временные данные: $cleanupError',
+            );
           }
         }
       }

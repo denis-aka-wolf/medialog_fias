@@ -84,6 +84,41 @@ class AdrApplyForeignKeySnapshot {
       AdrApplyPreflightService.addressTables.contains(parentTable);
 }
 
+/// Read-only inspection of Medialog's internal integer-key allocator.
+class AdrIdAllocatorSnapshot {
+  const AdrIdAllocatorSnapshot({
+    required this.procedureExists,
+    required this.valuesTableExists,
+    required this.methodFunctionExists,
+    required this.allocatorMethod,
+    required this.procedureDefinitionAvailable,
+    required this.usesUpdateLock,
+    required this.usesRowLock,
+    required this.keyValuesReadable,
+    required this.keyValues,
+  });
+
+  final bool procedureExists;
+  final bool valuesTableExists;
+  final bool methodFunctionExists;
+  /// 1 = ID_VALUES, 2 = IDENTITY, 3 = SEQUENCES, null = unknown.
+  final int? allocatorMethod;
+  final bool procedureDefinitionAvailable;
+  final bool usesUpdateLock;
+  final bool usesRowLock;
+  final bool keyValuesReadable;
+  final Map<String, int> keyValues;
+
+  bool get hasObservedIdValuesLockingContract =>
+      procedureExists &&
+      valuesTableExists &&
+      procedureDefinitionAvailable &&
+      usesUpdateLock &&
+      usesRowLock;
+
+  List<String> get knownAdrKeys => keyValues.keys.toList(growable: false);
+}
+
 /// A conservative preflight report. It deliberately does not authorize writes.
 class AdrApplyPreflightReport {
   const AdrApplyPreflightReport({
@@ -91,12 +126,24 @@ class AdrApplyPreflightReport {
     required this.profile,
     required this.tables,
     required this.foreignKeys,
+    this.idAllocator = const AdrIdAllocatorSnapshot(
+      procedureExists: false,
+      valuesTableExists: false,
+      methodFunctionExists: false,
+      allocatorMethod: null,
+      procedureDefinitionAvailable: false,
+      usesUpdateLock: false,
+      usesRowLock: false,
+      keyValuesReadable: false,
+      keyValues: <String, int>{},
+    ),
   });
 
   final String databaseName;
   final MedialogSchemaProfile profile;
   final Map<String, AdrApplyTableSnapshot> tables;
   final List<AdrApplyForeignKeySnapshot> foreignKeys;
+  final AdrIdAllocatorSnapshot idAllocator;
 
   List<AdrApplyForeignKeySnapshot> get externalReferences => foreignKeys
       .where(
@@ -142,9 +189,15 @@ class AdrApplyPreflightReport {
   bool get canDeleteRows => false;
 
   List<String> get safetyNotes => [
-    if (unresolvedKeyAllocators.isNotEmpty)
+    if (idAllocator.hasObservedIdValuesLockingContract)
+      'В базе обнаружена штатная процедура dbo.up_get_id и её контракт '
+          'блокировки ID_VALUES (UPDLOCK/ROWLOCK). Это ещё не подтверждает '
+          'KEY_NAME для каждой ADR-таблицы и не разрешает вставки.',
+    else if (unresolvedKeyAllocators.isNotEmpty)
       'Не подтверждён способ выдачи внутренних PK для новых строк: '
           '${unresolvedKeyAllocators.join(', ')}.',
+    if (idAllocator.procedureExists && !idAllocator.keyValuesReadable)
+      'Не удалось прочитать текущие значения ID_VALUES для ключей ADR_*.',
     if (externalReferences.isNotEmpty)
       'Обнаружены внешние ссылки на ADR_* (${externalReferences.length}); '
           'физическое удаление адресных строк запрещено.',
@@ -328,6 +381,66 @@ class AdrApplyPreflightService {
         )
         .toList(growable: false);
 
+    // Inspect the native Medialog ID allocator without invoking it. Calling
+    // dbo.up_get_id would consume identifiers, so this preflight only reads
+    // catalog metadata and existing ID_VALUES rows.
+    final allocatorMetadata = await connection.queryRows('''
+      SELECT
+        CASE WHEN OBJECT_ID('dbo.up_get_id', 'P') IS NULL THEN 0 ELSE 1 END
+          AS procedure_exists,
+        CASE WHEN OBJECT_ID('dbo.ID_VALUES', 'U') IS NULL THEN 0 ELSE 1 END
+          AS values_table_exists,
+        CASE WHEN OBJECT_ID('dbo.ids_get_method', 'FN') IS NULL THEN 0 ELSE 1 END
+          AS method_function_exists,
+        OBJECT_DEFINITION(OBJECT_ID('dbo.up_get_id', 'P'))
+          AS procedure_definition
+    ''');
+    final allocatorRow = allocatorMetadata.single;
+    final procedureExists = _asBool(allocatorRow['procedure_exists']);
+    final valuesTableExists = _asBool(allocatorRow['values_table_exists']);
+    final methodFunctionExists = _asBool(
+      allocatorRow['method_function_exists'],
+    );
+    final definition = allocatorRow['procedure_definition']?.toString();
+    final allocatorMethod = methodFunctionExists
+        ? await connection.queryScalar<int>('SELECT dbo.ids_get_method()')
+        : null;
+    var keyValuesReadable = !valuesTableExists;
+    final keyValues = <String, int>{};
+    if (valuesTableExists) {
+      try {
+        final keyRows = await connection.queryRows('''
+          SELECT KEY_NAME, LAST_VALUE
+          FROM dbo.ID_VALUES
+          WHERE KEY_NAME IN (
+            'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+            'ADR_PLAN_ELEMENT', 'ADR_STREET'
+          )
+        ''');
+        for (final row in keyRows) {
+          final key = row['KEY_NAME']?.toString().trim();
+          final value = row['LAST_VALUE'];
+          if (key != null && key.isNotEmpty && value is num) {
+            keyValues[key.toUpperCase()] = value.toInt();
+          }
+        }
+        keyValuesReadable = true;
+      } catch (_) {
+        keyValuesReadable = false;
+      }
+    }
+    final idAllocator = AdrIdAllocatorSnapshot(
+      procedureExists: procedureExists,
+      valuesTableExists: valuesTableExists,
+      methodFunctionExists: methodFunctionExists,
+      allocatorMethod: allocatorMethod,
+      procedureDefinitionAvailable: definition != null && definition.isNotEmpty,
+      usesUpdateLock: definition?.toUpperCase().contains('UPDLOCK') ?? false,
+      usesRowLock: definition?.toUpperCase().contains('ROWLOCK') ?? false,
+      keyValuesReadable: keyValuesReadable,
+      keyValues: Map.unmodifiable(keyValues),
+    );
+
     final tables = <String, AdrApplyTableSnapshot>{};
     for (final name in selectedTables) {
       final exists = tableNames.contains(name);
@@ -382,6 +495,7 @@ class AdrApplyPreflightService {
       profile: profile,
       tables: tables,
       foreignKeys: foreignKeys,
+      idAllocator: idAllocator,
     );
   }
 

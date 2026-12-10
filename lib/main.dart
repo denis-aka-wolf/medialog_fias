@@ -297,7 +297,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         _legacySchema = schema.profile == MedialogSchemaProfile.legacy;
         _inventoryLoading = true;
         _duplicatesLoading = true;
-        _unmatchedLoading = saved.isFiacAvailable;
+        _unmatchedLoading = true;
         _tabs.index = 0;
         if (mounted) setState(() {});
         unawaited(_loadInitialDiagnostics(service));
@@ -461,7 +461,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _duplicatesLoaded = false;
       _unmatchedLoaded = false;
       _duplicatesLoading = true;
-      _unmatchedLoading = appSettings.isFiacAvailable;
+      _unmatchedLoading = true;
       _duplicatesError = null;
       _unmatchedError = null;
       _inventoryLoading = true;
@@ -1409,21 +1409,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   Widget _unmatchedTab() {
-    if (!_useFiac) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            _fiacCleanupPending
-                ? 'FIAC отключён. Его данные ещё не очищены, но приложение '
-                      'не использует их. Подтвердите очистку при подключении.'
-                : 'FIAC отключён и не используется. Чтобы анализировать '
-                      'несопоставленные адреса, включите FIAC в настройках.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
     final rows = _filteredUnmatched;
     return Column(
       children: [
@@ -1437,9 +1422,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             alignment: Alignment.centerLeft,
             child: Text(
               'Использования проверяются по RM_LINKS. Связи, не описанные '
-              'в метаданных Medialog, в этот подсчёт не входят. Удаление '
-              'допускается только после повторной проверки и если запись '
-              'по-прежнему не сопоставлена с ФИАС.',
+              'в метаданных Medialog, в этот подсчёт не входят. '
+              '${_useFiac ? 'Удаление допускается только если запись по-прежнему не сопоставлена с ФИАС.' : 'При отключённом FIAC отображаются записи без AOGUID; удаление повторно проверяет отсутствие AOGUID.'}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -1479,7 +1463,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                   label: Text(
                                     r.hasCandidate
                                         ? 'Есть кандидат'
-                                        : 'Совпадений нет',
+                                        : _useFiac
+                                        ? 'Совпадений нет'
+                                        : 'Нет AOGUID',
                                   ),
                                 ),
                               ],
@@ -1512,9 +1498,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                 '${r.matchReason ?? ''}',
                               ),
                             ] else
-                              const Text(
-                                'Кандидат не найден. Это не означает, что запись '
-                                'нужно удалять или изменять.',
+                              Text(
+                                _useFiac
+                                    ? 'Кандидат не найден. Это не означает, что запись нужно удалять или изменять.'
+                                    : 'FIAC отключён. Запись включена в список, потому что у неё не заполнен AOGUID. Автоматический подбор не выполняется.',
                               ),
                             const SizedBox(height: 8),
                             FutureBuilder<AddressDuplicateUsageSummary>(

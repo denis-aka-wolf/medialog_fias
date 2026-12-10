@@ -186,7 +186,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       GarArchiveVersion? archiveVersion;
       var xmlFiles = 0;
       final xmlEntryCount = archive.where((entry) {
-        final normalized = entry.name.replaceAll('\\\\', '/');
+        final normalized = entry.name.replaceAll('\\', '/');
         return p.extension(normalized).toLowerCase() == '.xml';
       }).length;
 

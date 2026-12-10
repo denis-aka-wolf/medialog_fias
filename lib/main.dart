@@ -56,7 +56,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _inventoryLoading = false;
   bool _busy = false;
   bool _useFiac = false;
-  bool _fiacCleanupPending = false;
   bool _legacySchema = false;
   String? _error;
   String? _duplicatesError;
@@ -293,7 +292,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         _duplicatesLoaded = false;
         _unmatchedLoaded = false;
         _useFiac = saved.isFiacAvailable;
-        _fiacCleanupPending = saved.fiacCleanupPending;
         _legacySchema = schema.profile == MedialogSchemaProfile.legacy;
         _inventoryLoading = true;
         _duplicatesLoading = true;
@@ -305,7 +303,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         if (mounted) {
           setState(() {
             _useFiac = saved.isFiacAvailable;
-            _fiacCleanupPending = saved.fiacCleanupPending;
           });
         }
       }
@@ -466,7 +463,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _unmatchedError = null;
       _inventoryLoading = true;
       _useFiac = appSettings.isFiacAvailable;
-      _fiacCleanupPending = appSettings.fiacCleanupPending;
       _legacySchema = schema.profile == MedialogSchemaProfile.legacy;
       _tabs.index = 0;
       _duplicateOffset = 0;

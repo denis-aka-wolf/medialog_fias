@@ -58,7 +58,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
 
   @override
   Future<DownloadedPackage> download(FiasRelease release) async {
-    _validateUri(release.downloadUri);
+    _uriValidator(release.downloadUri);
     await storageDirectory.create(recursive: true);
 
     final cachedPackage = await _findCachedPackage(release);
@@ -497,6 +497,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           filePath: entity.path,
           receivedBytes: bytes,
           totalBytes: metadata?.totalBytes,
+          canResume: metadata?.validator != null,
         );
       } on FileSystemException {
         // Файл мог исчезнуть во время сканирования.
@@ -505,6 +506,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           releaseId: releaseId,
           filePath: entity.path,
           receivedBytes: await entity.length(),
+          canResume: false,
         );
       }
     }
@@ -538,12 +540,14 @@ class FiasPartialDownload {
     required this.filePath,
     required this.receivedBytes,
     this.totalBytes,
+    this.canResume = false,
   });
 
   final String releaseId;
   final String filePath;
   final int receivedBytes;
   final int? totalBytes;
+  final bool canResume;
 
   int? get remainingBytes => totalBytes == null
       ? null

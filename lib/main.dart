@@ -804,7 +804,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   ),
                   Text(
                     'Найденные ключи ID_VALUES для ADR: '
-                    '${report.idAllocator.keyValues.isEmpty ? 'нет' : report.idAllocator.keyValues.entries.map((entry) => '${entry.key} = ${entry.value}').join('; ')}',
+                    '${!report.idAllocator.valuesTableExists ? 'таблица отсутствует' : !report.idAllocator.keyValuesReadable ? 'нет доступа к чтению' : report.idAllocator.keyValues.isEmpty ? 'ключи не найдены' : report.idAllocator.keyValues.entries.map((entry) => '${entry.key} = ${entry.value}').join('; ')}',
                   ),
                   const Text(
                     'Проверка только читает настройки генератора. '

@@ -77,6 +77,18 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     return ids.last.toString();
   }
 
+  String? get _pendingLocalFullReleaseId {
+    final installed = BigInt.tryParse(_currentReleaseId ?? '');
+    final pending = _localFullArchives.keys
+        .map((id) => (id: id, numeric: BigInt.tryParse(id)))
+        .where((entry) => entry.numeric != null &&
+            (installed == null || entry.numeric! > installed))
+        .toList();
+    if (pending.isEmpty) return null;
+    pending.sort((a, b) => a.numeric!.compareTo(b.numeric!));
+    return pending.last.id;
+  }
+
   bool get _hasNewerRelease {
     final latest = _latestRelease;
     if (latest == null) return false;
@@ -1021,7 +1033,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final requested = BigInt.tryParse(release.id);
     final newestLocal = BigInt.tryParse(_newestLocalFullReleaseId ?? '');
     if ((installed != null && requested != null && requested <= installed) ||
-        (_localFullArchives.isNotEmpty && !_localFullArchives.containsKey(release.id)) ||
+        (_pendingLocalFullReleaseId != null && !_localFullArchives.containsKey(release.id)) ||
         (newestLocal != null && requested != null && requested < newestLocal)) {
       setState(() => _error = 'Нельзя скачивать полный выпуск старее уже установленного или сохранённого локального выпуска.');
       return;
@@ -1290,7 +1302,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final releaseId = BigInt.tryParse(release.id);
     final installedAtOrAfter = currentId != null && releaseId != null && releaseId <= currentId;
     final newerFullAlreadyPresent = newestLocalFullId != null && releaseId != null && BigInt.parse(newestLocalFullId) > releaseId;
-    final anotherFullAlreadyPresent = _localFullArchives.isNotEmpty && fullLocal == null;
+    final anotherFullAlreadyPresent = _pendingLocalFullReleaseId != null && fullLocal == null;
     final newerThanInstalled = currentId == null || releaseId == null || releaseId > currentId;
     final partialDelta = _partialDeltaDownloads[release.id];
     final partialFull = _partialFullDownloads[release.id];
@@ -1622,13 +1634,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               FilledButton.tonalIcon(
                 onPressed:
                     _busy ||
-                        _localFullArchives.isNotEmpty ||
+                        _pendingLocalFullReleaseId != null ||
                         (!_hasNewerRelease && _partialFullDownloads.isEmpty)
                     ? null
                     : _installLatestRelease,
                 icon: const Icon(Icons.download_done),
                 label: Text(
-                  _localFullArchives.isNotEmpty
+                  _pendingLocalFullReleaseId != null
                       ? 'Сначала установите скачанный полный выпуск'
                       : 'Загрузить и установить',
                 ),

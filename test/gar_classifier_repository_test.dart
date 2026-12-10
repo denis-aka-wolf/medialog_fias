@@ -71,9 +71,10 @@ void main() {
     test('потоково читает только актуальные объекты ГАР', () async {
       repository
         ..upsertAddressObject(
-          GarAddressObjectRecord.parse(
-            _addressAttributes(name: 'Актуальный')..['ID'] = '10',
-          ),
+          GarAddressObjectRecord.parse({
+            ..._addressAttributes(name: 'Актуальный'),
+            'ID': '10',
+          }),
         )
         ..upsertAddressObject(
           GarAddressObjectRecord.parse({
@@ -84,7 +85,7 @@ void main() {
         );
 
       final records = await repository
-          .streamActualAddressObjects(pageSize: 1)
+          .streamAddressObjects(pageSize: 1, actualOnly: true)
           .toList();
 
       expect(records, hasLength(1));

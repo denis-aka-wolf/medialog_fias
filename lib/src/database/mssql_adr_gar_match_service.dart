@@ -72,6 +72,9 @@ class MssqlAdrGarMatchService {
       totals[AdrGarMatchStatus.objectIdCandidate] =
           totals[AdrGarMatchStatus.objectIdCandidate]! +
           report.objectIdCandidates;
+      totals[AdrGarMatchStatus.ambiguousObjectId] =
+          totals[AdrGarMatchStatus.ambiguousObjectId]! +
+          report.ambiguousObjectIdMatches;
       totals[AdrGarMatchStatus.identityConflict] =
           totals[AdrGarMatchStatus.identityConflict]! + report.identityConflicts;
       totals[AdrGarMatchStatus.unmatched] =
@@ -135,6 +138,7 @@ class MssqlAdrGarMatchService {
       uniqueGuidMatches: totals[AdrGarMatchStatus.uniqueGuid]!,
       ambiguousGuidMatches: totals[AdrGarMatchStatus.ambiguousGuid]!,
       objectIdCandidates: totals[AdrGarMatchStatus.objectIdCandidate]!,
+      ambiguousObjectIdMatches: totals[AdrGarMatchStatus.ambiguousObjectId]!,
       identityConflicts: totals[AdrGarMatchStatus.identityConflict]!,
       unmatched: totals[AdrGarMatchStatus.unmatched]!,
       duplicateSourceGuidOccurrences: duplicateSourceGuidOccurrences,

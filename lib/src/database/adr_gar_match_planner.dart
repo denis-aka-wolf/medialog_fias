@@ -25,6 +25,7 @@ enum AdrGarMatchStatus {
   uniqueGuid,
   ambiguousGuid,
   objectIdCandidate,
+  ambiguousObjectId,
   identityConflict,
   unmatched,
   duplicateSourceGuid,
@@ -66,6 +67,7 @@ class AdrGarMatchReport {
     required this.uniqueGuidMatches,
     required this.ambiguousGuidMatches,
     required this.objectIdCandidates,
+    required this.ambiguousObjectIdMatches,
     required this.identityConflicts,
     required this.unmatched,
     required this.duplicateSourceGuidOccurrences,
@@ -78,6 +80,7 @@ class AdrGarMatchReport {
   final int uniqueGuidMatches;
   final int ambiguousGuidMatches;
   final int objectIdCandidates;
+  final int ambiguousObjectIdMatches;
   final int identityConflicts;
   final int unmatched;
   final int duplicateSourceGuidOccurrences;
@@ -86,6 +89,7 @@ class AdrGarMatchReport {
 
   bool get hasIdentityProblems =>
       ambiguousGuidMatches > 0 ||
+      ambiguousObjectIdMatches > 0 ||
       identityConflicts > 0 ||
       duplicateSourceGuidOccurrences > 0;
 }
@@ -176,7 +180,11 @@ class AdrGarMatchPlanner {
         explanation =
             'Найдено одно совпадение AOGUID. Таблица и поля для обновления '
             'ещё должны быть подтверждены профилем классификации.';
-      } else if (objectIdMatches.isNotEmpty) {
+      } else if (objectIdMatches.length > 1) {
+        status = AdrGarMatchStatus.ambiguousObjectId;
+        explanation =
+            'AOGUID не найден; OBJECTID совпадает с несколькими строками ADR_*.';
+      } else if (objectIdMatches.length == 1) {
         status = AdrGarMatchStatus.objectIdCandidate;
         explanation =
             'AOGUID не найден; OBJECTID даёт только кандидата для ручной '
@@ -219,6 +227,7 @@ class AdrGarMatchPlanner {
       uniqueGuidMatches: counts[AdrGarMatchStatus.uniqueGuid]!,
       ambiguousGuidMatches: counts[AdrGarMatchStatus.ambiguousGuid]!,
       objectIdCandidates: counts[AdrGarMatchStatus.objectIdCandidate]!,
+      ambiguousObjectIdMatches: counts[AdrGarMatchStatus.ambiguousObjectId]!,
       identityConflicts: counts[AdrGarMatchStatus.identityConflict]!,
       unmatched: counts[AdrGarMatchStatus.unmatched]!,
       duplicateSourceGuidOccurrences: duplicateSourceGuidOccurrences,

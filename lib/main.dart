@@ -706,7 +706,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   Text(
                     'Профиль: ${report.profile == MedialogSchemaProfile.legacy ? 'старый' : 'текущий'}',
                   ),
-                  Text('Внешних ссылок на ADR_*: ${report.externalReferences.length}'),
+                  Text('Внешних FOREIGN KEY на ADR_*: ${report.externalReferences.length}'),
                   Text('Активных триггеров: ${report.enabledTriggers.length}'),
                   Text(
                     'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',

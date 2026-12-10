@@ -212,6 +212,17 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final length = await partialFile.length();
     if (length == 0 || length > maxDownloadBytes) return null;
 
+    if (await metadataFile.exists()) {
+      try {
+        final metadata = _DownloadMetadata.decode(
+          await metadataFile.readAsString(),
+        );
+        if (metadata.uri != release.downloadUri.toString()) return null;
+      } on Object {
+        return null;
+      }
+    }
+
     try {
       status?.call('Проверка целостности ZIP и CRC');
       await _verifyZip(partialFile);

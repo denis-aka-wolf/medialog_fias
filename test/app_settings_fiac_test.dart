@@ -170,10 +170,11 @@ void main() {
         await service.save(const AppSettings(useFiac: false));
         await service.save((await service.load()).copyWith(useFiac: true));
 
-      final settings = await service.load();
-      expect(settings.useFiac, isTrue);
-      expect(settings.fiacCleanupPending, isFalse);
-      expect(settings.isFiacAvailable, isTrue);
-    });
+        final settings = await service.load();
+        expect(settings.useFiac, isTrue);
+        expect(settings.fiacCleanupPending, isFalse);
+        expect(settings.isFiacAvailable, isTrue);
+      },
+    );
   });
 }

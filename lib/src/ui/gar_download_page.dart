@@ -92,15 +92,15 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   String? get _nextDeltaReleaseId {
     final installed = BigInt.tryParse(_currentReleaseId ?? '');
     if (installed == null) return null;
-    final candidates = _deltaReleases
-        .where((release) => release.deltaDownloadUri != null)
-        .where((release) {
-          final id = BigInt.tryParse(release.id);
-          return id != null && id > installed;
-        })
-        .toList()
+    final candidates = _deltaReleases.where((release) {
+      final id = BigInt.tryParse(release.id);
+      return id != null && id > installed;
+    }).toList()
       ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
-    return candidates.isEmpty ? null : candidates.first.id;
+    if (candidates.isEmpty || candidates.first.deltaDownloadUri == null) {
+      return null;
+    }
+    return candidates.first.id;
   }
 
   bool get _hasNewerRelease {

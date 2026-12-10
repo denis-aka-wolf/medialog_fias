@@ -228,7 +228,37 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         xmlFiles++;
         final portablePath = relativePath.replaceAll('\\', '/');
-        final sourceHash = (await sha256.bind(temporaryFile.openRead()).first)
+        _report(FiasPackageProgress(
+          stage: 'Контрольная сумма извлечённого XML',
+          filePath: portablePath,
+          fileIndex: xmlFiles,
+          fileCount: xmlEntryCount,
+          bytesProcessed: 0,
+          bytesTotal: entry.size,
+          message: 'Вычисление SHA-256 исходного XML.',
+        ));
+        var xmlHashBytes = 0;
+        var lastXmlHashReport = DateTime.fromMillisecondsSinceEpoch(0);
+        final sourceHash = (await sha256
+                .bind(temporaryFile.openRead().map((chunk) {
+                  xmlHashBytes += chunk.length;
+                  final now = DateTime.now();
+                  if (now.difference(lastXmlHashReport).inMilliseconds >= 500 ||
+                      xmlHashBytes >= entry.size) {
+                    lastXmlHashReport = now;
+                    _report(FiasPackageProgress(
+                      stage: 'Контрольная сумма извлечённого XML',
+                      filePath: portablePath,
+                      fileIndex: xmlFiles,
+                      fileCount: xmlEntryCount,
+                      bytesProcessed: xmlHashBytes,
+                      bytesTotal: entry.size,
+                      message: 'Хешировано ${xmlHashBytes} из ${entry.size} байт.',
+                    ));
+                  }
+                  return chunk;
+                }))
+                .first)
             .toString();
         final inspection = await _stageXmlFile(
           temporaryFile,

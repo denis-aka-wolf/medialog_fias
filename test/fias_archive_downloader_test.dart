@@ -136,8 +136,7 @@ void main() {
           throwsA(isA<FiasArchiveDownloadException>()),
         );
         expect(interruptionInjected, isTrue);
-        expect(phases, contains('Проверка целостности ZIP и CRC'));
-        expect(phases.last, 'Загрузка архива из сети');
+        expect(phases, ['Загрузка архива из сети']);
 
         final partials = await FiasArchiveDownloader.findPartialDownloads(
           directory,
@@ -441,7 +440,10 @@ void main() {
         status: phases.add,
         uriValidator: (_) {},
       ).download(release);
-      expect(phases, contains('Проверка SHA-256 архива'));
+      expect(
+        phases,
+        contains('Проверка SHA-256 ранее скачанного архива'),
+      );
       expect(phases, contains('Проверка целостности ZIP и CRC'));
       expect(File(package.filePath).existsSync(), isTrue);
       expect(

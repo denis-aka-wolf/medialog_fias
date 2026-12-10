@@ -59,12 +59,14 @@ void main() {
         final bytes = await _zipBytes();
         final splitAt = bytes.length ~/ 2;
         final requests = <String?>[];
+        final ifRanges = <String?>[];
         var requestCount = 0;
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         server.listen((request) async {
           requestCount++;
           final range = request.headers.value(HttpHeaders.rangeHeader);
           requests.add(range);
+          ifRanges.add(request.headers.value(HttpHeaders.ifRangeHeader));
           final response = request.response;
           response.headers.set(HttpHeaders.etagHeader, '"release-v1"');
 
@@ -143,6 +145,7 @@ void main() {
 
           expect(requests, hasLength(2));
           expect(requests.last, 'bytes=${partial.receivedBytes}-');
+          expect(ifRanges, [null, '"release-v1"']);
           expect(await File(package.filePath).readAsBytes(), bytes);
           expect(package.sha256, sha256.convert(bytes).toString());
           expect(progress.first.$1, partial.receivedBytes);

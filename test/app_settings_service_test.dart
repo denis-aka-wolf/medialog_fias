@@ -26,6 +26,7 @@ void main() {
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
     expect(settings.sqlAllowLegacyTlsLogin, isFalse);
+    expect(settings.deleteArchivesAfterImport, isFalse);
     expect(await service.hasSavedSettings, isFalse);
   });
 
@@ -56,6 +57,7 @@ void main() {
         sqlAllowLegacyTlsLogin: true,
         schedule: <String, Object?>{'enabled': true, 'hour': 3, 'minute': 45},
         dataDirectory: r'F:\Medialog\FiasData',
+        deleteArchivesAfterImport: true,
       );
 
       await service.save(settings);
@@ -77,6 +79,7 @@ void main() {
       expect(loaded.sqlAllowLegacyTlsLogin, isTrue);
       expect(loaded.schedule, settings.schedule);
       expect(loaded.dataDirectory, settings.dataDirectory);
+      expect(loaded.deleteArchivesAfterImport, isTrue);
 
       final rawJson = await File(
         '${directory.path}/${AppSettingsService.settingsFileName}',

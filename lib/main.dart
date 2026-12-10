@@ -55,6 +55,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _unmatchedLoading = false;
   bool _inventoryLoading = false;
   bool _backupsLoading = false;
+  bool _adrPreflightLoading = false;
+  AdrApplyPreflightReport? _adrPreflight;
+  String? _adrPreflightError;
   List<DatabaseBackupInfo> _databaseBackups = [];
   List<File> _sqlBackups = [];
   String? _backupsError;
@@ -80,7 +83,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _settingsService = widget.settingsService ?? AppSettingsService();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);
   }
@@ -95,6 +98,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _loadUnmatched(reset: true);
     } else if (_tabs.index == 3) {
       _refreshBackups();
+    } else if (_tabs.index == 4) {
+      _inspectAdrApplyPreflight();
     }
   }
 
@@ -628,6 +633,154 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
+  Future<void> _inspectAdrApplyPreflight() async {
+    final db = _database;
+    if (db == null || !db.isConnected || _adrPreflightLoading) return;
+    setState(() {
+      _adrPreflightLoading = true;
+      _adrPreflightError = null;
+    });
+    try {
+      final report = await AdrApplyPreflightService(db).inspect();
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrPreflight = report);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _adrPreflightError = error.toString());
+    } finally {
+      if (mounted) setState(() => _adrPreflightLoading = false);
+    }
+  }
+
+  Widget _adrApplyPreflightTab() {
+    final theme = Theme.of(context);
+    final report = _adrPreflight;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Предварительная проверка перед применением ГАР',
+          style: theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Проверка выполняет только SELECT: читает структуру ADR_*, первичные '
+          'ключи, триггеры, внешние ссылки и количество строк. Запись в базу '
+          'не выполняется.',
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            onPressed: _adrPreflightLoading || _busy
+                ? null
+                : _inspectAdrApplyPreflight,
+            icon: _adrPreflightLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.fact_check_outlined),
+            label: const Text('Проверить структуру ADR_*'),
+          ),
+        ),
+        if (_adrPreflightLoading) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (_adrPreflightError != null)
+          _queryError(_adrPreflightError!, _inspectAdrApplyPreflight),
+        if (report != null) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'База: ${report.databaseName}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    'Профиль: ${report.profile == MedialogSchemaProfile.legacy ? 'старый' : 'текущий'}',
+                  ),
+                  Text('Внешних ссылок на ADR_*: ${report.externalReferences.length}'),
+                  Text('Активных триггеров: ${report.enabledTriggers.length}'),
+                  Text(
+                    'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Таблицы', style: theme.textTheme.titleMedium),
+          for (final table in report.tables.values)
+            Card(
+              margin: const EdgeInsets.only(top: 6),
+              child: ListTile(
+                leading: Icon(
+                  report.missingTables.contains(table.name)
+                      ? Icons.error_outline
+                      : Icons.table_chart_outlined,
+                  color: report.missingTables.contains(table.name)
+                      ? theme.colorScheme.error
+                      : null,
+                ),
+                title: Text(table.name),
+                subtitle: Text(
+                  '${_formatCount(table.rowCount)} строк · '
+                  'PK: ${table.primaryKeyColumns.isEmpty ? 'не найден' : table.primaryKeyColumns.join(', ')} · '
+                  '${table.columns.length} столбцов · '
+                  '${table.triggers.length} триггеров',
+                ),
+              ),
+            ),
+          if (report.externalReferences.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Внешние ссылки на адресные строки', style: theme.textTheme.titleMedium),
+            for (final fk in report.externalReferences)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.link),
+                title: Text('${fk.childTable}.${fk.childColumn}'),
+                subtitle: Text(
+                  '→ ${fk.parentTable}.${fk.parentColumn} · ${fk.name}',
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
+          Text('Ограничения безопасности', style: theme.textTheme.titleMedium),
+          for (final note in report.safetyNotes)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.info_outline),
+              title: Text(note),
+            ),
+          Card(
+            color: theme.colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                'Применение пока заблокировано. Эта проверка не подтверждает '
+                'сопоставление ГАР и не разрешает UPDATE, INSERT или DELETE. '
+                'Новые внутренние ID и правила классификации ещё требуют '
+                'подтверждения.',
+                style: TextStyle(color: theme.colorScheme.onErrorContainer),
+              ),
+            ),
+          ),
+        ] else if (!_adrPreflightLoading && _adrPreflightError == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 20),
+            child: Text('Проверка ещё не выполнялась.'),
+          ),
+      ],
+    );
+  }
+
   Future<void> _createDatabaseBackup() async {
     final db = _database;
     if (db == null || _busy) return;
@@ -1158,6 +1311,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             Tab(icon: Icon(Icons.copy_all), text: 'Дубли'),
             Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
             Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
+            Tab(icon: Icon(Icons.fact_check_outlined), text: 'Подготовка ADR'),
           ],
         ),
       ),
@@ -1189,6 +1343,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       _duplicatesTab(),
                       _unmatchedTab(),
                       _backupsTab(),
+                      _adrApplyPreflightTab(),
                     ],
                   )
                 : _welcome(),

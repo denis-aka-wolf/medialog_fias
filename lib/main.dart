@@ -518,7 +518,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       await SqlSupportSchema(db).install();
       final backups = await MssqlBackupService(db).listBackups();
       final dataDirectory = await _settingsService.dataDirectory;
-      final directory = Directory('\${dataDirectory.path}\${Platform.pathSeparator}backups');
+      final directory = Directory('${dataDirectory.path}${Platform.pathSeparator}backups');
       final files = <File>[];
       if (await directory.exists()) {
         await for (final entity in directory.list(followLinks: false)) {
@@ -547,7 +547,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       if (mounted) {
         final rows = receipt.tableRowCounts.values.fold<int>(0, (a, b) => a + b);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Копия \${receipt.backupId} проверена: \${receipt.tableRowCounts.length} таблиц, \${_formatCount(rows)} строк.'),
+          content: Text('Копия ${receipt.backupId} проверена: ${receipt.tableRowCounts.length} таблиц, ${_formatCount(rows)} строк.'),
         ));
       }
     } catch (error) {
@@ -563,16 +563,16 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     setState(() { _busy = true; _backupsError = null; });
     try {
       final dataDirectory = await _settingsService.dataDirectory;
-      final directory = Directory('\${dataDirectory.path}\${Platform.pathSeparator}backups');
+      final directory = Directory('${dataDirectory.path}${Platform.pathSeparator}backups');
       await directory.create(recursive: true);
       final now = DateTime.now();
       String two(int v) => v.toString().padLeft(2, '0');
-      final name = 'medialog_backup_\${now.year}\${two(now.month)}\${two(now.day)}_\${two(now.hour)}\${two(now.minute)}\${two(now.second)}.sql';
-      final path = '\${directory.path}\${Platform.pathSeparator}$name';
+      final name = 'medialog_backup_${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}${two(now.second)}.sql';
+      final path = '${directory.path}${Platform.pathSeparator}$name';
       final receipt = await MssqlBackupService(db).exportSqlFile(path);
       await _refreshBackups();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('SQL-файл создан: \${receipt.tableCount} таблиц, \${_formatCount(receipt.rowCount)} строк, \${_formatStorageSize(receipt.byteLength)}.'),
+        content: Text('SQL-файл создан: ${receipt.tableCount} таблиц, ${_formatCount(receipt.rowCount)} строк, ${_formatStorageSize(receipt.byteLength)}.'),
       ));
     } catch (error) {
       if (mounted) setState(() => _backupsError = 'Не удалось создать SQL-файл: $error');
@@ -614,7 +614,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ListTile(
             leading: Icon(backup.status == 'VERIFIED' ? Icons.verified : Icons.warning),
             title: Text(backup.backupId),
-            subtitle: Text('\${backup.createdAt.toLocal()} · \${backup.status} · \${backup.tableCount} таблиц · \${_formatCount(backup.rowCount)} строк'),
+            subtitle: Text('${backup.createdAt.toLocal()} · ${backup.status} · ${backup.tableCount} таблиц · ${_formatCount(backup.rowCount)} строк'),
           ),
         const Divider(),
         Text('SQL-файлы', style: theme.textTheme.titleMedium),
@@ -623,7 +623,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ListTile(
             leading: const Icon(Icons.description),
             title: Text(file.uri.pathSegments.last),
-            subtitle: Text('\${file.lastModifiedSync()} · \${_formatStorageSize(file.lengthSync())}'),
+            subtitle: Text('${file.lastModifiedSync()} · ${_formatStorageSize(file.lengthSync())}'),
             trailing: IconButton(
               tooltip: 'Открыть файл в проводнике',
               icon: const Icon(Icons.folder_open),
@@ -636,7 +636,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         FutureBuilder<Directory>(
           future: _settingsService.dataDirectory,
           builder: (context, snapshot) => Text(
-            snapshot.hasData ? 'Каталог SQL-файлов: \${snapshot.data!.path}\${Platform.pathSeparator}backups' : 'Каталог резервных копий загружается…',
+            snapshot.hasData ? 'Каталог SQL-файлов: ${snapshot.data!.path}${Platform.pathSeparator}backups' : 'Каталог резервных копий загружается…',
             style: theme.textTheme.bodySmall,
           ),
         ),

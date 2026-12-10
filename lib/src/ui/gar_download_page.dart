@@ -89,6 +89,20 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     return pending.last.id;
   }
 
+  String? get _nextDeltaReleaseId {
+    final installed = BigInt.tryParse(_currentReleaseId ?? '');
+    if (installed == null) return null;
+    final candidates = _deltaReleases
+        .where((release) => release.deltaDownloadUri != null)
+        .where((release) {
+          final id = BigInt.tryParse(release.id);
+          return id != null && id > installed;
+        })
+        .toList()
+      ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    return candidates.isEmpty ? null : candidates.first.id;
+  }
+
   bool get _hasNewerRelease {
     final latest = _latestRelease;
     if (latest == null) return false;
@@ -1443,10 +1457,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               if (release.deltaDownloadUri != null &&
                   (local == null || local.bytes == 0))
                 FilledButton.tonalIcon(
-                  onPressed: _busy || _currentReleaseId == null ? null : () => _downloadDelta(release),
+                  onPressed: _busy || _currentReleaseId == null || release.id != _nextDeltaReleaseId ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
                   label: Text(
-                    partialDelta == null
+                    release.id != _nextDeltaReleaseId
+                        ? 'Сначала предыдущую дельту'
+                        : partialDelta == null
                         ? 'Скачать дельту'
                         : partialDelta.canResume
                         ? 'Продолжить загрузку'

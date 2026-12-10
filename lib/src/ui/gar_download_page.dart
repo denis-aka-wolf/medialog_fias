@@ -329,6 +329,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         timeout: const Duration(hours: 8),
         maxDownloadBytes: 100 * 1024 * 1024 * 1024,
         control: _downloadControl,
+        status: (phase) {
+          if (!mounted) return;
+          if (phase.startsWith('Проверка')) {
+            _downloadControl = null;
+            _downloadPaused = false;
+          }
+          _setInstallPhase(phase);
+        },
         progress: (received, total) {
           if (!mounted) return;
           setState(() {

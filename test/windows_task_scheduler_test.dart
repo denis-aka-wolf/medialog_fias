@@ -113,6 +113,18 @@ void main() {
       expect(runner.lastScript, contains('Рабочая база'));
     });
 
+    test('uses the selected daily time', () async {
+      await scheduler.register(
+        const WindowsTaskScheduleConfig(
+          executablePath: r'C:\worker.exe',
+          workingDirectory: r'C:\',
+          hour: 4,
+          minute: 45,
+        ),
+      );
+      expect(runner.lastScript, contains('Get-Date -Hour 4 -Minute 45 -Second 0'));
+    });
+
     test('registers for a selected user without storing a password', () async {
       const config = WindowsTaskScheduleConfig(
         executablePath: r'C:\worker.exe',

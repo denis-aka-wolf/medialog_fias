@@ -54,7 +54,7 @@ void main() {
         sqlEncrypt: true,
         sqlTrustServerCertificate: false,
         sqlAllowLegacyTlsLogin: true,
-        schedule: <String, Object?>{'enabled': true, 'hour': 3},
+        schedule: <String, Object?>{'enabled': true, 'hour': 3, 'minute': 45},
         dataDirectory: r'F:\Medialog\FiasData',
       );
 

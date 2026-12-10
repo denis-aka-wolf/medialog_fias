@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
-/// Настройка набора регионов для будущего регионального импорта ГАР.
+/// Настройка набора регионов для регионального импорта ГАР.
 class RegionSelectionPanel extends StatefulWidget {
   const RegionSelectionPanel({
     super.key,
@@ -109,9 +109,9 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
             value ?? true,
             widget.selectedRegionCodes,
           ),
-          title: const Text('Скачивать все регионы'),
+          title: const Text('Устанавливать все регионы'),
           subtitle: const Text(
-            'По умолчанию используется полный общероссийский набор ГАР.',
+            'Архив ФНС скачивается целиком. Здесь задаётся состав локального классификатора.',
           ),
           controlAffinity: ListTileControlAffinity.leading,
         ),
@@ -219,8 +219,9 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
           ),
         const SizedBox(height: 8),
         Text(
-          'Региональные настройки сохраняются отдельно от расписания. '
-          'Отбор данных по регионам будет включён в обработчик регионального импорта.',
+          'Архив ФНС всегда скачивается целиком. Выбор регионов будет ограничивать '
+          'состав данных при установке. Сейчас импортёр ещё устанавливает '
+          'полный общероссийский набор.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

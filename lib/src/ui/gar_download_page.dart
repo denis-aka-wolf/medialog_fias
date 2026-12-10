@@ -322,7 +322,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
 
-      _downloadControl = FiasDownloadControl();
+      final downloadControl = FiasDownloadControl();
+      _downloadControl = downloadControl;
       _downloadPaused = false;
       _setInstallPhase('Загрузка полного архива ФНС');
       final downloader = FiasArchiveDownloader(
@@ -330,11 +331,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         storageDirectory: Directory(p.join(root.path, 'full_downloads')),
         timeout: const Duration(hours: 8),
         maxDownloadBytes: 100 * 1024 * 1024 * 1024,
-        control: _downloadControl,
+        control: downloadControl,
         status: (phase) {
           if (!mounted) return;
           if (phase.startsWith('Проверка')) {
             _downloadControl = null;
+            _downloadPaused = false;
+          } else if (phase == 'Загрузка архива из сети') {
+            _downloadControl = downloadControl;
             _downloadPaused = false;
           }
           _setInstallPhase(phase);

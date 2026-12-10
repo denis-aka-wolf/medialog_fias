@@ -39,11 +39,13 @@ FiasRelease _release({
 FiasArchiveDownloader _downloader(
   Directory directory, {
   void Function(int, int?)? progress,
+  FiasDownloadControl? control,
 }) => FiasArchiveDownloader(
   catalog: _Catalog(),
   storageDirectory: directory,
   timeout: const Duration(seconds: 10),
   progress: progress,
+  control: control,
   uriValidator: (uri) {
     if (uri.scheme != 'http' || uri.host != '127.0.0.1') {
       throw const FiasArchiveDownloadException('Test URI rejected.');
@@ -239,6 +241,105 @@ void main() {
       expect(ifRanges, [null, '"same-file"']);
       expect(requestCount, 2);
       expect(await File(package.filePath).readAsBytes(), bytes);
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
+
+  test('пауза сохраняет частичный архив для последующего продолжения', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_pause_');
+    final bytes = await _zipBytes();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      request.response.bufferOutput = false;
+      request.response.headers.set(HttpHeaders.etagHeader, '"pause-v1"');
+      request.response.contentLength = bytes.length;
+      request.response.add(bytes.sublist(0, bytes.length ~/ 2));
+      await request.response.flush();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      try {
+        request.response.add(bytes.sublist(bytes.length ~/ 2));
+        await request.response.close();
+      } catch (_) {}
+    });
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/full.zip');
+      final release = _release(
+        id: 'pause-1',
+        uri: uri,
+        delta: false,
+        sha256: sha256.convert(bytes).toString(),
+      );
+      final control = FiasDownloadControl();
+      await expectLater(
+        _downloader(
+          directory,
+          control: control,
+          progress: (received, total) {
+            if (received > 0) control.pause();
+          },
+        ).download(release),
+        throwsA(isA<FiasDownloadPausedException>()),
+      );
+      final partials = await FiasArchiveDownloader.findPartialDownloads(
+        directory,
+      );
+      expect(partials['pause-1'], isNotNull);
+      expect(partials['pause-1']!.receivedBytes, greaterThan(0));
+      expect(
+        await File('${directory.path}/pause-1.zip.part.json').exists(),
+        isTrue,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('отмена удаляет частичный архив и его метаданные', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_cancel_');
+    final bytes = await _zipBytes();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      request.response.bufferOutput = false;
+      request.response.headers.set(HttpHeaders.etagHeader, '"cancel-v1"');
+      request.response.contentLength = bytes.length;
+      request.response.add(bytes);
+      await request.response.close();
+    });
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/full.zip');
+      final release = _release(
+        id: 'cancel-1',
+        uri: uri,
+        delta: false,
+        sha256: sha256.convert(bytes).toString(),
+      );
+      final control = FiasDownloadControl();
+      await expectLater(
+        _downloader(
+          directory,
+          control: control,
+          progress: (received, total) {
+            if (received > 0) control.cancel();
+          },
+        ).download(release),
+        throwsA(isA<FiasDownloadCancelledException>()),
+      );
+      expect(
+        await File('${directory.path}/cancel-1.zip.part').exists(),
+        isFalse,
+      );
+      expect(
+        await File('${directory.path}/cancel-1.zip.part.json').exists(),
+        isFalse,
+      );
+      expect(
+        await FiasArchiveDownloader.findPartialDownloads(directory),
+        isEmpty,
+      );
     } finally {
       await server.close(force: true);
       await directory.delete(recursive: true);

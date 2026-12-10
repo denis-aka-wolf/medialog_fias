@@ -134,6 +134,10 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         final lines = (await metadataFile.readAsString()).split('\n');
         if (lines.length >= 2 && lines[0] == initialUri.toString()) {
           savedEtag = lines[1].isEmpty ? null : lines[1];
+          if (offset > 0 && savedEtag == null) {
+            offset = 0;
+            await target.delete();
+          }
         } else {
           offset = 0;
           if (await target.exists()) await target.delete();
@@ -190,7 +194,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           }
         }
         final etag = response.headers.value(HttpHeaders.etagHeader);
-        if (etag != null) savedEtag = etag;
+        final lastModified = response.headers.value(HttpHeaders.lastModifiedHeader);
+        if (etag != null) {
+          savedEtag = etag;
+        } else if (lastModified != null) {
+          savedEtag = lastModified;
+        }
         await metadataFile.writeAsString('\${initialUri}\n\${savedEtag ?? ''}\n', flush: true);
         final contentLength = response.contentLength;
         if (contentLength > maxDownloadBytes || offset + contentLength > maxDownloadBytes) {

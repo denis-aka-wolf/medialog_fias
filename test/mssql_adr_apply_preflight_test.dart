@@ -11,6 +11,9 @@ void main() {
     }) => AdrApplyTableSnapshot(
       name: name,
       rowCount: rows,
+      nullAoguidRows: 0,
+      duplicateAoguidGroups: 0,
+      duplicateObjectIdGroups: 0,
       primaryKeyColumns: primaryKey,
       columns: const {},
       triggers: triggers,

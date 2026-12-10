@@ -55,8 +55,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final cachedPackage = await _findCachedPackage(release);
     if (cachedPackage != null) return cachedPackage;
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final partialFile = File('\${storageDirectory.path}\${Platform.pathSeparator}\${safeId}.zip.part');
-    final metadataFile = File('\${partialFile.path}.json');
+    final partialFile = File('${storageDirectory.path}${Platform.pathSeparator}${safeId}.zip.part');
+    final metadataFile = File('${partialFile.path}.json');
     try {
       final result = await _downloadToFile(release.downloadUri, partialFile, metadataFile);
       final digest = await sha256.bind(partialFile.openRead()).first;
@@ -67,7 +67,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (await metadataFile.exists()) await metadataFile.delete();
         throw const FiasArchiveDownloadException('Контрольная сумма SHA-256 архива не совпадает с опубликованной.');
       }
-      final finalFile = File('\${storageDirectory.path}\${Platform.pathSeparator}\${safeId}_\${actualSha256.substring(0, 16)}.zip');
+      final finalFile = File('${storageDirectory.path}${Platform.pathSeparator}${safeId}_${actualSha256.substring(0, 16)}.zip');
       if (await finalFile.exists()) {
         final existingDigest = await sha256.bind(finalFile.openRead()).first;
         if (existingDigest.toString().toLowerCase() == actualSha256) {
@@ -181,10 +181,10 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           if (await target.exists()) await target.delete();
         } else if (offset > 0 && !append) {
           await response.drain<void>();
-          throw FiasArchiveDownloadException('Сервер не смог продолжить загрузку (HTTP \${response.statusCode}).');
+          throw FiasArchiveDownloadException('Сервер не смог продолжить загрузку (HTTP ${response.statusCode}).');
         } else if (offset == 0 && response.statusCode != HttpStatus.ok) {
           await response.drain<void>();
-          throw FiasArchiveDownloadException('Сервер архива вернул HTTP \${response.statusCode}.');
+          throw FiasArchiveDownloadException('Сервер архива вернул HTTP ${response.statusCode}.');
         }
         if (append) {
           final contentRange = response.headers.value('content-range');
@@ -200,7 +200,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         } else if (lastModified != null) {
           savedEtag = lastModified;
         }
-        await metadataFile.writeAsString('\${initialUri}\n\${savedEtag ?? ''}\n', flush: true);
+        await metadataFile.writeAsString('${initialUri}\n${savedEtag ?? ''}\n', flush: true);
         final contentLength = response.contentLength;
         if (contentLength > maxDownloadBytes || offset + contentLength > maxDownloadBytes) {
           await response.drain<void>();

@@ -6,6 +6,9 @@ class AdrApplyTableSnapshot {
   const AdrApplyTableSnapshot({
     required this.name,
     required this.rowCount,
+    required this.nullAoguidRows,
+    required this.duplicateAoguidGroups,
+    required this.duplicateObjectIdGroups,
     required this.primaryKeyColumns,
     required this.columns,
     required this.triggers,
@@ -13,6 +16,9 @@ class AdrApplyTableSnapshot {
 
   final String name;
   final int rowCount;
+  final int nullAoguidRows;
+  final int duplicateAoguidGroups;
+  final int duplicateObjectIdGroups;
   final List<String> primaryKeyColumns;
   final Map<String, AdrApplyColumnSnapshot> columns;
   final List<AdrApplyTriggerSnapshot> triggers;
@@ -311,15 +317,48 @@ class AdrApplyPreflightService {
 
     final tables = <String, AdrApplyTableSnapshot>{};
     for (final name in selectedTables) {
-      final count = tableNames.contains(name)
+      final exists = tableNames.contains(name);
+      final count = exists
           ? await connection.queryScalar<int>(
                 'SELECT COUNT_BIG(*) FROM dbo.[$name]',
               ) ??
               0
           : 0;
+      final columns = columnsByTable[name] ?? const {};
+      final nullAoguidRows = exists && columns.containsKey('AOGUID')
+          ? await connection.queryScalar<int>(
+                'SELECT COUNT_BIG(*) FROM dbo.[$name] WHERE AOGUID IS NULL',
+              ) ??
+              0
+          : 0;
+      final duplicateAoguidGroups =
+          exists && columns.containsKey('AOGUID')
+          ? await connection.queryScalar<int>('''
+                SELECT COUNT(*) FROM (
+                  SELECT AOGUID FROM dbo.[$name]
+                  WHERE AOGUID IS NOT NULL
+                  GROUP BY AOGUID HAVING COUNT_BIG(*) > 1
+                ) AS duplicates
+              ''') ??
+              0
+          : 0;
+      final duplicateObjectIdGroups =
+          exists && columns.containsKey('OBJECTID')
+          ? await connection.queryScalar<int>('''
+                SELECT COUNT(*) FROM (
+                  SELECT OBJECTID FROM dbo.[$name]
+                  WHERE OBJECTID IS NOT NULL
+                  GROUP BY OBJECTID HAVING COUNT_BIG(*) > 1
+                ) AS duplicates
+              ''') ??
+              0
+          : 0;
       tables[name] = AdrApplyTableSnapshot(
         name: name,
         rowCount: count,
+        nullAoguidRows: nullAoguidRows,
+        duplicateAoguidGroups: duplicateAoguidGroups,
+        duplicateObjectIdGroups: duplicateObjectIdGroups,
         primaryKeyColumns: primaryKeysByTable[name] ?? const [],
         columns: columnsByTable[name] ?? const {},
         triggers: triggersByTable[name] ?? const [],

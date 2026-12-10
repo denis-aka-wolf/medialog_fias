@@ -62,6 +62,7 @@ class AdrGarMatchResult {
 class AdrGarMatchReport {
   const AdrGarMatchReport({
     required this.totalGarObjects,
+    required this.nonActualGarRecords,
     required this.uniqueGuidMatches,
     required this.ambiguousGuidMatches,
     required this.objectIdCandidates,
@@ -73,6 +74,7 @@ class AdrGarMatchReport {
   });
 
   final int totalGarObjects;
+  final int nonActualGarRecords;
   final int uniqueGuidMatches;
   final int ambiguousGuidMatches;
   final int objectIdCandidates;
@@ -90,7 +92,7 @@ class AdrGarMatchReport {
 
 /// Matches GAR identity fields against a read-only snapshot of ADR_* rows.
 ///
-/// A unique AOGUID match is an identity observation, not permission to update:
+/// Only ISACTUAL=1 records are analyzed. GAR packages can contain historical\n/// versions with the same OBJECTGUID; those rows are counted separately and\n/// never mistaken for duplicate current objects.\n///\n/// A unique AOGUID match is an identity observation, not permission to update:
 /// GAR LEVEL/TYPENAME to ADR table mapping and field conversion rules remain
 /// separately unverified. OBJECTID is deliberately candidate-only.
 class AdrGarMatchPlanner {
@@ -125,10 +127,15 @@ class AdrGarMatchPlanner {
     final seenSourceGuids = <String>{};
     final sourceTableCounts = <String, int>{};
     var total = 0;
+    var nonActualGarRecords = 0;
     var duplicateSourceGuidOccurrences = 0;
 
     for (final record in garObjects) {
       total++;
+      if (record.isActual != '1') {
+        nonActualGarRecords++;
+        continue;
+      }
       final guid = _normalizeGuid(record.objectGuid);
       final objectId = int.tryParse(record.objectId);
       final guidMatches = List<AdrExistingAddressRow>.unmodifiable(
@@ -153,9 +160,10 @@ class AdrGarMatchPlanner {
         explanation = 'В ADR_* найдено несколько строк с таким AOGUID.';
       } else if (guidMatches.length == 1 &&
           objectIdMatches.isNotEmpty &&
-          !objectIdMatches.any(
-            (row) => row.stableKey == guidMatches.single.stableKey,
-          )) {
+          (objectIdMatches.length > 1 ||
+              !objectIdMatches.any(
+                (row) => row.stableKey == guidMatches.single.stableKey,
+              ))) {
         status = AdrGarMatchStatus.identityConflict;
         explanation =
             'AOGUID и OBJECTID указывают на разные строки Medialog.';
@@ -199,6 +207,7 @@ class AdrGarMatchPlanner {
 
     return AdrGarMatchReport(
       totalGarObjects: total,
+      nonActualGarRecords: nonActualGarRecords,
       uniqueGuidMatches: counts[AdrGarMatchStatus.uniqueGuid]!,
       ambiguousGuidMatches: counts[AdrGarMatchStatus.ambiguousGuid]!,
       objectIdCandidates: counts[AdrGarMatchStatus.objectIdCandidate]!,

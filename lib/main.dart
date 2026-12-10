@@ -3724,7 +3724,6 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         ),
         const SizedBox(height: 4),
         RegionSelectionPanel(
-          dataDirectory: widget.initialSettings.dataDirectory,
           downloadAllRegions: _downloadAllRegions,
           selectedRegionCodes: _selectedRegionCodes,
           onChanged: (allRegions, selectedCodes) {

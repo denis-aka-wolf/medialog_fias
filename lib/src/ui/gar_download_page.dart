@@ -101,6 +101,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       await _loadOperationLog(root);
       await _loadCurrentVersion(root);
       await _refreshStorage();
+      if (mounted) await _checkCatalog();
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Не удалось определить хранилище: $error');
@@ -982,6 +983,27 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
+
+  String _friendlyInstallPhase(String? phase) {
+    return switch (phase) {
+      'Подготовка обновления' => 'Подготавливаем обновление',
+      'Повторная проверка каталога ФНС' => 'Проверяем актуальность выпуска',
+      'Загрузка полного архива ФНС' => 'Загружаем данные ФНС',
+      'Чтение XML из ZIP по одному' => 'Подготавливаем данные',
+      'Структурная проверка XML' => 'Проверяем структуру данных',
+      'Логическая проверка идентификаторов и связей' =>
+        'Проверяем адреса и связи между ними',
+      'Создание новой локальной базы SQLite' => 'Собираем новую версию классификатора',
+      'Установка завершена успешно' => 'Обновление успешно завершено',
+      'Загрузка приостановлена' => 'Загрузка приостановлена',
+      'Загрузка отменена' => 'Загрузка отменена',
+      'Установка завершилась ошибкой' => 'Не удалось завершить обновление',
+      'Обновление не требуется' => 'Установлена последняя версия',
+      null => '',
+      _ => phase,
+    };
+  }
+
   String _formatBytes(int bytes) {
     const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
     var value = bytes.toDouble();
@@ -1413,348 +1435,442 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
   }
 
-  Widget _localClassifierCard() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Локальный классификатор',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Установленная версия: ${_currentReleaseVersion ?? 'не установлена'}',
-          ),
-          if (_currentReleaseId != null) Text('VersionId: $_currentReleaseId'),
-          if (_currentReleasePublishedAt != null)
-            Text(
-              'Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}',
-            ),
-          const Divider(height: 24),
-          Text(
-            _latestRelease == null
-                ? 'Последний выпуск ФНС ещё не проверен.'
-                : 'Доступен выпуск: ${_latestRelease!.version} · VersionId ${_latestRelease!.id}',
-          ),
-          if (_partialFullDownloads.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Divider(),
-            Text(
-              'Сохранённые загрузки и архивы, ожидающие проверки',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            for (final partial in _partialFullDownloads.values) ...[
-              const SizedBox(height: 4),
-              Text('VersionId ${partial.releaseId}'),
-              Text(
-                partial.totalBytes != null &&
-                        partial.receivedBytes >= partial.totalBytes!
-                    ? 'Получено полностью: ${_formatBytes(partial.receivedBytes)}'
-                    : partial.totalBytes == null
-                    ? 'Сохранено: ${_formatBytes(partial.receivedBytes)} · общий размер неизвестен'
-                    : 'Получено: ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
-                          ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
-              ),
-              Text(
-                partial.totalBytes != null &&
-                        partial.receivedBytes >= partial.totalBytes!
-                    ? 'Полный объём получен. ZIP и SHA-256 будут проверены локально перед установкой.'
-                    : 'Перед сетевой загрузкой приложение проверит, не является ли сохранённый файл уже готовым ZIP. Если он полный, будет использован без скачивания.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ],
-          if (_installPhase != null) ...[
-            const SizedBox(height: 8),
-            Text(_installPhase!, style: Theme.of(context).textTheme.bodyMedium),
-          ],
-          if (_installing) ...[
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _total != null && _total! > 0
-                  ? (_received / _total!).clamp(0.0, 1.0).toDouble()
-                  : null,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${(_installPhase ?? '').startsWith('Проверка') ? 'Проверено' : 'Скачано'}: ${_formatBytes(_received)}'
-              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
-              '${_total == null || (_installPhase ?? '').startsWith('Проверка') ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
-            ),
-          ],
-          if (_installing && _downloadControl != null) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
+  Widget _localClassifierCard() {
+    final theme = Theme.of(context);
+    final hasCurrent = _currentReleaseVersion != null;
+    final checking = _checking;
+    final hasUpdate = _hasNewerRelease;
+    final title = _installing
+        ? 'Обновляем классификатор'
+        : checking
+        ? 'Проверяем наличие обновлений'
+        : _error != null
+        ? 'Не удалось проверить обновления'
+        : _latestRelease == null
+        ? 'Проверка ещё не выполнена'
+        : hasUpdate
+        ? 'Доступно новое обновление'
+        : hasCurrent
+        ? 'Классификатор актуален'
+        : 'Готово к первой установке';
+    final subtitle = _installing
+        ? 'Не закрывайте приложение до завершения операции.'
+        : checking
+        ? 'Получаем сведения из официального каталога ФНС.'
+        : _error != null
+        ? 'Проверьте подключение к интернету и попробуйте ещё раз.'
+        : _latestRelease == null
+        ? 'Приложение проверит официальный каталог ФНС автоматически.'
+        : hasUpdate
+        ? 'Доступна версия ${_latestRelease!.version}. Её можно установить сейчас.'
+        : hasCurrent
+        ? 'Новых выпусков не обнаружено.'
+        : 'Найдена версия ${_latestRelease!.version}. Её можно установить.';
+    final statusColor = _installing
+        ? theme.colorScheme.primary
+        : _error != null
+        ? theme.colorScheme.error
+        : hasUpdate || (!hasCurrent && _latestRelease != null)
+        ? theme.colorScheme.tertiary
+        : theme.colorScheme.primary;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilledButton.tonalIcon(
-                  onPressed: _downloadPaused ? null : _pauseInstallDownload,
-                  icon: const Icon(Icons.pause),
-                  label: const Text('Пауза'),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    _installing
+                        ? Icons.sync
+                        : _error != null
+                        ? Icons.cloud_off_outlined
+                        : hasUpdate
+                        ? Icons.system_update_alt
+                        : Icons.verified_outlined,
+                    color: statusColor,
+                    size: 26,
+                  ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _cancelInstallDownload,
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: const Text('Отменить загрузку'),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(subtitle, style: theme.textTheme.bodyMedium),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: _busy ? null : _checkCatalog,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Проверить обновления'),
+            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(12),
               ),
-              FilledButton.tonalIcon(
-                onPressed:
-                    _busy ||
-                        (!_hasNewerRelease && _partialFullDownloads.isEmpty)
-                    ? null
-                    : _installLatestRelease,
-                icon: const Icon(Icons.download_done),
-                label: const Text('Загрузить и установить'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('УСТАНОВЛЕННАЯ ВЕРСИЯ', style: theme.textTheme.labelSmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    _currentReleaseVersion ?? 'Пока не установлена',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (_latestRelease != null) ...[
+                    const SizedBox(height: 12),
+                    Text('ПОСЛЕДНИЙ ВЫПУСК ФНС', style: theme.textTheme.labelSmall),
+                    const SizedBox(height: 4),
+                    Text(_latestRelease!.version, style: theme.textTheme.titleMedium),
+                    Text(
+                      'Опубликован ${_formatDate(_latestRelease!.publishedAt)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_installing) ...[
+              const SizedBox(height: 18),
+              Text(
+                _friendlyInstallPhase(_installPhase),
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  minHeight: 9,
+                  value: _total != null && _total! > 0
+                      ? (_received / _total!).clamp(0.0, 1.0).toDouble()
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _total == null
+                    ? 'Получено ${_formatBytes(_received)}'
+                    : '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              if (_downloadControl != null) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _downloadPaused ? null : _pauseInstallDownload,
+                      icon: const Icon(Icons.pause),
+                      label: const Text('Пауза'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _cancelInstallDownload,
+                      icon: const Icon(Icons.close),
+                      label: const Text('Отменить'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+            if (_error != null && !_installing) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.errorContainer.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: SelectableText(
+                  _error!,
+                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                ),
               ),
             ],
-          ),
-          if (_operationLog.isNotEmpty) ...[
-            const Divider(height: 24),
-            Text(
-              'Журнал операции',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 6),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 180),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _operationLog.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  child: SelectableText(
-                    _operationLog[index],
-                    style: Theme.of(context).textTheme.bodySmall,
+            if (!_installing) ...[
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : _latestRelease == null
+                      ? _checkCatalog
+                      : hasUpdate || !hasCurrent
+                      ? _installLatestRelease
+                      : _checkCatalog,
+                  icon: checking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          _latestRelease == null
+                              ? Icons.cloud_sync_outlined
+                              : hasUpdate || !hasCurrent
+                              ? Icons.download_rounded
+                              : Icons.refresh,
+                        ),
+                  label: Text(
+                    checking
+                        ? 'Проверяем...'
+                        : _latestRelease == null
+                        ? 'Проверить обновления'
+                        : hasUpdate || !hasCurrent
+                        ? 'Установить обновление'
+                        : 'Проверить ещё раз',
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-
-  Widget _scheduleCard() => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Автоматическое обновление',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Планировщик Windows запускает фоновый worker по расписанию. '
-            'Приложение должно быть установлено через deploy.ps1, а пользователь '
-            'должен быть авторизован в Windows.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Включить ежедневное обновление'),
-            subtitle: Text(
-              _scheduleRegistered
-                  ? 'Задача зарегистрирована в Планировщике Windows.'
-                  : 'Задача пока не зарегистрирована.',
-            ),
-            value: _scheduleEnabled,
-            onChanged: _scheduleBusy
-                ? null
-                : (value) => setState(() => _scheduleEnabled = value),
-          ),
-          Row(
-            children: [
-              const Text('Время запуска'),
-              const SizedBox(width: 16),
-              DropdownButton<int>(
-                value: _scheduleHour,
-                items: [
-                  for (var hour = 0; hour < 24; hour++)
-                    DropdownMenuItem(
-                      value: hour,
-                      child: Text(hour.toString().padLeft(2, '0')),
-                    ),
-                ],
-                onChanged: _scheduleBusy || !_scheduleEnabled
-                    ? null
-                    : (value) => setState(() => _scheduleHour = value ?? 3),
-              ),
-              const Text(':'),
-              DropdownButton<int>(
-                value: _scheduleMinute,
-                items: const [0, 15, 30, 45]
-                    .map(
-                      (minute) => DropdownMenuItem(
-                        value: minute,
-                        child: Text(minute.toString().padLeft(2, '0')),
-                      ),
-                    )
-                    .toList(),
-                onChanged: _scheduleBusy || !_scheduleEnabled
-                    ? null
-                    : (value) => setState(() => _scheduleMinute = value ?? 0),
-              ),
-              const Spacer(),
-              FilledButton.tonal(
-                onPressed: _scheduleBusy ? null : _saveSchedule,
-                child: Text(_scheduleBusy ? 'Сохранение...' : 'Применить'),
+              const SizedBox(height: 8),
+              Text(
+                'Обновление устанавливается в локальный классификатор. '
+                'Таблицы ADR/FIAC в SQL Server Medialog не изменяются.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
               ),
             ],
-          ),
-          if (_scheduleMessage != null) ...[
-            const SizedBox(height: 8),
-            SelectableText(_scheduleMessage!),
+            if (_installPhase == 'Установка завершена успешно' && !_installing) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _message ?? 'Новая версия установлена.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
-          if (!Platform.isWindows)
-            const Text('Планировщик доступен только в Windows.'),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _scheduleCard() => Card(
+    child: ExpansionTile(
+      leading: const Icon(Icons.schedule_outlined),
+      title: const Text('Автоматическое обновление'),
+      subtitle: Text(
+        _scheduleRegistered
+            ? 'Ежедневный запуск включён: ${_scheduleHour.toString().padLeft(2, '0')}:${_scheduleMinute.toString().padLeft(2, '0')}'
+            : 'Выключено. Можно настроить проверку и установку без ручного запуска.',
+      ),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Windows будет запускать фоновое обновление каждый день в выбранное время. '
+          'Если новой версии нет, данные не скачиваются. Для работы компьютер должен '
+          'быть включён, а пользователь авторизован в Windows.',
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Включить ежедневное обновление'),
+          value: _scheduleEnabled,
+          onChanged: _scheduleBusy
+              ? null
+              : (value) => setState(() => _scheduleEnabled = value),
+        ),
+        Row(
+          children: [
+            const Text('Время'),
+            const SizedBox(width: 12),
+            DropdownButton<int>(
+              value: _scheduleHour,
+              items: [
+                for (var hour = 0; hour < 24; hour++)
+                  DropdownMenuItem(
+                    value: hour,
+                    child: Text(hour.toString().padLeft(2, '0')),
+                  ),
+              ],
+              onChanged: _scheduleBusy || !_scheduleEnabled
+                  ? null
+                  : (value) => setState(() => _scheduleHour = value ?? 3),
+            ),
+            const Text(':'),
+            DropdownButton<int>(
+              value: _scheduleMinute,
+              items: const [0, 15, 30, 45]
+                  .map(
+                    (minute) => DropdownMenuItem(
+                      value: minute,
+                      child: Text(minute.toString().padLeft(2, '0')),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _scheduleBusy || !_scheduleEnabled
+                  ? null
+                  : (value) => setState(() => _scheduleMinute = value ?? 0),
+            ),
+            const Spacer(),
+            FilledButton.tonal(
+              onPressed: _scheduleBusy ? null : _saveSchedule,
+              child: Text(_scheduleBusy ? 'Сохранение...' : 'Сохранить'),
+            ),
+          ],
+        ),
+        if (_scheduleMessage != null) ...[
+          const SizedBox(height: 8),
+          SelectableText(_scheduleMessage!),
+        ],
+        if (!Platform.isWindows)
+          const Text('Автоматический запуск доступен только в Windows.'),
+      ],
     ),
   );
 
   Widget _updatesTab() {
+    final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.cloud_download_outlined,
-                  size: 30,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Обновление адресного классификатора',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                      ),
-                      SizedBox(height: 6),
-                      Text(
-                        'Проверьте выпуск ФНС, установите новую версию и следите за ходом операции. '
-                        'Предыдущая локальная версия сохраняется в резервной копии.',
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 12),
+          child: Text(
+            'Управление обновлением ГАР',
+            style: theme.textTheme.headlineSmall,
           ),
         ),
-        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 16),
+          child: Text(
+            'Здесь можно проверить актуальность адресного классификатора, '
+            'установить свежую версию и настроить автоматическое обновление.',
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
         _localClassifierCard(),
         const SizedBox(height: 12),
         _scheduleCard(),
         const SizedBox(height: 12),
-        _storageSummaryCard(),
-        const SizedBox(height: 12),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Каталог выпусков ФНС',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (_message != null && _activeReleaseId == null) ...[
-                  const SizedBox(height: 8),
-                  Text(_message!),
-                ],
-                if (_error != null && _activeReleaseId == null) ...[
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _checkCatalog,
-                  icon: const Icon(Icons.cloud_sync_outlined),
-                  label: const Text('Обновить историю выпусков'),
-                ),
-                if (_deltaReleases.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Row(
+          child: ExpansionTile(
+            leading: const Icon(Icons.tune_outlined),
+            title: const Text('Дополнительные инструменты'),
+            subtitle: const Text('История выпусков, файлы и техническая информация'),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              _storageSummaryCard(),
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(child: Text('Выпуски ГАР')),
-                      Text('${_deltaReleases.length} в каталоге'),
+                      Text('История выпусков ФНС', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Этот раздел нужен для просмотра доступных архивов и диагностики. '
+                        'Для обычного обновления возвращаться сюда не требуется.',
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _checkCatalog,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Обновить историю'),
+                      ),
+                      if (_message != null && _activeReleaseId == null) ...[
+                        const SizedBox(height: 8),
+                        Text(_message!),
+                      ],
+                      if (_deltaReleases.isNotEmpty) ...[
+                        const Divider(height: 24),
+                        Text('${_deltaReleases.length} выпусков в каталоге'),
+                        const SizedBox(height: 6),
+                        for (final release in _deltaReleases)
+                          _deltaReleaseTile(release),
+                      ],
+                      if (_localArchivesOutsideCatalog.isNotEmpty) ...[
+                        const Divider(height: 24),
+                        Text('Архивы, которых нет в текущем каталоге',
+                            style: theme.textTheme.titleSmall),
+                        for (final archive in _localArchivesOutsideCatalog)
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.archive_outlined),
+                            title: Text('Локальный архив ${archive.releaseId}'),
+                            subtitle: Text(
+                              '${p.basename(archive.file.path)} · ${_formatBytes(archive.bytes)}',
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Удалить архив',
+                              onPressed: _busy
+                                  ? null
+                                  : () => _deleteDeltaArchive(archive),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ),
+                      ],
+                      if (_error != null && _activeReleaseId == null) ...[
+                        const Divider(height: 20),
+                        SelectableText(
+                          _error!,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  for (final release in _deltaReleases)
-                    _deltaReleaseTile(release),
-                ] else if (!_checking) ...[
-                  const Text(
-                    'Сначала проверь каталог ФНС, чтобы получить список дельт.',
-                  ),
-                ],
-                if (_localArchivesOutsideCatalog.isNotEmpty) ...[
-                  const Divider(height: 28),
-                  Text(
-                    'Локальные архивы вне текущего каталога',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  for (final archive in _localArchivesOutsideCatalog)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.inventory_2_outlined),
-                      title: Text('VersionId ${archive.releaseId}'),
-                      subtitle: Text(
-                        '${p.basename(archive.file.path)} · ${_formatBytes(archive.bytes)}',
+                ),
+              ),
+              if (_operationLog.isNotEmpty)
+                Card(
+                  child: ExpansionTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Журнал последней операции'),
+                    subtitle: Text('${_operationLog.length} записей'),
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: _operationLog.length,
+                          itemBuilder: (context, index) => ListTile(
+                            dense: true,
+                            title: SelectableText(
+                              _operationLog[index],
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Удалить ZIP',
-                        onPressed: _busy
-                            ? null
-                            : () => _deleteDeltaArchive(archive),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ),
-                ],
-              ],
-            ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  @override
+  Widget build(BuildContext context) => _updatesTab();
+}
 
   @override
   Widget build(BuildContext context) => _updatesTab();

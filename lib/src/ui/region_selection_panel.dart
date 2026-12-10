@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
@@ -8,13 +5,11 @@ import 'package:medialog_fias/medialog_fias.dart';
 class RegionSelectionPanel extends StatefulWidget {
   const RegionSelectionPanel({
     super.key,
-    required this.dataDirectory,
     required this.downloadAllRegions,
     required this.selectedRegionCodes,
     required this.onChanged,
   });
 
-  final String dataDirectory;
   final bool downloadAllRegions;
   final Set<String> selectedRegionCodes;
   final void Function(bool downloadAllRegions, Set<String> selectedCodes)
@@ -26,59 +21,12 @@ class RegionSelectionPanel extends StatefulWidget {
 
 class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
   final TextEditingController _searchController = TextEditingController();
-  List<GarRegionInfo> _regions = const [];
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_loadRegions());
-  }
+  final List<FiasRegionInfo> _regions = FiasRegionCatalog.regions;
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadRegions() async {
-    try {
-      final databasePath =
-          '${widget.dataDirectory}${Platform.pathSeparator}classifier'
-          '${Platform.pathSeparator}gar.sqlite';
-      final databaseFile = File(databasePath);
-      if (!await databaseFile.exists()) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _error =
-              'Список регионов появится после установки полного выпуска ГАР.';
-        });
-        return;
-      }
-
-      final database = GarDatabase.open(databasePath);
-      try {
-        final regions = GarClassifierRepository(database).listRegions();
-        if (!mounted) return;
-        setState(() {
-          _regions = regions;
-          _loading = false;
-          if (regions.isEmpty) {
-            _error = 'В локальном классификаторе не найдены регионы.';
-          }
-        });
-      } finally {
-        database.close();
-      }
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Не удалось прочитать список регионов: $error';
-      });
-    }
   }
 
   void _toggleRegion(String code, bool selected) {
@@ -120,7 +68,7 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
         TextField(
           controller: _searchController,
           enabled:
-              !widget.downloadAllRegions && !_loading && _regions.isNotEmpty,
+              !widget.downloadAllRegions,
           decoration: InputDecoration(
             labelText: 'Поиск региона',
             hintText: 'Номер или название региона',
@@ -166,66 +114,50 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
               ),
           ],
         ),
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (_error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          )
-        else
-          Container(
-            height: 300,
-            decoration: BoxDecoration(
-              border: Border.all(color: Theme.of(context).dividerColor),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: filtered.isEmpty
-                ? const Center(child: Text('Ничего не найдено.'))
-                : SingleChildScrollView(
-                    child: DataTable(
-                      columns: const [
-                        DataColumn(label: Text('')),
-                        DataColumn(label: Text('№ региона')),
-                        DataColumn(label: Text('Название региона')),
-                      ],
-                      rows: filtered
-                          .map((region) {
-                            return DataRow(
-                              cells: [
-                                DataCell(
-                                  Checkbox(
-                                    value: widget.selectedRegionCodes.contains(
-                                      region.code,
-                                    ),
-                                    onChanged: widget.downloadAllRegions
-                                        ? null
-                                        : (value) => _toggleRegion(
-                                            region.code,
-                                            value ?? false,
-                                          ),
-                                  ),
-                                ),
-                                DataCell(Text(region.code.padLeft(2, '0'))),
-                                DataCell(Text(region.name)),
-                              ],
-                            );
-                          })
-                          .toList(growable: false),
-                    ),
-                  ),
+        Container(
+          height: 300,
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(8),
           ),
+          child: filtered.isEmpty
+              ? const Center(child: Text('Ничего не найдено.'))
+              : SingleChildScrollView(
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('')),
+                      DataColumn(label: Text('№ региона')),
+                      DataColumn(label: Text('Название региона')),
+                    ],
+                    rows: filtered.map((region) {
+                      return DataRow(
+                        cells: [
+                          DataCell(
+                            Checkbox(
+                              value: widget.selectedRegionCodes.contains(
+                                region.code,
+                              ),
+                              onChanged: widget.downloadAllRegions
+                                  ? null
+                                  : (value) => _toggleRegion(
+                                      region.code,
+                                      value ?? false,
+                                    ),
+                            ),
+                          ),
+                          DataCell(Text(region.code)),
+                          DataCell(Text(region.name)),
+                        ],
+                      );
+                    }).toList(growable: false),
+                  ),
+                ),
+        ),
         const SizedBox(height: 8),
         Text(
-          'Архив ФНС всегда скачивается целиком. Выбор регионов будет ограничивать '
-          'состав данных при установке. Сейчас импортёр ещё устанавливает '
-          'полный общероссийский набор.',
+          'Справочник регионов встроен в приложение и доступен без установленного '
+          'ГАР. Архив ФНС скачивается целиком; выбранные регионы будут '
+          'учитываться на этапе импорта.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

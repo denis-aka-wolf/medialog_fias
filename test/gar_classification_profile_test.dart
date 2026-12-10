@@ -73,6 +73,14 @@ void main() {
         )
         ..upsertAdministrativeHierarchy(
           _hierarchy(id: '12', objectId: '200'),
+        )
+        ..upsertAdministrativeHierarchy(
+          _hierarchy(
+            id: '13',
+            objectId: '777',
+            parentObjectId: '666',
+            isActive: '0',
+          ),
         );
 
       final report = GarClassificationProfileService(database).inspect();
@@ -80,9 +88,9 @@ void main() {
         (item) => item.kind == 'administrative',
       );
 
-      expect(admin.totalCount, 3);
+      expect(admin.totalCount, 4);
       expect(admin.activeCount, 3);
-      expect(admin.withParentCount, 2);
+      expect(admin.withParentCount, 3);
       expect(admin.missingChildCount, 1);
       expect(admin.historicalOnlyChildCount, 1);
       expect(admin.ambiguousChildCount, 0);
@@ -180,13 +188,14 @@ GarAdministrativeHierarchyRecord _hierarchy({
   required String id,
   required String objectId,
   String? parentObjectId,
+  String isActive = '1',
 }) {
   return GarAdministrativeHierarchyRecord.parse({
     'ID': id,
     'OBJECTID': objectId,
     if (parentObjectId != null) 'PARENTOBJID': parentObjectId,
     'CHANGEID': '100',
-    'ISACTIVE': '1',
+    'ISACTIVE': isActive,
     'UPDATEDATE': '2022-02-16',
     'STARTDATE': '2022-02-16',
     'ENDDATE': '2079-01-01',

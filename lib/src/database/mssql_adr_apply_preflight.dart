@@ -114,7 +114,8 @@ class AdrIdAllocatorSnapshot {
       valuesTableExists &&
       procedureDefinitionAvailable &&
       usesUpdateLock &&
-      usesRowLock;
+      usesRowLock &&
+      (!methodFunctionExists || allocatorMethod == 1);
 
   List<String> get knownAdrKeys => keyValues.keys.toList(growable: false);
 }
@@ -160,8 +161,8 @@ class AdrApplyPreflightReport {
     return required.where((name) => tables[name]?.exists != true).toList();
   }
 
-  /// The schema dump and current metadata do not establish how Medialog
-  /// allocates non-IDENTITY integer keys. New rows must remain disabled.
+  /// The allocator's exact KEY_NAME for each ADR table is not confirmed.
+  /// New rows must remain disabled.
   List<String> get unresolvedKeyAllocators => tables.values
       .where(
         (table) =>
@@ -214,7 +215,7 @@ class AdrApplyPreflightReport {
           'Автоматическое сопоставление по одному ключу недопустимо.',
     'AOGUID/OBJECTID и правила классификации уровней ещё требуют '
         'проверки на данных конкретной базы.',
-    'Этот отчёт только читает схему и количество строк. Он не изменяет SQL.',
+    'Этот отчёт только читает схему, метаданные и количество строк. Он не изменяет SQL.',
   ];
 }
 

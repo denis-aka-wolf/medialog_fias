@@ -1935,7 +1935,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             const SizedBox(width: 12),
             const Flexible(
               child: Text(
-                'Medialog ФИАС · Диагностика базы',
+                'Medialog ФИАС',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 softWrap: false,
@@ -1965,6 +1965,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           const SizedBox(width: 12),
         ],
         bottom: TabBar(
+          isScrollable: true,
           controller: _tabs,
           tabs: const [
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),
@@ -1972,7 +1973,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
             Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
             Tab(icon: Icon(Icons.fact_check_outlined), text: 'Подготовка ADR'),
-            Tab(icon: Icon(Icons.cloud_download_outlined), text: 'Загрузка ГАР'),
+            Tab(icon: Icon(Icons.cloud_download_outlined), text: 'ГАР'),
           ],
         ),
       ),

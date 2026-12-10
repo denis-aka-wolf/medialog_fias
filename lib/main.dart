@@ -648,6 +648,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     setState(() {
       _adrPreflightLoading = true;
       _adrPreflightError = null;
+      _adrMatchReport = null;
+      _adrMatchError = null;
     });
     try {
       final report = await AdrApplyPreflightService(db).inspect();

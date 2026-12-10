@@ -64,6 +64,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   GarClassificationProfile? _garClassificationProfile;
   bool _garClassificationLoading = false;
   String? _garClassificationError;
+  bool _adrClassificationCrosscheckLoading = false;
+  AdrGarClassificationCrosscheckReport? _adrClassificationCrosscheck;
+  String? _adrClassificationCrosscheckError;
   List<DatabaseBackupInfo> _databaseBackups = [];
   List<File> _sqlBackups = [];
   String? _backupsError;
@@ -544,6 +547,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _garClassificationProfile = null;
       _garClassificationError = null;
       _garClassificationLoading = false;
+      _adrClassificationCrosscheckLoading = false;
+      _adrClassificationCrosscheck = null;
+      _adrClassificationCrosscheckError = null;
       _tableInventory = [];
       _inventoryError = null;
       _inventoryLoading = false;
@@ -644,6 +650,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _adrPreflightError = null;
       _adrMatchReport = null;
       _adrMatchError = null;
+      _adrClassificationCrosscheck = null;
+      _adrClassificationCrosscheckError = null;
     });
     try {
       final report = await AdrApplyPreflightService(db).inspect();
@@ -731,6 +739,49 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     } finally {
       garDatabase?.close();
       if (mounted) setState(() => _garClassificationLoading = false);
+    }
+  }
+
+  Future<void> _buildAdrClassificationCrosscheck() async {
+    final db = _database;
+    final preflight = _adrPreflight;
+    if (db == null ||
+        !db.isConnected ||
+        preflight == null ||
+        _adrClassificationCrosscheckLoading) {
+      return;
+    }
+    setState(() {
+      _adrClassificationCrosscheckLoading = true;
+      _adrClassificationCrosscheckError = null;
+      _adrClassificationCrosscheck = null;
+    });
+
+    GarDatabase? garDatabase;
+    try {
+      final dataDirectory = await _settingsService.dataDirectory;
+      garDatabase = GarDatabase.openInDataDirectory(dataDirectory);
+      if (garDatabase.addressObjectCount == 0) {
+        throw StateError(
+          'Локальный классификатор ГАР пуст. Сначала загрузите выпуск ГАР.',
+        );
+      }
+      final result = await AdrGarClassificationCrosscheckService(
+        garDatabase: garDatabase,
+        medialogDatabase: db,
+      ).inspect(preflight: preflight);
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrClassificationCrosscheck = result);
+      }
+    } catch (error) {
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrClassificationCrosscheckError = error.toString());
+      }
+    } finally {
+      garDatabase?.close();
+      if (mounted && identical(db, _database)) {
+        setState(() => _adrClassificationCrosscheckLoading = false);
+      }
     }
   }
 
@@ -970,6 +1021,153 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       style: TextStyle(fontSize: 12),
                     ),
                   ],
+                  const Divider(height: 24),
+                  Text(
+                    'Сверка TYPENAME / AS_ADDR_OBJ_TYPES / SOCR',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Сравнивает TYPENAME с исходными атрибутами словаря типов '
+                    'ГАР и фактическими SOCR в ADR-таблицах. Совпадения '
+                    'показывают кандидатов, но не назначают целевую таблицу.',
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _adrClassificationCrosscheckLoading ||
+                            _adrPreflightLoading ||
+                            _busy
+                        ? null
+                        : _buildAdrClassificationCrosscheck,
+                    icon: _adrClassificationCrosscheckLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.rule_folder_outlined),
+                    label: const Text('Сверить типы со справочником SOCR'),
+                  ),
+                  if (_adrClassificationCrosscheckLoading) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_adrClassificationCrosscheckError != null)
+                    _queryError(
+                      _adrClassificationCrosscheckError!,
+                      _buildAdrClassificationCrosscheck,
+                    ),
+                  if (_adrClassificationCrosscheck case final crosscheck?) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Выпуск ГАР: ${crosscheck.releaseId ?? 'не определён'} · '
+                      'строк справочника типов: ${crosscheck.dictionaryRecordCount}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _overviewMetric(
+                          'Группы с точным SOCR',
+                          _formatCount(crosscheck.groupsWithSocrMatch),
+                          Icons.compare_arrows,
+                        ),
+                        _overviewMetric(
+                          'Без строки словаря',
+                          _formatCount(crosscheck.groupsWithoutDictionaryMatch),
+                          Icons.help_outline,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    for (final candidate in crosscheck.candidates)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(
+                          'LEVEL ${candidate.level} · ${candidate.typeName}',
+                        ),
+                        subtitle: Text(
+                          'Актуальных: ${_formatCount(candidate.actualCount)} · '
+                          'активных: ${_formatCount(candidate.activeCount)}\n'
+                          'Точное совпадение SOCR: '
+                          '${candidate.socrTableMatches.isEmpty ? 'не найдено' : candidate.socrTableMatches.join(', ')}',
+                        ),
+                        children: [
+                          if (candidate.samples.isNotEmpty)
+                            ListTile(
+                              dense: true,
+                              title: const Text('Примеры объектов ГАР'),
+                              subtitle: Text(candidate.samples.join(', ')),
+                            ),
+                          if (candidate.dictionaryCandidates.isEmpty)
+                            const ListTile(
+                              dense: true,
+                              title: Text(
+                                'Точное значение TYPENAME в атрибутах '
+                                'AS_ADDR_OBJ_TYPES не найдено.',
+                              ),
+                            )
+                          else
+                            for (final dictionaryCandidate
+                                in candidate.dictionaryCandidates)
+                              ListTile(
+                                dense: true,
+                                title: Text(
+                                  'Атрибуты: ${dictionaryCandidate.matchingAttributeNames.join(', ')}',
+                                ),
+                                subtitle: Text(
+                                  'LEVEL справочника: '
+                                  '${dictionaryCandidate.levelMatches == null ? 'не указан' : dictionaryCandidate.levelMatches! ? 'совпадает' : 'не совпадает'}\n'
+                                  '${dictionaryCandidate.attributes.entries.map((entry) => '${entry.key}=${entry.value}').join(' · ')}',
+                                ),
+                              ),
+                        ],
+                      ),
+                    const Divider(height: 20),
+                    Text(
+                      'Фактические значения SOCR в ADR_*',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    for (final table in crosscheck.socrTables)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(table.tableName),
+                        subtitle: Text(
+                          !table.exists
+                              ? 'Таблица отсутствует в текущем профиле'
+                              : !table.hasSocrColumn
+                              ? 'Столбец SOCR отсутствует'
+                              : 'Уникальных значений: ${table.values.length}',
+                        ),
+                        children: [
+                          if (table.values.isEmpty)
+                            const ListTile(
+                              dense: true,
+                              title: Text('Непустые значения SOCR не найдены.'),
+                            )
+                          else
+                            for (final value in table.values)
+                              ListTile(
+                                dense: true,
+                                title: Text(value.value),
+                                trailing: Text(_formatCount(value.rowCount)),
+                              ),
+                        ],
+                      ),
+                    const Text(
+                      'Равенство строк без учёта регистра и крайних пробелов '
+                      'не подтверждает семантическое соответствие. '
+                      'Таблицы-кандидаты требуют проверки по LEVEL, иерархии '
+                      'и реальным записям. Запись в SQL Server не выполняется.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
                 ],
               ),
             ),

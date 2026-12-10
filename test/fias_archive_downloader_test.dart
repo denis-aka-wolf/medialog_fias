@@ -252,17 +252,197 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('fias_pause_');
     final bytes = await _zipBytes();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var requestCount = 0;
+    final ranges = <String?>[];
+    server.listen((request) async {
+      requestCount++;
+      final range = request.headers.value(HttpHeaders.rangeHeader);
+      ranges.add(range);
+      request.response.headers.set(HttpHeaders.etagHeader, '"pause-v1"');
+      if (requestCount == 1) {
+        request.response.bufferOutput = false;
+        request.response.contentLength = bytes.length;
+        request.response.add(bytes.sublist(0, bytes.length ~/ 2));
+        await request.response.flush();
+        await Future<void>.delayed(const Duration(seconds: 1));
+        try {
+          request.response.add(bytes.sublist(bytes.length ~/ 2));
+          await request.response.close();
+        } catch (_) {}
+      } else {
+        final match = RegExp(r'^bytes=(\\d+)-
+      final release = _release(
+        id: 'pause-1',
+        uri: uri,
+        delta: false,
+        sha256: sha256.convert(bytes).toString(),
+      );
+      final control = FiasDownloadControl();
+      await expectLater(
+        _downloader(
+          directory,
+          control: control,
+          progress: (received, total) {
+            if (received > 0) control.pause();
+          },
+        ).download(release),
+        throwsA(isA<FiasDownloadPausedException>()),
+      );
+      final partials = await FiasArchiveDownloader.findPartialDownloads(
+        directory,
+      );
+      expect(partials['pause-1'], isNotNull);
+      expect(partials['pause-1']!.receivedBytes, greaterThan(0));
+      expect(
+        await File('${directory.path}/pause-1.zip.part.json').exists(),
+        isTrue,
+      );
+
+      final resumed = await _downloader(directory).download(release);
+      expect(requestCount, 2);
+      expect(ranges.first, isNull);
+      expect(ranges.last, 'bytes=${partials['pause-1']!.receivedBytes}-');
+      expect(await File(resumed.filePath).readAsBytes(), bytes);
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('отмена удаляет частичный архив и его метаданные', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_cancel_');
+    final bytes = await _zipBytes();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       request.response.bufferOutput = false;
-      request.response.headers.set(HttpHeaders.etagHeader, '"pause-v1"');
+      request.response.headers.set(HttpHeaders.etagHeader, '"cancel-v1"');
       request.response.contentLength = bytes.length;
-      request.response.add(bytes.sublist(0, bytes.length ~/ 2));
-      await request.response.flush();
-      await Future<void>.delayed(const Duration(seconds: 1));
-      try {
-        request.response.add(bytes.sublist(bytes.length ~/ 2));
+      request.response.add(bytes);
+      await request.response.close();
+    });
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/full.zip');
+      final release = _release(
+        id: 'cancel-1',
+        uri: uri,
+        delta: false,
+        sha256: sha256.convert(bytes).toString(),
+      );
+      final control = FiasDownloadControl();
+      await expectLater(
+        _downloader(
+          directory,
+          control: control,
+          progress: (received, total) {
+            if (received > 0) control.cancel();
+          },
+        ).download(release),
+        throwsA(isA<FiasDownloadCancelledException>()),
+      );
+      expect(
+        await File('${directory.path}/cancel-1.zip.part').exists(),
+        isFalse,
+      );
+      expect(
+        await File('${directory.path}/cancel-1.zip.part.json').exists(),
+        isFalse,
+      );
+      expect(
+        await FiasArchiveDownloader.findPartialDownloads(directory),
+        isEmpty,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('отклоняет архив с повреждённой структурой ZIP', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_bad_zip_');
+    final invalidBytes = [1, 2, 3, 4, 5, 6, 7, 8];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      request.response.contentLength = invalidBytes.length;
+      request.response.add(invalidBytes);
+      await request.response.close();
+    });
+
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/broken.zip');
+      final release = _release(
+        id: 'broken-1',
+        uri: uri,
+        delta: false,
+        sha256: sha256.convert(invalidBytes).toString(),
+      );
+      await expectLater(
+        _downloader(directory).download(release),
+        throwsA(
+          isA<FiasArchiveDownloadException>().having(
+            (error) => error.message,
+            'message',
+            contains('ZIP-архив повреждён'),
+          ),
+        ),
+      );
+      expect(
+        await File('${directory.path}/broken-1.zip.part').exists(),
+        isFalse,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+  test('отклоняет архив с несовпадающей SHA-256', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_bad_sha_');
+    final bytes = await _zipBytes();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      request.response.contentLength = bytes.length;
+      request.response.add(bytes);
+      await request.response.close();
+    });
+
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/wrong-sha.zip');
+      final release = _release(
+        id: 'wrong-sha-1',
+        uri: uri,
+        delta: false,
+        sha256: List<String>.filled(64, '0').join(),
+      );
+      await expectLater(
+        _downloader(directory).download(release),
+        throwsA(
+          isA<FiasArchiveDownloadException>().having(
+            (error) => error.message,
+            'message',
+            contains('SHA-256'),
+          ),
+        ),
+      );
+      expect(
+        await File('${directory.path}/wrong-sha-1.zip.part').exists(),
+        isFalse,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+}
+).firstMatch(range ?? '');
+        final offset = int.parse(match!.group(1)!);
+        request.response.statusCode = HttpStatus.partialContent;
+        request.response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $offset-${bytes.length - 1}/${bytes.length}',
+        );
+        request.response.contentLength = bytes.length - offset;
+        request.response.add(bytes.sublist(offset));
         await request.response.close();
-      } catch (_) {}
+      }
     });
     try {
       final uri = Uri.parse('http://127.0.0.1:${server.port}/full.zip');

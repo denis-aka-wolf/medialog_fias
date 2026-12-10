@@ -1783,13 +1783,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   );
 
   Widget _processingProgressCard(FiasPackageProgress progress) {
-    final hasByteProgress = progress.bytesProcessed != null &&
+    final hasByteProgress =
+        progress.bytesProcessed != null &&
         progress.bytesTotal != null &&
         progress.bytesTotal! > 0;
     final fraction = hasByteProgress
         ? (progress.bytesProcessed! / progress.bytesTotal!)
-            .clamp(0.0, 1.0)
-            .toDouble()
+              .clamp(0.0, 1.0)
+              .toDouble()
         : null;
     return Card(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -1801,8 +1802,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             Text(progress.stage, style: Theme.of(context).textTheme.titleSmall),
             if (progress.filePath != null) ...[
               const SizedBox(height: 4),
-              SelectableText(progress.filePath!,
-                  style: Theme.of(context).textTheme.bodySmall),
+              SelectableText(
+                progress.filePath!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
             if (progress.fileIndex != null && progress.fileCount != null) ...[
               const SizedBox(height: 4),
@@ -1823,7 +1826,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             ],
             if (progress.message != null) ...[
               const SizedBox(height: 4),
-              Text(progress.message!, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                progress.message!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ],
         ),

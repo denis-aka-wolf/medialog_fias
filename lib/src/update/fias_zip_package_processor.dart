@@ -110,31 +110,39 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Для архива не задана корректная контрольная сумма SHA-256.',
       );
     }
-    _report(const FiasPackageProgress(
-      stage: 'Проверка контрольной суммы ZIP',
-      message: 'Чтение архива и вычисление SHA-256.',
-      bytesProcessed: 0,
-    ));
+    _report(
+      const FiasPackageProgress(
+        stage: 'Проверка контрольной суммы ZIP',
+        message: 'Чтение архива и вычисление SHA-256.',
+        bytesProcessed: 0,
+      ),
+    );
     var hashedBytes = 0;
     var lastHashReport = DateTime.fromMillisecondsSinceEpoch(0);
-    final actualSha256 = (await sha256
-            .bind(archiveFile.openRead().map((chunk) {
-              hashedBytes += chunk.length;
-              final now = DateTime.now();
-              if (now.difference(lastHashReport).inMilliseconds >= 500 ||
-                  hashedBytes >= actualLength) {
-                lastHashReport = now;
-                _report(FiasPackageProgress(
-                  stage: 'Проверка контрольной суммы ZIP',
-                  bytesProcessed: hashedBytes,
-                  bytesTotal: actualLength,
-                  message: 'Проверено ${hashedBytes} из ${actualLength} байт.',
-                ));
-              }
-              return chunk;
-            }))
-            .first)
-        .toString();
+    final actualSha256 =
+        (await sha256
+                .bind(
+                  archiveFile.openRead().map((chunk) {
+                    hashedBytes += chunk.length;
+                    final now = DateTime.now();
+                    if (now.difference(lastHashReport).inMilliseconds >= 500 ||
+                        hashedBytes >= actualLength) {
+                      lastHashReport = now;
+                      _report(
+                        FiasPackageProgress(
+                          stage: 'Проверка контрольной суммы ZIP',
+                          bytesProcessed: hashedBytes,
+                          bytesTotal: actualLength,
+                          message:
+                              'Проверено ${hashedBytes} из ${actualLength} байт.',
+                        ),
+                      );
+                    }
+                    return chunk;
+                  }),
+                )
+                .first)
+            .toString();
     if (actualSha256 != expectedSha256) {
       throw const FiasPackageProcessingException(
         'Контрольная сумма ZIP-архива изменилась после загрузки.',
@@ -150,19 +158,23 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     try {
       input = InputFileStream(archiveFile.path);
-      _report(const FiasPackageProgress(
-        stage: 'Чтение каталога ZIP',
-        message: 'Проверка структуры архива и построение списка элементов.',
-      ));
+      _report(
+        const FiasPackageProgress(
+          stage: 'Чтение каталога ZIP',
+          message: 'Проверка структуры архива и построение списка элементов.',
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       // decodeStream uses file-backed input. Entry contents are read on demand;
       // only the current XML is written to disk and processed.
       final archive = ZipDecoder().decodeStream(input, verify: true);
-      _report(FiasPackageProgress(
-        stage: 'Каталог ZIP прочитан',
-        fileCount: archive.length,
-        message: 'В архиве обнаружено ${archive.length} элементов.',
-      ));
+      _report(
+        FiasPackageProgress(
+          stage: 'Каталог ZIP прочитан',
+          fileCount: archive.length,
+          message: 'В архиве обнаружено ${archive.length} элементов.',
+        ),
+      );
       if (archive.isEmpty) {
         throw const FiasPackageProcessingException(
           'ZIP-архив не содержит файлов.',
@@ -225,15 +237,19 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         final temporaryPath = normalizedPath;
         final temporaryFile = File(temporaryPath);
         final currentXmlIndex = isXml ? xmlFiles + 1 : null;
-        _report(FiasPackageProgress(
-          stage: isRootVersion ? 'Извлечение version.txt' : 'Извлечение XML из ZIP',
-          filePath: relativePath,
-          fileIndex: currentXmlIndex,
-          fileCount: xmlEntryCount,
-          bytesProcessed: 0,
-          bytesTotal: entry.size,
-          message: 'Извлекается ${entry.name} (${entry.size} байт).',
-        ));
+        _report(
+          FiasPackageProgress(
+            stage: isRootVersion
+                ? 'Извлечение version.txt'
+                : 'Извлечение XML из ZIP',
+            filePath: relativePath,
+            fileIndex: currentXmlIndex,
+            fileCount: xmlEntryCount,
+            bytesProcessed: 0,
+            bytesTotal: entry.size,
+            message: 'Извлекается ${entry.name} (${entry.size} байт).',
+          ),
+        );
         await Future<void>.delayed(Duration.zero);
         await temporaryFile.parent.create(recursive: true);
         final output = OutputFileStream(temporaryFile.path);
@@ -248,15 +264,19 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           );
         }
 
-        _report(FiasPackageProgress(
-          stage: isRootVersion ? 'version.txt извлечён' : 'XML извлечён из ZIP',
-          filePath: relativePath,
-          fileIndex: currentXmlIndex,
-          fileCount: xmlEntryCount,
-          bytesProcessed: entry.size,
-          bytesTotal: entry.size,
-          message: 'Временный файл записан: ${entry.size} байт.',
-        ));
+        _report(
+          FiasPackageProgress(
+            stage: isRootVersion
+                ? 'version.txt извлечён'
+                : 'XML извлечён из ZIP',
+            filePath: relativePath,
+            fileIndex: currentXmlIndex,
+            fileCount: xmlEntryCount,
+            bytesProcessed: entry.size,
+            bytesTotal: entry.size,
+            message: 'Временный файл записан: ${entry.size} байт.',
+          ),
+        );
 
         if (isRootVersion) {
           if (entry.size == 0 || entry.size > 4096) {
@@ -280,38 +300,47 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         xmlFiles++;
         final portablePath = relativePath.replaceAll('\\', '/');
-        _report(FiasPackageProgress(
-          stage: 'Контрольная сумма извлечённого XML',
-          filePath: portablePath,
-          fileIndex: xmlFiles,
-          fileCount: xmlEntryCount,
-          bytesProcessed: 0,
-          bytesTotal: entry.size,
-          message: 'Вычисление SHA-256 исходного XML.',
-        ));
+        _report(
+          FiasPackageProgress(
+            stage: 'Контрольная сумма извлечённого XML',
+            filePath: portablePath,
+            fileIndex: xmlFiles,
+            fileCount: xmlEntryCount,
+            bytesProcessed: 0,
+            bytesTotal: entry.size,
+            message: 'Вычисление SHA-256 исходного XML.',
+          ),
+        );
         var xmlHashBytes = 0;
         var lastXmlHashReport = DateTime.fromMillisecondsSinceEpoch(0);
-        final sourceHash = (await sha256
-                .bind(temporaryFile.openRead().map((chunk) {
-                  xmlHashBytes += chunk.length;
-                  final now = DateTime.now();
-                  if (now.difference(lastXmlHashReport).inMilliseconds >= 500 ||
-                      xmlHashBytes >= entry.size) {
-                    lastXmlHashReport = now;
-                    _report(FiasPackageProgress(
-                      stage: 'Контрольная сумма извлечённого XML',
-                      filePath: portablePath,
-                      fileIndex: xmlFiles,
-                      fileCount: xmlEntryCount,
-                      bytesProcessed: xmlHashBytes,
-                      bytesTotal: entry.size,
-                      message: 'Хешировано ${xmlHashBytes} из ${entry.size} байт.',
-                    ));
-                  }
-                  return chunk;
-                }))
-                .first)
-            .toString();
+        final sourceHash =
+            (await sha256
+                    .bind(
+                      temporaryFile.openRead().map((chunk) {
+                        xmlHashBytes += chunk.length;
+                        final now = DateTime.now();
+                        if (now.difference(lastXmlHashReport).inMilliseconds >=
+                                500 ||
+                            xmlHashBytes >= entry.size) {
+                          lastXmlHashReport = now;
+                          _report(
+                            FiasPackageProgress(
+                              stage: 'Контрольная сумма извлечённого XML',
+                              filePath: portablePath,
+                              fileIndex: xmlFiles,
+                              fileCount: xmlEntryCount,
+                              bytesProcessed: xmlHashBytes,
+                              bytesTotal: entry.size,
+                              message:
+                                  'Хешировано ${xmlHashBytes} из ${entry.size} байт.',
+                            ),
+                          );
+                        }
+                        return chunk;
+                      }),
+                    )
+                    .first)
+                .toString();
         final inspection = await _stageXmlFile(
           temporaryFile,
           workDirectory,
@@ -329,16 +358,18 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         // The extracted XML is no longer needed after it has been parsed.
         if (await temporaryFile.exists()) await temporaryFile.delete();
-        _report(FiasPackageProgress(
-          stage: 'XML обработан',
-          filePath: portablePath,
-          fileIndex: xmlFiles,
-          fileCount: xmlEntryCount,
-          bytesProcessed: entry.size,
-          bytesTotal: entry.size,
-          recordsProcessed: inspection.rowCount,
-          message: 'Записей: ${inspection.rowCount}. Временный XML удалён.',
-        ));
+        _report(
+          FiasPackageProgress(
+            stage: 'XML обработан',
+            filePath: portablePath,
+            fileIndex: xmlFiles,
+            fileCount: xmlEntryCount,
+            bytesProcessed: entry.size,
+            bytesTotal: entry.size,
+            recordsProcessed: inspection.rowCount,
+            message: 'Записей: ${inspection.rowCount}. Временный XML удалён.',
+          ),
+        );
       }
 
       if (xmlFiles == 0) {
@@ -425,16 +456,18 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     var parsedBytes = 0;
     var lastProgressReport = DateTime.fromMillisecondsSinceEpoch(0);
     final totalBytes = await xmlFile.length();
-    _report(FiasPackageProgress(
-      stage: 'Разбор XML и формирование JSONL',
-      filePath: relativePath,
-      fileIndex: fileIndex,
-      fileCount: fileCount,
-      bytesProcessed: 0,
-      bytesTotal: totalBytes,
-      recordsProcessed: 0,
-      message: 'Чтение XML, проверка структуры и запись атрибутов.',
-    ));
+    _report(
+      FiasPackageProgress(
+        stage: 'Разбор XML и формирование JSONL',
+        filePath: relativePath,
+        fileIndex: fileIndex,
+        fileCount: fileCount,
+        bytesProcessed: 0,
+        bytesTotal: totalBytes,
+        recordsProcessed: 0,
+        message: 'Чтение XML, проверка структуры и запись атрибутов.',
+      ),
+    );
     try {
       sink = recordFile.openWrite();
       await for (final batch
@@ -446,16 +479,19 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                 if (now.difference(lastProgressReport).inMilliseconds >= 500 ||
                     parsedBytes >= totalBytes) {
                   lastProgressReport = now;
-                  _report(FiasPackageProgress(
-                    stage: 'Разбор XML и формирование JSONL',
-                    filePath: relativePath,
-                    fileIndex: fileIndex,
-                    fileCount: fileCount,
-                    bytesProcessed: parsedBytes,
-                    bytesTotal: totalBytes,
-                    recordsProcessed: recordCount,
-                    message: 'Прочитано ${parsedBytes} из ${totalBytes} байт; записей: ${recordCount}.',
-                  ));
+                  _report(
+                    FiasPackageProgress(
+                      stage: 'Разбор XML и формирование JSONL',
+                      filePath: relativePath,
+                      fileIndex: fileIndex,
+                      fileCount: fileCount,
+                      bytesProcessed: parsedBytes,
+                      bytesTotal: totalBytes,
+                      recordsProcessed: recordCount,
+                      message:
+                          'Прочитано ${parsedBytes} из ${totalBytes} байт; записей: ${recordCount}.',
+                    ),
+                  );
                 }
                 return chunk;
               })
@@ -481,16 +517,18 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
               sink.writeln(jsonEncode(attributes));
               recordCount++;
               if (recordCount % 10000 == 0) {
-                _report(FiasPackageProgress(
-                  stage: 'Разбор XML и формирование JSONL',
-                  filePath: relativePath,
-                  fileIndex: fileIndex,
-                  fileCount: fileCount,
-                  bytesProcessed: parsedBytes,
-                  bytesTotal: totalBytes,
-                  recordsProcessed: recordCount,
-                  message: 'Обработано записей: ${recordCount}.',
-                ));
+                _report(
+                  FiasPackageProgress(
+                    stage: 'Разбор XML и формирование JSONL',
+                    filePath: relativePath,
+                    fileIndex: fileIndex,
+                    fileCount: fileCount,
+                    bytesProcessed: parsedBytes,
+                    bytesTotal: totalBytes,
+                    recordsProcessed: recordCount,
+                    message: 'Обработано записей: ${recordCount}.',
+                  ),
+                );
               }
             }
             if (!event.isSelfClosing) depth++;

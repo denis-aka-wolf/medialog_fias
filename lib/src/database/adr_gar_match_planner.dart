@@ -173,8 +173,7 @@ class AdrGarMatchPlanner {
                 (row) => row.stableKey == guidMatches.single.stableKey,
               ))) {
         status = AdrGarMatchStatus.identityConflict;
-        explanation =
-            'AOGUID и OBJECTID указывают на разные строки Medialog.';
+        explanation = 'AOGUID и OBJECTID указывают на разные строки Medialog.';
       } else if (guidMatches.length == 1) {
         status = AdrGarMatchStatus.uniqueGuid;
         explanation =
@@ -182,8 +181,7 @@ class AdrGarMatchPlanner {
             'ещё должны быть подтверждены профилем классификации.';
       } else if (objectIdMatches.length > 1) {
         status = AdrGarMatchStatus.ambiguousObjectId;
-        explanation =
-            'AOGUID не найден; OBJECTID совпадает с несколькими строками ADR_*.';
+        explanation = 'AOGUID не найден; OBJECTID совпадает с несколькими строками ADR_*.';
       } else if (objectIdMatches.length == 1) {
         status = AdrGarMatchStatus.objectIdCandidate;
         explanation =

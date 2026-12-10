@@ -155,8 +155,7 @@ class AdrApplyPreflightReport {
       'Есть строки без AOGUID. Для них нельзя применять сопоставление по GUID.',
     if (tables.values.any(
       (table) =>
-          table.duplicateAoguidGroups > 0 ||
-          table.duplicateObjectIdGroups > 0,
+          table.duplicateAoguidGroups > 0 || table.duplicateObjectIdGroups > 0,
     ))
       'В ADR_* обнаружены повторяющиеся внешние идентификаторы. '
           'Автоматическое сопоставление по одному ключу недопустимо.',
@@ -249,9 +248,10 @@ class AdrApplyPreflightService {
     for (final row in columnRows) {
       final table = row['table_name'].toString().toUpperCase();
       final name = row['column_name'].toString().toUpperCase();
-      columnsByTable.putIfAbsent(table, () => <String, AdrApplyColumnSnapshot>{})[
-        name
-      ] = AdrApplyColumnSnapshot(
+      columnsByTable.putIfAbsent(
+        table,
+        () => <String, AdrApplyColumnSnapshot>{},
+      )[name] = AdrApplyColumnSnapshot(
         name: name,
         typeName: row['type_name'].toString(),
         maxLength: (row['max_length'] as num).toInt(),
@@ -277,13 +277,15 @@ class AdrApplyPreflightService {
     final triggersByTable = <String, List<AdrApplyTriggerSnapshot>>{};
     for (final row in triggerRows) {
       final table = row['table_name'].toString().toUpperCase();
-      triggersByTable.putIfAbsent(table, () => <AdrApplyTriggerSnapshot>[]).add(
-        AdrApplyTriggerSnapshot(
-          name: row['trigger_name'].toString(),
-          isDisabled: _asBool(row['is_disabled']),
-          isInsteadOf: _asBool(row['is_instead_of_trigger']),
-        ),
-      );
+      triggersByTable
+          .putIfAbsent(table, () => <AdrApplyTriggerSnapshot>[])
+          .add(
+            AdrApplyTriggerSnapshot(
+              name: row['trigger_name'].toString(),
+              isDisabled: _asBool(row['is_disabled']),
+              isInsteadOf: _asBool(row['is_instead_of_trigger']),
+            ),
+          );
     }
 
     final foreignKeyRows = await connection.queryRows('''
@@ -331,19 +333,18 @@ class AdrApplyPreflightService {
       final exists = tableNames.contains(name);
       final count = exists
           ? await connection.queryScalar<int>(
-                'SELECT COUNT_BIG(*) FROM dbo.[$name]',
-              ) ??
-              0
+                  'SELECT COUNT_BIG(*) FROM dbo.[$name]',
+                ) ??
+                0
           : 0;
       final columns = columnsByTable[name] ?? const {};
       final nullAoguidRows = exists && columns.containsKey('AOGUID')
           ? await connection.queryScalar<int>(
-                'SELECT COUNT_BIG(*) FROM dbo.[$name] WHERE AOGUID IS NULL',
-              ) ??
-              0
+                  'SELECT COUNT_BIG(*) FROM dbo.[$name] WHERE AOGUID IS NULL',
+                ) ??
+                0
           : 0;
-      final duplicateAoguidGroups =
-          exists && columns.containsKey('AOGUID')
+      final duplicateAoguidGroups = exists && columns.containsKey('AOGUID')
           ? await connection.queryScalar<int>('''
                 SELECT COUNT(*) FROM (
                   SELECT AOGUID FROM dbo.[$name]
@@ -351,10 +352,9 @@ class AdrApplyPreflightService {
                   GROUP BY AOGUID HAVING COUNT_BIG(*) > 1
                 ) AS duplicates
               ''') ??
-              0
+                0
           : 0;
-      final duplicateObjectIdGroups =
-          exists && columns.containsKey('OBJECTID')
+      final duplicateObjectIdGroups = exists && columns.containsKey('OBJECTID')
           ? await connection.queryScalar<int>('''
                 SELECT COUNT(*) FROM (
                   SELECT OBJECTID FROM dbo.[$name]
@@ -362,7 +362,7 @@ class AdrApplyPreflightService {
                   GROUP BY OBJECTID HAVING COUNT_BIG(*) > 1
                 ) AS duplicates
               ''') ??
-              0
+                0
           : 0;
       tables[name] = AdrApplyTableSnapshot(
         name: name,

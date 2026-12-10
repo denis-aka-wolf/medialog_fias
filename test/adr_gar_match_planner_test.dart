@@ -8,9 +8,7 @@ void main() {
     test('сопоставляет единственный AOGUID, но не разрешает запись', () {
       final report = planner.plan(
         garObjects: [_gar(id: '1', guid: _guidA, objectId: '101')],
-        adrRows: [
-          _adr(table: 'ADR_GOROD', id: 7, guid: _guidA, objectId: 101),
-        ],
+        adrRows: [_adr(table: 'ADR_GOROD', id: 7, guid: _guidA, objectId: 101)],
       );
 
       expect(report.totalGarObjects, 1);
@@ -36,16 +34,11 @@ void main() {
     test('OBJECTID без AOGUID остаётся только кандидатом', () {
       final report = planner.plan(
         garObjects: [_gar(id: '1', guid: _guidA, objectId: '101')],
-        adrRows: [
-          _adr(table: 'ADR_GOROD', id: 7, objectId: 101),
-        ],
+        adrRows: [_adr(table: 'ADR_GOROD', id: 7, objectId: 101)],
       );
 
       expect(report.objectIdCandidates, 1);
-      expect(
-        report.samples.single.status,
-        AdrGarMatchStatus.objectIdCandidate,
-      );
+      expect(report.samples.single.status, AdrGarMatchStatus.objectIdCandidate);
     });
 
     test('повтор OBJECTID без AOGUID считается неоднозначностью', () {
@@ -58,10 +51,7 @@ void main() {
       );
 
       expect(report.ambiguousObjectIdMatches, 1);
-      expect(
-        report.samples.single.status,
-        AdrGarMatchStatus.ambiguousObjectId,
-      );
+      expect(report.samples.single.status, AdrGarMatchStatus.ambiguousObjectId);
     });
 
     test('конфликт AOGUID и OBJECTID указывает на разные строки', () {
@@ -83,9 +73,7 @@ void main() {
           _gar(id: '1', guid: _guidA, objectId: '101', isActual: '0'),
           _gar(id: '2', guid: _guidA, objectId: '101'),
         ],
-        adrRows: [
-          _adr(table: 'ADR_GOROD', id: 7, guid: _guidA, objectId: 101),
-        ],
+        adrRows: [_adr(table: 'ADR_GOROD', id: 7, guid: _guidA, objectId: 101)],
       );
 
       expect(report.totalGarObjects, 2);

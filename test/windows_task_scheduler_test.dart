@@ -122,7 +122,10 @@ void main() {
           minute: 45,
         ),
       );
-      expect(runner.lastScript, contains('Get-Date -Hour 4 -Minute 45 -Second 0'));
+      expect(
+        runner.lastScript,
+        contains('Get-Date -Hour 4 -Minute 45 -Second 0'),
+      );
     });
 
     test('registers for a selected user without storing a password', () async {

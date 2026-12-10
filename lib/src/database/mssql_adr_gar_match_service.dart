@@ -73,7 +73,8 @@ class MssqlAdrGarMatchService {
       totals[AdrGarMatchStatus.uniqueGuid] =
           totals[AdrGarMatchStatus.uniqueGuid]! + report.uniqueGuidMatches;
       totals[AdrGarMatchStatus.ambiguousGuid] =
-          totals[AdrGarMatchStatus.ambiguousGuid]! + report.ambiguousGuidMatches;
+          totals[AdrGarMatchStatus.ambiguousGuid]! +
+          report.ambiguousGuidMatches;
       totals[AdrGarMatchStatus.objectIdCandidate] =
           totals[AdrGarMatchStatus.objectIdCandidate]! +
           report.objectIdCandidates;
@@ -81,7 +82,8 @@ class MssqlAdrGarMatchService {
           totals[AdrGarMatchStatus.ambiguousObjectId]! +
           report.ambiguousObjectIdMatches;
       totals[AdrGarMatchStatus.identityConflict] =
-          totals[AdrGarMatchStatus.identityConflict]! + report.identityConflicts;
+          totals[AdrGarMatchStatus.identityConflict]! +
+          report.identityConflicts;
       totals[AdrGarMatchStatus.unmatched] =
           totals[AdrGarMatchStatus.unmatched]! + report.unmatched;
       totals[AdrGarMatchStatus.duplicateSourceGuid] =
@@ -92,9 +94,7 @@ class MssqlAdrGarMatchService {
         tableCounts[entry.key] = (tableCounts[entry.key] ?? 0) + entry.value;
       }
       if (samples.length < sampleLimit) {
-        samples.addAll(
-          report.samples.take(sampleLimit - samples.length),
-        );
+        samples.addAll(report.samples.take(sampleLimit - samples.length));
       }
       batch = <GarAddressObjectRecord>[];
     }
@@ -172,11 +172,7 @@ class MssqlAdrGarMatchService {
     for (var index = 0; index < guids.length; index++) {
       final name = 'guid_$index';
       guidParameters.add('@$name');
-      parameters[name] = SqlServerParameter(
-        'varchar',
-        guids[index],
-        size: 36,
-      );
+      parameters[name] = SqlServerParameter('varchar', guids[index], size: 36);
     }
     final objectIdParameters = <String>[];
     for (var index = 0; index < objectIds.length; index++) {
@@ -255,5 +251,5 @@ class MssqlAdrGarMatchService {
       value == null ? null : _intValue(value);
 
   static String? _nullableString(Object? value) =>
-      value == null ? null : value.toString();
+      value?.toString();
 }

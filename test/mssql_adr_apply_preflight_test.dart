@@ -170,10 +170,7 @@ void main() {
         foreignKeys: const [],
       );
 
-      expect(
-        report.safetyNotes.join(' '),
-        contains('строки без AOGUID'),
-      );
+      expect(report.safetyNotes.join(' '), contains('строки без AOGUID'));
       expect(
         report.safetyNotes.join(' '),
         contains('повторяющиеся внешние идентификаторы'),

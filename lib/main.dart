@@ -186,22 +186,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     final initial = await _settingsService.load();
     final dataDirectory = await _settingsService.dataDirectory;
     if (!mounted) return;
-    bool? scheduleRegistered;
-    if (Platform.isWindows) {
-      try {
-        scheduleRegistered = await WindowsTaskScheduler(
-          commandRunner: const ProcessTaskSchedulerCommandRunner(),
-        ).isRegistered(taskName: 'Automatic Update');
-      } catch (_) {
-        scheduleRegistered = null;
-      }
-    }
-    if (!mounted) return;
     final updated = await showDialog<AppSettings>(
       context: context,
       builder: (dialogContext) => _ApplicationSettingsDialog(
         initialSettings: initial.copyWith(dataDirectory: dataDirectory.path),
-        scheduleRegistered: scheduleRegistered,
       ),
     );
     if (updated == null) return;
@@ -790,7 +778,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   Text(
                     'Профиль: ${report.profile == MedialogSchemaProfile.legacy ? 'старый' : 'текущий'}',
                   ),
-                  Text('Внешних FOREIGN KEY на ADR_*: ${report.externalReferences.length}'),
+                  Text(
+                    'Внешних FOREIGN KEY на ADR_*: ${report.externalReferences.length}',
+                  ),
                   Text('Активных триггеров: ${report.enabledTriggers.length}'),
                   Text(
                     'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',
@@ -818,7 +808,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   ),
                   const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: _adrMatchLoading ||
+                    onPressed:
+                        _adrMatchLoading ||
                             _adrPreflightLoading ||
                             _busy ||
                             report.missingTables.isNotEmpty
@@ -837,7 +828,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                     const SizedBox(height: 10),
                     const LinearProgressIndicator(),
                     const SizedBox(height: 6),
-                    const Text('Чтение актуальных объектов ГАР и поиск в ADR_*…'),
+                    const Text(
+                      'Чтение актуальных объектов ГАР и поиск в ADR_*…',
+                    ),
                   ],
                   if (_adrMatchError != null)
                     _queryError(_adrMatchError!, _buildAdrGarMatchPreview),
@@ -926,8 +919,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                           leading: Icon(
                             item.status == AdrGarMatchStatus.uniqueGuid
                                 ? Icons.link
-                                : item.status ==
-                                      AdrGarMatchStatus.unmatched
+                                : item.status == AdrGarMatchStatus.unmatched
                                 ? Icons.link_off
                                 : Icons.warning_amber_outlined,
                           ),
@@ -975,7 +967,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             ),
           if (report.externalReferences.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text('Внешние ссылки на адресные строки', style: theme.textTheme.titleMedium),
+            Text(
+              'Внешние ссылки на адресные строки',
+              style: theme.textTheme.titleMedium,
+            ),
             for (final fk in report.externalReferences)
               ListTile(
                 dense: true,
@@ -2950,11 +2945,9 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
 class _ApplicationSettingsDialog extends StatefulWidget {
   const _ApplicationSettingsDialog({
     required this.initialSettings,
-    required this.scheduleRegistered,
   });
 
   final AppSettings initialSettings;
-  final bool? scheduleRegistered;
 
   @override
   State<_ApplicationSettingsDialog> createState() =>
@@ -2973,10 +2966,13 @@ class _ApplicationSettingsDialogState
   late String _backupMode;
   late String _loggingLevel;
   late final TextEditingController _dataDirectoryController;
+  bool? _scheduleRegistered;
+  bool _scheduleStatusLoading = Platform.isWindows;
 
   @override
   void initState() {
     super.initState();
+    if (_scheduleStatusLoading) unawaited(_loadScheduleRegistered());
     final settings = widget.initialSettings;
     final schedule = settings.schedule;
     _scheduleEnabled = schedule['enabled'] == true;
@@ -2986,9 +2982,8 @@ class _ApplicationSettingsDialogState
       hour: scheduleHour is int && scheduleHour >= 0 && scheduleHour <= 23
           ? scheduleHour
           : 3,
-      minute: scheduleMinute is int &&
-              scheduleMinute >= 0 &&
-              scheduleMinute <= 59
+      minute:
+          scheduleMinute is int && scheduleMinute >= 0 && scheduleMinute <= 59
           ? scheduleMinute
           : 0,
     );
@@ -3002,6 +2997,22 @@ class _ApplicationSettingsDialogState
     _dataDirectoryController = TextEditingController(
       text: settings.dataDirectory,
     );
+  }
+
+  Future<void> _loadScheduleRegistered() async {
+    bool? registered;
+    try {
+      registered = await WindowsTaskScheduler(
+        commandRunner: const ProcessTaskSchedulerCommandRunner(),
+      ).isRegistered(taskName: 'Automatic Update');
+    } catch (_) {
+      registered = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _scheduleRegistered = registered;
+      _scheduleStatusLoading = false;
+    });
   }
 
   @override
@@ -3116,8 +3127,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _scheduleEnabled,
-              onChanged: (value) =>
-                  setState(() => _scheduleEnabled = value),
+              onChanged: (value) => setState(() => _scheduleEnabled = value),
               title: const Text('Автоматически обновлять локальный ГАР'),
               subtitle: const Text(
                 'Ежедневный запуск фонового worker. Сейчас обновляется локальная '
@@ -3137,9 +3147,11 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               child: Text(
                 !Platform.isWindows
                     ? 'Планировщик доступен только в Windows.'
-                    : widget.scheduleRegistered == true
+                    : _scheduleStatusLoading
+                    ? 'Проверка состояния задачи в Планировщике Windows…'
+                    : _scheduleRegistered == true
                     ? 'Задача найдена в Планировщике Windows.'
-                    : widget.scheduleRegistered == false
+                    : _scheduleRegistered == false
                     ? 'Задача не зарегистрирована в Планировщике Windows.'
                     : 'Не удалось определить состояние задачи.',
                 style: Theme.of(context).textTheme.bodySmall,

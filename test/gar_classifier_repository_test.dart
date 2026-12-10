@@ -118,10 +118,9 @@ void main() {
           }),
         );
 
-      expect(
-        repository.findDuplicateActualObjectGuids(),
-        {'113c6db9-cb8e-4707-bc75-323360207e30'},
-      );
+      expect(repository.findDuplicateActualObjectGuids(), {
+        '113c6db9-cb8e-4707-bc75-323360207e30',
+      });
     });
 
     test('сохраняет обе иерархии отдельно и допускает пустого родителя', () {

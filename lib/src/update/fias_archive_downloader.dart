@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -71,6 +72,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     this.maxDownloadBytes = 20 * 1024 * 1024 * 1024,
     this.maxRedirects = 5,
     this.progress,
+    this.status,
     this.control,
     HttpClient Function()? httpClientFactory,
     void Function(Uri)? uriValidator,
@@ -90,6 +92,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   final int maxDownloadBytes;
   final int maxRedirects;
   final FiasDownloadProgress? progress;
+  final void Function(String phase)? status;
   final FiasDownloadControl? control;
   final HttpClient Function() _httpClientFactory;
   final void Function(Uri) _uriValidator;
@@ -118,8 +121,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         metadataFile,
         control: control,
       );
-      final digest = await sha256.bind(partialFile.openRead()).first;
-      final actualSha256 = digest.toString().toLowerCase();
+      status?.call('Проверка SHA-256 архива');
+      final digest = await _hashFile(partialFile);
+      final actualSha256 = digest.toLowerCase();
       final expectedSha256 = release.sha256?.trim().toLowerCase();
 
       if (expectedSha256 != null &&
@@ -133,6 +137,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       }
 
       try {
+        status?.call('Проверка целостности ZIP и CRC');
         await _verifyZip(partialFile);
       } on FiasArchiveDownloadException {
         await partialFile.delete();
@@ -202,10 +207,10 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         continue;
       }
 
-      final digest = (await sha256.bind(entity.openRead()).first)
-          .toString()
-          .toLowerCase();
+      status?.call('Проверка SHA-256 ранее скачанного архива');
+      final digest = (await _hashFile(entity)).toLowerCase();
       try {
+        status?.call('Проверка целостности ZIP и CRC');
         await _verifyZip(entity);
       } on FiasArchiveDownloadException {
         continue;
@@ -533,22 +538,45 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     await temporary.rename(file.path);
   }
 
+  Future<String> _hashFile(File file) async {
+    final length = await file.length();
+    var processed = 0;
+    progress?.call(0, length);
+    final stream = file.openRead().transform(
+      StreamTransformer<List<int>, List<int>>.fromHandlers(
+        handleData: (chunk, sink) {
+          processed += chunk.length;
+          progress?.call(processed, length);
+          sink.add(chunk);
+        },
+      ),
+    );
+    final digest = await sha256.bind(stream).first;
+    return digest.toString();
+  }
+
   static Future<void> _verifyZip(File file) async {
-    InputFileStream? input;
     try {
-      input = InputFileStream(file.path);
-      final archive = ZipDecoder().decodeStream(input, verify: true);
-      if (archive.isEmpty || !archive.any((entry) => entry.isFile)) {
-        throw const FiasArchiveDownloadException(
-          'Загруженный файл не является непустым ZIP-архивом.',
-        );
-      }
+      await Isolate.run(() => _verifyZipSync(file.path));
     } on FiasArchiveDownloadException {
       rethrow;
     } catch (error) {
       throw FiasArchiveDownloadException(
         'ZIP-архив повреждён или не прошёл проверку CRC: $error',
       );
+    }
+  }
+
+  static void _verifyZipSync(String filePath) {
+    InputFileStream? input;
+    try {
+      input = InputFileStream(filePath);
+      final archive = ZipDecoder().decodeStream(input, verify: true);
+      if (archive.isEmpty || !archive.any((entry) => entry.isFile)) {
+        throw const FiasArchiveDownloadException(
+          'Загруженный файл не является непустым ZIP-архивом.',
+        );
+      }
     } finally {
       input?.closeSync();
     }

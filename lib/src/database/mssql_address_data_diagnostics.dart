@@ -737,9 +737,13 @@ class MssqlAddressDataDiagnostics {
       final actual = columns[table.name];
       if (actual == null) continue;
       final hasAoguid = actual.contains('AOGUID');
+      final hasObjectId = actual.contains('OBJECTID');
       final aoguid = hasAoguid
           ? 'CAST(a.AOGUID AS varchar(36))'
           : 'CAST(NULL AS varchar(36))';
+      final objectId = hasObjectId
+          ? 'CAST(a.OBJECTID AS int)'
+          : 'CAST(NULL AS int)';
       final missingAoguid = hasAoguid
           ? "(a.AOGUID IS NULL OR LTRIM(RTRIM(a.AOGUID)) = '')"
           : '1 = 1';
@@ -749,7 +753,7 @@ class MssqlAddressDataDiagnostics {
           CAST(a.NAME AS nvarchar(255)) AS record_name,
           CAST(a.SOCR AS nvarchar(50)) AS socr,
           $aoguid AS aoguid,
-          CAST(NULL AS int) AS objectid,
+          $objectId AS objectid,
           CAST(NULL AS int) AS context_objectid,
           CAST(NULL AS nvarchar(255)) AS context_name
         FROM dbo.${table.name} AS a

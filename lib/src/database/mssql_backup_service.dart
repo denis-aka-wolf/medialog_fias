@@ -142,7 +142,7 @@ class MssqlBackupService {
   }
   /// Lists verified and failed database snapshots created by this application.
   Future<List<DatabaseBackupInfo>> listBackups({int limit = 50}) async {
-    final safeLimit = limit.clamp(1, 200);
+    final safeLimit = limit.clamp(1, 200).toInt();
     final rows = await database.connection.queryRows('''
       SELECT TOP ($safeLimit)
         s.BACKUP_ID, s.RUN_ID, s.CREATED_AT, s.STATUS,
@@ -175,7 +175,7 @@ class MssqlBackupService {
     int batchSize = 500,
   }) async {
     final conn = database.connection;
-    final safeBatchSize = batchSize.clamp(50, 2000);
+    final safeBatchSize = batchSize.clamp(50, 2000).toInt();
     final tableRows = await conn.queryRows('''
       SELECT name
       FROM sys.tables

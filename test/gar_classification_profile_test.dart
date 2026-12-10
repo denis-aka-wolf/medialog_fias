@@ -179,7 +179,7 @@ GarAdministrativeHierarchyRecord _hierarchy({
   return GarAdministrativeHierarchyRecord.parse({
     'ID': id,
     'OBJECTID': objectId,
-    if (parentObjectId != null) 'PARENTOBJID': parentObjectId,
+    'PARENTOBJID': ?parentObjectId,
     'CHANGEID': '100',
     'ISACTIVE': isActive,
     'UPDATEDATE': '2022-02-16',

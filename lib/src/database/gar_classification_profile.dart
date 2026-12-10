@@ -322,7 +322,7 @@ class GarClassificationProfileService {
         db
                 .select(
                   '''
-      ${objectIndex}
+      $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       LEFT JOIN object_index i ON i.object_id = h.parent_object_id

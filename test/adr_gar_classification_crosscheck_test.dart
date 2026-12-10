@@ -30,7 +30,7 @@ void main() {
               totalCount: 3,
               actualCount: 0,
               activeCount: 0,
-              samples: const [],
+              samples: [],
             ),
           ],
           dictionaryRows: const [

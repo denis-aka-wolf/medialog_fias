@@ -13,11 +13,9 @@ class GarDownloadPage extends StatefulWidget {
   State<GarDownloadPage> createState() => _GarDownloadPageState();
 }
 
-class _GarDownloadPageState extends State<GarDownloadPage>
-    with SingleTickerProviderStateMixin {
+class _GarDownloadPageState extends State<GarDownloadPage> {
   final _settings = AppSettingsService();
   final _catalog = FiasReleaseCatalogClient();
-  late final TabController _tabs;
 
   List<_StorageArea> _storageAreas = const [];
   List<FiasRelease> _deltaReleases = const [];
@@ -85,14 +83,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
     _initializeStorage();
     _loadScheduleSettings();
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
     super.dispose();
   }
 
@@ -1197,6 +1193,50 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     ],
   );
 
+  Widget _storageSummaryCard() {
+    final managed = _storageAreas.where((area) => !area.isSource).toList();
+    final totalBytes = managed.fold<int>(0, (sum, area) => sum + area.totalBytes);
+    final totalFiles = managed.fold<int>(0, (sum, area) => sum + area.files.length);
+
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.folder_open_outlined),
+        title: const Text('Файлы и локальное хранилище'),
+        subtitle: Text(
+          '$totalFiles файлов · ${_formatBytes(totalBytes)} · ${managed.length} разделов',
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SelectableText(_rootDirectory ?? 'Определение каталога...'),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _scanning ? null : _refreshStorage,
+              icon: _scanning
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              label: const Text('Обновить сведения'),
+            ),
+          ),
+          for (final area in _storageAreas) _storageAreaCard(area),
+          const SizedBox(height: 8),
+          const Text(
+            'Просмотр файлов не изменяет данные. ZIP-архивы и временные файлы '
+            'можно проверить здесь, не перегружая основной экран техническими деталями.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _storageAreaCard(_StorageArea area) {
     final latest = area.files.isEmpty ? null : area.files.first.modified;
     return Card(
@@ -1684,18 +1724,35 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const Card(
+        Card(
           child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Обновление выполняется прямо в клиенте: проверка каталога ФНС, '
-              'загрузка полного архива с возможностью продолжить после обрыва '
-              'интернета, проверка структуры и связей, создание новой локальной '
-              'SQLite и сохранение предыдущей версии. При повторном запуске '
-              'загрузка продолжится с сохранённого места, если сервер ФНС '
-              'поддерживает HTTP Range и подтвердил неизменность файла. '
-              'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются. '
-              'Дельта-выпуски пока не применяются.',
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.cloud_download_outlined,
+                  size: 30,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Обновление адресного классификатора',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'Проверьте выпуск ФНС, установите новую версию и следите за ходом операции. '
+                        'Предыдущая локальная версия сохраняется в резервной копии.',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1703,6 +1760,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         _localClassifierCard(),
         const SizedBox(height: 12),
         _scheduleCard(),
+        const SizedBox(height: 12),
+        _storageSummaryCard(),
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -1781,22 +1840,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Данные ГАР'),
-      bottom: TabBar(
-        controller: _tabs,
-        tabs: const [
-          Tab(icon: Icon(Icons.storage_outlined), text: 'Локальные данные'),
-          Tab(icon: Icon(Icons.cloud_download_outlined), text: 'Обновления'),
-        ],
-      ),
-    ),
-    body: TabBarView(
-      controller: _tabs,
-      children: [_storageTab(), _updatesTab()],
-    ),
-  );
+  Widget build(BuildContext context) => _updatesTab();
 }
 
 class _LocalDeltaArchive {

@@ -244,6 +244,37 @@ class GarClassifierRepository {
     return result;
   }
 
+  /// Возвращает список субъектов РФ из административной иерархии ГАР.
+  ///
+  /// REGIONCODE берётся из AS_ADM_HIERARCHY, а название и уровень объекта
+  /// сверяются с актуальной записью AS_ADDR_OBJ. Метод выполняет только чтение.
+  List<GarRegionInfo> listRegions() {
+    final rows = _database.database.select('''
+      SELECT DISTINCT
+        trim(CAST(json_extract(h.attributes_json, '$.REGIONCODE') AS TEXT))
+          AS region_code,
+        a.name AS region_name
+      FROM gar_hierarchy_records h
+      INNER JOIN gar_addr_object_records a
+        ON a.object_id = h.object_id
+      WHERE h.hierarchy_kind = 'administrative'
+        AND a.level = '1'
+        AND a.is_actual = '1'
+        AND a.is_active = '1'
+        AND json_extract(h.attributes_json, '$.REGIONCODE') IS NOT NULL
+        AND trim(CAST(json_extract(h.attributes_json, '$.REGIONCODE') AS TEXT)) <> ''
+      ORDER BY CAST(region_code AS INTEGER), region_name
+    ''');
+    return rows
+        .map(
+          (row) => GarRegionInfo(
+            code: row['region_code'] as String,
+            name: row['region_name'] as String,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   /// Удаляет сохранённые записи внутри транзакции вызывающего кода.
   ///
   /// Метод не запускает транзакцию сам, чтобы вызывающий код мог очищать
@@ -253,4 +284,13 @@ class GarClassifierRepository {
     db.execute('DELETE FROM gar_addr_object_records');
     db.execute('DELETE FROM gar_hierarchy_records');
   }
+}
+
+/// Субъект РФ в локальном классификаторе ГАР.
+class GarRegionInfo {
+  const GarRegionInfo({required this.code, required this.name});
+
+  /// Код региона из REGIONCODE административной иерархии.
+  final String code;
+  final String name;
 }

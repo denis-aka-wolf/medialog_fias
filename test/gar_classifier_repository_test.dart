@@ -84,12 +84,44 @@ void main() {
           }),
         );
 
+      final allRecords = await repository
+          .streamAddressObjects(pageSize: 1)
+          .toList();
       final records = await repository
           .streamAddressObjects(pageSize: 1, actualOnly: true)
           .toList();
 
+      expect(allRecords, hasLength(2));
       expect(records, hasLength(1));
       expect(records.single.name, 'Актуальный');
+    });
+
+    test('находит только дубли GUID среди актуальных записей', () {
+      repository
+        ..upsertAddressObject(
+          GarAddressObjectRecord.parse({
+            ..._addressAttributes(name: 'Первый'),
+            'ID': '20',
+          }),
+        )
+        ..upsertAddressObject(
+          GarAddressObjectRecord.parse({
+            ..._addressAttributes(name: 'Второй'),
+            'ID': '21',
+          }),
+        )
+        ..upsertAddressObject(
+          GarAddressObjectRecord.parse({
+            ..._addressAttributes(name: 'Исторический'),
+            'ID': '22',
+            'ISACTUAL': '0',
+          }),
+        );
+
+      expect(
+        repository.findDuplicateActualObjectGuids(),
+        {'113c6db9-cb8e-4707-bc75-323360207e30'},
+      );
     });
 
     test('сохраняет обе иерархии отдельно и допускает пустого родителя', () {

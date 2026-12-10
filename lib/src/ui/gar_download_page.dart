@@ -242,15 +242,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Установить полный выпуск ГАР?'),
+        title: const Text('Установить обновление ГАР?'),
         content: Text(
-          'Будет загружен полный архив ФНС, проверены XML и связи, '
-          'затем создана новая локальная SQLite-база. Предыдущая версия '
-          'сохранится в резервной копии. Таблицы ADR/FIAC в SQL Server '
-          'Medialog эта операция не изменяет.\n\n'
-          'Выпуск: ${fullRelease.version}\n'
-          'VersionId: ${fullRelease.id}\n\n'
-          'Проверьте свободное место на диске.',
+          'Будет загружен официальный архив ФНС. Приложение проверит его '
+          'содержимое и соберёт новую версию локального классификатора. '
+          'Предыдущая версия останется в резервной копии, поэтому её можно '
+          'будет восстановить при необходимости.\\n\\n'
+          'Новая версия: ${fullRelease.version}\\n\\n'
+          'Обратите внимание: таблицы ADR/FIAC в SQL Server Medialog '
+          'эта операция не изменяет. Убедитесь, что на диске достаточно '
+          'свободного места.',
         ),
         actions: [
           TextButton(
@@ -1597,9 +1598,32 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   color: theme.colorScheme.errorContainer.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: SelectableText(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Не удалось завершить проверку или обновление.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onErrorContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Попробуйте ещё раз. Если ошибка повторится, откройте подробности и передайте их специалисту.',
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Подробности ошибки'),
+                      children: [
+                        SelectableText(
+                          _error!,
+                          style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],

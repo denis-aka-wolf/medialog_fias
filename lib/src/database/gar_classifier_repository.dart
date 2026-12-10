@@ -204,6 +204,23 @@ class GarClassifierRepository {
     }
   }
 
+  /// Возвращает GUID, повторяющиеся среди актуальных записей.
+  ///
+  /// SQL GROUP BY использует индекс по object_guid. В память попадают только
+  /// сами повторяющиеся GUID, а не весь набор из миллионов адресных объектов.
+  Set<String> findDuplicateActualObjectGuids() {
+    final rows = _database.database.select('''
+      SELECT object_guid
+      FROM gar_addr_object_records
+      WHERE is_actual = '1'
+      GROUP BY object_guid
+      HAVING COUNT(*) > 1
+    ''');
+    return rows
+        .map((row) => (row['object_guid'] as String).trim().toLowerCase())
+        .toSet();
+  }
+
   /// Ищет адресный объект по GUID и возвращает все сохранённые атрибуты.
   Map<String, Object?>? findAddressObjectByGuid(String guid) {
     final rows = _database.database.select(

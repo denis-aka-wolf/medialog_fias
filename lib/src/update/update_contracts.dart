@@ -25,6 +25,8 @@ class PreparedImport {
     this.recordFileSha256 = const {},
     this.rootElementNames = const {},
     this.recordElementNames = const {},
+    this.sourceFileByteSizes = const {},
+    this.sourceFileSha256 = const {},
     this.manifest,
     this.archiveVersion,
     this.archiveSha256,
@@ -43,6 +45,10 @@ class PreparedImport {
   /// Имена корневого элемента и записей верхнего уровня по пути XML.
   final Map<String, String> rootElementNames;
   final Map<String, String> recordElementNames;
+
+  /// Размеры и SHA-256 исходных XML внутри ZIP, сохранённые до удаления XML.
+  final Map<String, int> sourceFileByteSizes;
+  final Map<String, String> sourceFileSha256;
 
   /// Инвентаризация состава XML-архива и проверки комплектности.
   final GarPackageManifest? manifest;

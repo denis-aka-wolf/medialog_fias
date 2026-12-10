@@ -202,7 +202,7 @@ Future<void> _runOnce() async {
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
     );
-    activeLogger.info('Распаковка и подготовка XML...');
+    activeLogger.info('Последовательное чтение XML из ZIP...');
     final prepared = await processor.prepare(release, package);
     preparedDirectoryPath = prepared.directoryPath;
 

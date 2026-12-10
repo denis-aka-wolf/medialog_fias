@@ -126,6 +126,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       );
       if (completedPartial != null) return completedPartial;
 
+      // Cache/partial verification may have changed the visible phase. Reset
+      // it explicitly before opening a network request.
+      status?.call('Загрузка архива из сети');
       final result = await _downloadToFile(
         release.downloadUri,
         partialFile,

@@ -153,13 +153,14 @@ class GarClassifierRepository {
     );
   }
 
-  /// Потоково читает актуальные записи ГАР страницами из локальной SQLite.
+  /// Потоково читает записи ГАР страницами из локальной SQLite.
   ///
-  /// Исторические версии (ISACTUAL != 1) не попадают в поток. Используется
-  /// внутренний SQLite rowid как курсор, поэтому не требуется загружать весь
-  /// выпуск в память или выполнять дорогой OFFSET по миллионам строк.
-  Stream<GarAddressObjectRecord> streamActualAddressObjects({
+  /// По умолчанию возвращает и актуальные, и исторические версии, чтобы
+  /// анализатор мог посчитать их отдельно. Используется внутренний SQLite
+  /// rowid как курсор, без загрузки всего выпуска в память и OFFSET.
+  Stream<GarAddressObjectRecord> streamAddressObjects({
     int pageSize = 1000,
+    bool actualOnly = false,
   }) async* {
     if (pageSize < 1 || pageSize > 10000) {
       throw ArgumentError.value(pageSize, 'pageSize');
@@ -172,7 +173,7 @@ class GarClassifierRepository {
         '''
         SELECT rowid AS cursor_id, attributes_json
         FROM gar_addr_object_records
-        WHERE is_actual = '1' AND rowid > ?
+        WHERE ${actualOnly ? "is_actual = '1' AND " : ''}rowid > ?
         ORDER BY rowid
         LIMIT ?
         ''',

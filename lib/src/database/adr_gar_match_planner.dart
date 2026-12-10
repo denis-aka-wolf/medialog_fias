@@ -92,7 +92,8 @@ class AdrGarMatchReport {
 
 /// Matches GAR identity fields against a read-only snapshot of ADR_* rows.
 ///
-/// Only ISACTUAL=1 records are analyzed. GAR packages can contain historical\n/// versions with the same OBJECTGUID; those rows are counted separately and
+/// Only ISACTUAL=1 records are analyzed. GAR packages can contain historical
+/// versions with the same OBJECTGUID; those rows are counted separately and
 /// never mistaken for duplicate current objects.
 ///
 /// A unique AOGUID match is an identity observation, not permission to update:

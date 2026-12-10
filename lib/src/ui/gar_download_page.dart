@@ -69,6 +69,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _installing ||
       _scheduleBusy;
 
+  String? get _newestLocalFullReleaseId {
+    if (_localFullArchives.isEmpty) return null;
+    final ids = _localFullArchives.keys.map(BigInt.tryParse).whereType<BigInt>().toList();
+    if (ids.isEmpty) return null;
+    ids.sort();
+    return ids.last.toString();
+  }
+
   bool get _hasNewerRelease {
     final latest = _latestRelease;
     if (latest == null) return false;
@@ -225,13 +233,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     }
   }
 
-  Future<void> _installLatestRelease() async {
+  Future<void> _installLatestRelease({FiasRelease? requestedRelease}) async {
     final rootPath = _rootDirectory;
     if (rootPath == null || _busy) return;
-    if (_latestRelease == null && _partialFullDownloads.isNotEmpty) {
+    if (_latestRelease == null && _deltaReleases.isEmpty) {
       await _checkCatalog();
     }
-    final release = _latestRelease;
+    final release = requestedRelease ?? _latestRelease;
     if (release == null || !mounted) return;
 
     FiasRelease fullRelease;
@@ -300,21 +308,24 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       if (latest == null) {
         throw StateError('Каталог ФНС не вернул опубликованный выпуск.');
       }
-      if (latest.id != fullRelease.id) {
+      final history = await catalog.findReleaseHistory();
+      if (!history.any((item) => item.id == fullRelease.id)) {
         throw StateError(
-          'Каталог ФНС уже опубликовал другой выпуск. Повторите проверку обновлений.',
+          'Выбранный выпуск ${fullRelease.id} больше не присутствует в истории ФНС. Обновите каталог.',
         );
       }
-      final latestFull = latest.forFullDownload();
-      if (_currentReleaseId == latestFull.id) {
+      if (fullRelease.fullDownloadUri == null) {
+        throw StateError('Для выбранного выпуска отсутствует полная выгрузка.');
+      }
+      if (_currentReleaseId == fullRelease.id) {
         _logOperation('Локальный классификатор уже содержит этот выпуск.');
         setState(() => _installPhase = 'Обновление не требуется');
         return;
       }
       if (_currentReleaseId != null) {
         final currentId = BigInt.tryParse(_currentReleaseId!);
-        final latestId = BigInt.tryParse(latestFull.id);
-        if (currentId != null && latestId != null && latestId <= currentId) {
+        final selectedId = BigInt.tryParse(fullRelease.id);
+        if (currentId != null && selectedId != null && selectedId <= currentId) {
           throw StateError(
             'Каталог не содержит выпуск новее установленного '
             'VersionId $_currentReleaseId.',
@@ -351,7 +362,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           });
         },
       );
-      final package = await downloader.download(latestFull);
+      final package = await downloader.download(fullRelease);
       _downloadControl = null;
       _downloadPaused = false;
       _logOperation(
@@ -363,7 +374,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
       );
-      final prepared = await processor.prepare(latestFull, package);
+      final prepared = await processor.prepare(fullRelease, package);
       preparedDirectoryPath = prepared.directoryPath;
 
       _setInstallPhase('Структурная проверка XML');
@@ -445,7 +456,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       if (mounted) {
         setState(() {
           _installPhase = 'Установка завершена успешно';
-          _latestRelease = latestFull;
+          _latestRelease = latest;
           _message =
               'Классификатор ${result.releaseVersion} установлен локально.';
         });
@@ -1005,6 +1016,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Future<void> _downloadFull(FiasRelease release) async {
     final root = _rootDirectory;
     if (root == null || release.fullDownloadUri == null) return;
+    final installed = BigInt.tryParse(_currentReleaseId ?? '');
+    final requested = BigInt.tryParse(release.id);
+    final newestLocal = BigInt.tryParse(_newestLocalFullReleaseId ?? '');
+    if ((installed != null && requested != null && requested <= installed) ||
+        (newestLocal != null && requested != null && requested < newestLocal)) {
+      setState(() => _error = 'Нельзя скачивать полный выпуск старее уже установленного или сохранённого локального выпуска.');
+      return;
+    }
     final size = _remoteFullSizes[release.id];
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1264,6 +1283,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Widget _deltaReleaseTile(FiasRelease release) {
     final local = _localDeltaArchives[release.id];
     final fullLocal = _localFullArchives[release.id];
+    final newestLocalFullId = _newestLocalFullReleaseId;
+    final currentId = BigInt.tryParse(_currentReleaseId ?? '');
+    final releaseId = BigInt.tryParse(release.id);
+    final installedAtOrAfter = currentId != null && releaseId != null && releaseId <= currentId;
+    final newerFullAlreadyPresent = newestLocalFullId != null && releaseId != null && BigInt.parse(newestLocalFullId) > releaseId;
+    final newerThanInstalled = currentId == null || releaseId == null || releaseId > currentId;
     final partialDelta = _partialDeltaDownloads[release.id];
     final partialFull = _partialFullDownloads[release.id];
     final downloaded = local != null && local.bytes > 0;
@@ -1378,7 +1403,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               if (release.deltaDownloadUri != null &&
                   (local == null || local.bytes == 0))
                 FilledButton.tonalIcon(
-                  onPressed: _busy ? null : () => _downloadDelta(release),
+                  onPressed: _busy || _currentReleaseId == null ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
                   label: Text(
                     partialDelta == null
@@ -1396,6 +1421,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 ),
             ],
           ),
+          if (_currentReleaseId == null && release.deltaDownloadUri != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Дельту можно будет скачать после установки полной выгрузки.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           if (release.fullDownloadUri != null) ...[
             const Divider(),
             Text(
@@ -1429,7 +1461,15 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('Удалить полный ZIP'),
               ),
-            if (release.fullDownloadUri != null && !fullDownloaded) ...[
+            if (fullDownloaded && newerThanInstalled && !installedAtOrAfter) ...[
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release),
+                icon: const Icon(Icons.install_desktop),
+                label: const Text('Установить этот полный выпуск'),
+              ),
+            ],
+            if (release.fullDownloadUri != null && !fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _downloadFull(release),
@@ -1475,6 +1515,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             Text(
               'Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}',
             ),
+          if (_currentReleaseId == null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Полная выгрузка не установлена. Для первоначальной установки необходимо скачать и установить один полный выпуск. До этого дельта-обновления недоступны.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
           const Divider(height: 24),
           Text(
             _latestRelease == null

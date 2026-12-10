@@ -909,10 +909,10 @@ class MssqlAddressDataDiagnostics {
                 WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
                      UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
                      AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-                  THEN 0 ELSE 1
+                  THEN '0' ELSE '1'
               END,
               CASE WHEN $parentMatch
-                   THEN 0 ELSE 1 END,
+                   THEN '0' ELSE '1' END,
               $candidateOrder
           ) AS candidate_rank
         FROM page AS p

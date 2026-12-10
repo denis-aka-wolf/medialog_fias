@@ -409,6 +409,44 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
+
+  test('сообщает о проверке полного частичного архива перед установкой', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'fias_complete_partial_',
+    );
+    final bytes = await _zipBytes();
+    final uri = Uri.parse('http://127.0.0.1:12345/full.zip');
+    final partial = File('${directory.path}/complete-1.zip.part');
+    await partial.writeAsBytes(bytes);
+    await File('${partial.path}.json').writeAsString(
+      '{"uri":"$uri","validator":"\\"etag-v1\\"","totalBytes":${bytes.length}}',
+    );
+    final release = _release(
+      id: 'complete-1',
+      uri: uri,
+      delta: false,
+      sha256: sha256.convert(bytes).toString(),
+    );
+    final phases = <String>[];
+    try {
+      final package = await FiasArchiveDownloader(
+        catalog: _Catalog(),
+        storageDirectory: directory,
+        status: phases.add,
+        uriValidator: (_) {},
+      ).download(release);
+      expect(phases, contains('Проверка SHA-256 архива'));
+      expect(phases, contains('Проверка целостности ZIP и CRC'));
+      expect(File(package.filePath).existsSync(), isTrue);
+      expect(
+        await FiasArchiveDownloader.findPartialDownloads(directory),
+        isEmpty,
+      );
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('отклоняет архив с несовпадающей SHA-256', () async {
     final directory = await Directory.systemTemp.createTemp('fias_bad_sha_');
     final bytes = await _zipBytes();

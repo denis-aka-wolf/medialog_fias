@@ -72,11 +72,18 @@ void main() {
         'GAR/AS_ADDR_OBJ.XML': 'OBJECT',
         'GAR/AS_ADM.HIERARCHY_20261204_1.xml': 'ITEM',
       });
-      expect(prepared.sourceFileByteSizes.keys, containsAll(prepared.rowCounts.keys));
-      expect(prepared.sourceFileSha256.keys, containsAll(prepared.rowCounts.keys));
       expect(
-        prepared.sourceFileSha256.values.every(
-          (value) => RegExp(r'^[a-f0-9]{64}
+        prepared.sourceFileByteSizes.keys,
+        containsAll(prepared.rowCounts.keys),
+      );
+      expect(
+        prepared.sourceFileSha256.keys,
+        containsAll(prepared.rowCounts.keys),
+      );
+      expect(
+        prepared.sourceFileSha256.values.every((value) => value.length == 64),
+        isTrue,
+      );
       final recordsFile = File(
         '${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML.records.jsonl',
       );

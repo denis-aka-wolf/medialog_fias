@@ -71,7 +71,7 @@ class MedialogSchemaInspector {
       .where(
         (table) =>
             profile != MedialogSchemaProfile.legacy ||
-            table != 'ADR_PLAN_ELEMENT',
+            (table != 'ADR_PLAN_ELEMENT' && table != 'FIAC_PARAMTYPES'),
       )
       .toList(growable: false);
 
@@ -196,6 +196,18 @@ class MedialogSchemaInspector {
       'ARCHIVE',
       'KRN_GUID',
     },
+    // Older Medialog FIAC copies predate OBJECTID/PARENTOBJID on ADDROBJ
+    // and may not contain the optional parameter-types dictionary.
+    'FIAC_ADDROBJ': {
+      'FIAC_ADDROBJ_ID',
+      'AOGUID',
+      'AOID',
+      'AOLEVEL',
+      'ACTSTATUS',
+      'CURRSTATUS',
+      'OPERSTATUS',
+      'PARENTGUID',
+    },
   };
 
   /// Возвращает недостающие столбцы без обращения к SQL Server.
@@ -226,7 +238,8 @@ class MedialogSchemaInspector {
     for (final entry in columns.entries) {
       if (!includeFiac && fiacTables.contains(entry.key)) continue;
       if (selectedProfile == MedialogSchemaProfile.legacy &&
-          entry.key == 'ADR_PLAN_ELEMENT') {
+          (entry.key == 'ADR_PLAN_ELEMENT' ||
+              entry.key == 'FIAC_PARAMTYPES')) {
         continue;
       }
       final actual = actualByTable[entry.key] ?? const <String>{};

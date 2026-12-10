@@ -85,7 +85,7 @@ class AppSettingsService {
     }
     final json = decoded.cast<String, Object?>();
     final settings = AppSettings.fromJson(json);
-    if (!json.containsKey('useFiac')) {
+    if (!json.containsKey('useFiac') && !settings.useFiac) {
       // Settings created by older releases did not know about the FIAC
       // switch. Treat the first upgraded run as opt-out and clean old FIAC.
       return settings.copyWith(fiacCleanupPending: true);
@@ -111,7 +111,11 @@ class AppSettingsService {
       }
     } else {
       final previous = await load();
-      if (previous.fiacCleanupPending ||
+      if (settings.useFiac) {
+        // Explicitly opting back in cancels any cleanup request created while
+        // FIAC was disabled. Never clear FIAC after the user re-enabled it.
+        effective = effective.copyWith(fiacCleanupPending: false);
+      } else if (previous.fiacCleanupPending ||
           (previous.useFiac && !settings.useFiac)) {
         effective = effective.copyWith(fiacCleanupPending: true);
       }

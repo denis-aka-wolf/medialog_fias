@@ -269,7 +269,7 @@ String buildFiacCandidateOrderBy({
       'CASE WHEN $parentMatch THEN f.AOID ELSE NULL END DESC',
     hasObjectId ? 'f.OBJECTID' : 'f.AOID',
   ];
-  return parts.join(', ');
+  return parts.map((part) => part.trim()).join(', ');
 }
 
 /// Диагностика прикладных адресных таблиц относительно FIAC_ADDROBJ.

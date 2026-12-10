@@ -47,7 +47,7 @@ void main() {
         usesUpdateLock: true,
         usesRowLock: false,
         keyValuesReadable: true,
-        keyValues: const {},
+        keyValues: {},
       );
 
       expect(allocator.hasObservedIdValuesLockingContract, isFalse);

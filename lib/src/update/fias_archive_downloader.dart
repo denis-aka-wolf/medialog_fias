@@ -115,6 +115,17 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final metadataFile = File('${partialFile.path}.json');
 
     try {
+      // A process may have stopped after the last network byte was written
+      // but before the .part file was verified and renamed. A valid ZIP is
+      // complete even when the server did not provide Content-Length.
+      final completedPartial = await _finalizeCompletedPartial(
+        release: release,
+        partialFile: partialFile,
+        metadataFile: metadataFile,
+        safeId: safeId,
+      );
+      if (completedPartial != null) return completedPartial;
+
       final result = await _downloadToFile(
         release.downloadUri,
         partialFile,
@@ -188,6 +199,58 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         'Ошибка сети: $error. Частичный файл сохранён для продолжения.',
       );
     }
+  }
+
+  Future<DownloadedPackage?> _finalizeCompletedPartial({
+    required FiasRelease release,
+    required File partialFile,
+    required File metadataFile,
+    required String safeId,
+  }) async {
+    if (!await partialFile.exists()) return null;
+
+    final length = await partialFile.length();
+    if (length == 0 || length > maxDownloadBytes) return null;
+
+    status?.call('Проверка SHA-256 ранее скачанного архива');
+    final digest = (await _hashFile(partialFile)).toLowerCase();
+    final expectedSha = release.sha256?.trim().toLowerCase();
+    if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
+      // Do not discard a partial download merely because it is not complete.
+      // Only a CRC-valid ZIP can be promoted; incomplete files continue through
+      // the normal Range/resume path below.
+      return null;
+    }
+
+    try {
+      status?.call('Проверка целостности ZIP и CRC');
+      await _verifyZip(partialFile);
+    } on FiasArchiveDownloadException {
+      return null;
+    }
+
+    final finalFile = File(
+      '${storageDirectory.path}${Platform.pathSeparator}'
+      '${safeId}_${digest.substring(0, 16)}.zip',
+    );
+    if (await finalFile.exists()) {
+      final existingDigest = (await _hashFile(finalFile)).toLowerCase();
+      if (existingDigest != digest) {
+        throw const FiasArchiveDownloadException(
+          'В каталоге загрузок уже существует файл с тем же именем, но другим содержимым.',
+        );
+      }
+      await partialFile.delete();
+    } else {
+      await partialFile.rename(finalFile.path);
+    }
+    if (await metadataFile.exists()) await metadataFile.delete();
+
+    return DownloadedPackage(
+      filePath: finalFile.path,
+      byteLength: length,
+      sha256: digest,
+    );
   }
 
   Future<DownloadedPackage?> _findCachedPackage(FiasRelease release) async {

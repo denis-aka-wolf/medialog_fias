@@ -242,6 +242,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           HttpHeaders.acceptHeader,
           'application/zip, application/octet-stream;q=0.9, */*;q=0.1',
         );
+        request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
         request.headers.set(
           HttpHeaders.userAgentHeader,
           'Medialog-FIAS-Loader/0.1',

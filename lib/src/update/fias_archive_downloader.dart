@@ -212,15 +212,18 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       offset = 0;
     }
 
-    if (offset > 0 && metadata?.validator == null) {
-      offset = 0;
-      await target.delete();
-    }
-
     final knownTotal = metadata?.totalBytes;
     if (offset > 0 && knownTotal != null && offset == knownTotal) {
       progress?.call(offset, knownTotal);
       return _DownloadResult(offset);
+    }
+    if (offset > 0 && knownTotal != null && offset > knownTotal) {
+      offset = 0;
+      await target.delete();
+    }
+    if (offset > 0 && metadata?.validator == null) {
+      offset = 0;
+      await target.delete();
     }
 
     var received = offset;

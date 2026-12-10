@@ -720,10 +720,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     AdrGarMatchStatus.uniqueGuid => 'Единственный AOGUID',
     AdrGarMatchStatus.ambiguousGuid => 'Неоднозначный AOGUID',
     AdrGarMatchStatus.objectIdCandidate => 'Кандидат по OBJECTID',
+    AdrGarMatchStatus.ambiguousObjectId => 'Неоднозначный OBJECTID',
     AdrGarMatchStatus.identityConflict => 'Конфликт идентификаторов',
     AdrGarMatchStatus.unmatched => 'Не найдено',
     AdrGarMatchStatus.duplicateSourceGuid => 'Повтор GUID в ГАР',
   };
+
+  String _adrMatchTargetLabel(AdrGarMatchResult item) {
+    final matches = item.guidMatches.isNotEmpty
+        ? item.guidMatches
+        : item.objectIdMatches;
+    if (matches.isEmpty) return '';
+    final first = matches.first;
+    return ' · ${first.tableName} ID ${first.recordId}';
+  }
 
   Widget _adrApplyPreflightTab() {
     final theme = Theme.of(context);
@@ -858,6 +868,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                           Icons.help_outline,
                         ),
                         _overviewMetric(
+                          'Неоднозначные OBJECTID',
+                          _formatCount(match.ambiguousObjectIdMatches),
+                          Icons.warning_amber_outlined,
+                        ),
+                        _overviewMetric(
                           'Конфликты ID',
                           _formatCount(match.identityConflicts),
                           Icons.error_outline,
@@ -903,7 +918,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                           ),
                           subtitle: Text(
                             '${_adrMatchStatusLabel(item.status)}'
-                            '${item.guidMatches.isNotEmpty ? ' · ${item.guidMatches.first.tableName} ID ${item.guidMatches.first.recordId}' : ''}'
+                            '${_adrMatchTargetLabel(item)}'
                             '\n${item.explanation}',
                           ),
                           isThreeLine: true,

@@ -785,6 +785,33 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                   Text(
                     'PK без подтверждённого allocator: ${report.unresolvedKeyAllocators.length}',
                   ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Штатный dbo.up_get_id: '
+                    '${report.idAllocator.procedureExists ? 'найден' : 'не найден'}',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    'ID_VALUES: '
+                    '${report.idAllocator.valuesTableExists ? 'найдена' : 'не найдена'}'
+                    ' · ids_get_method: '
+                    '${report.idAllocator.methodFunctionExists ? report.idAllocator.allocatorMethod?.toString() ?? 'ошибка чтения' : 'не найдена'}',
+                  ),
+                  Text(
+                    'Блокировки в определении процедуры: '
+                    '${report.idAllocator.usesUpdateLock ? 'UPDLOCK' : 'нет UPDLOCK'}, '
+                    '${report.idAllocator.usesRowLock ? 'ROWLOCK' : 'нет ROWLOCK'}',
+                  ),
+                  Text(
+                    'Найденные ключи ID_VALUES для ADR: '
+                    '${report.idAllocator.keyValues.isEmpty ? 'нет' : report.idAllocator.keyValues.entries.map((entry) => '${entry.key} = ${entry.value}').join('; ')}',
+                  ),
+                  const Text(
+                    'Проверка только читает настройки генератора. '
+                    'Процедура up_get_id не вызывается, счётчики ID не расходуются. '
+                    'Наличие процедуры само по себе не разрешает добавление записей.',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ],
               ),
             ),

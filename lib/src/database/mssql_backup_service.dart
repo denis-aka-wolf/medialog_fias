@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'mssql_database.dart';
@@ -233,7 +234,8 @@ class MssqlBackupService {
       }
       for (final table in tables) {
         final metadata = await conn.queryRows('''
-          SELECT c.name, c.is_identity,
+          SELECT c.name, c.is_identity, c.is_computed,
+            TYPE_NAME(c.user_type_id) AS type_name,
             CASE WHEN pk.column_id IS NULL THEN 0 ELSE 1 END AS is_primary_key
           FROM sys.columns AS c
           INNER JOIN sys.tables AS t ON t.object_id = c.object_id
@@ -247,7 +249,20 @@ class MssqlBackupService {
           WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name = @table
           ORDER BY c.column_id
         ''', parameters: {'table': table});
-        final columns = metadata.map((row) => row['name'].toString()).toList();
+        final columns = metadata
+            .where((row) =>
+                row['is_computed'] != true &&
+                !{'timestamp', 'rowversion'}.contains(
+                  row['type_name'].toString().toLowerCase(),
+                ))
+            .map((row) => row['name'].toString())
+            .toList();
+        final binaryColumns = metadata
+            .where((row) => {
+              'binary', 'varbinary', 'image',
+            }.contains(row['type_name'].toString().toLowerCase()))
+            .map((row) => row['name'].toString())
+            .toSet();
         if (columns.isEmpty) continue;
         final identity = metadata.any((row) => row['is_identity'] == true);
         final primaryKey = metadata
@@ -278,7 +293,13 @@ class MssqlBackupService {
           ''');
           if (batch.isEmpty) break;
           for (final row in batch) {
-            final values = columns.map((name) => formatSqlLiteral(row[name])).join(', ');
+            final values = columns.map((name) {
+              final value = row[name];
+              if (binaryColumns.contains(name) && value is String) {
+                return formatSqlBinary(base64Decode(value));
+              }
+              return formatSqlLiteral(value);
+            }).join(', ');
             sink.writeln(
               'INSERT INTO dbo.[$table] ($quotedColumns) VALUES ($values);',
             );
@@ -306,6 +327,9 @@ class MssqlBackupService {
       rethrow;
     }
   }
+
+  static String formatSqlBinary(List<int> bytes) =>
+      '0x${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
 
   static String formatSqlLiteral(Object? value) {
     if (value == null) return 'NULL';

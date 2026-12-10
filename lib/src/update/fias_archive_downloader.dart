@@ -449,6 +449,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
             progress?.call(received, totalBytes);
           }
           await sink.flush();
+          if (control?.isCancelled ?? false) {
+            throw const FiasDownloadCancelledException();
+          }
+          if (control?.isPaused ?? false) {
+            throw const FiasDownloadPausedException();
+          }
         } finally {
           await sink.close();
         }

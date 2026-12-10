@@ -1000,7 +1000,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       'Установка завершилась ошибкой' => 'Не удалось завершить обновление',
       'Обновление не требуется' => 'Установлена последняя версия',
       null => '',
-      _ => phase,
+      _ => phase ?? '',
     };
   }
 
@@ -1674,7 +1674,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       title: const Text('Автоматическое обновление'),
       subtitle: Text(
         _scheduleRegistered
-            ? 'Ежедневный запуск включён: ${_scheduleHour.toString().padLeft(2, '0')}:${_scheduleMinute.toString().padLeft(2, '0')}'
+            ? 'Включено в настройках: ${_scheduleHour.toString().padLeft(2, '0')}:${_scheduleMinute.toString().padLeft(2, '0')}'
             : 'Выключено. Можно настроить проверку и установку без ручного запуска.',
       ),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1694,7 +1694,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               ? null
               : (value) => setState(() => _scheduleEnabled = value),
         ),
-        Row(
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             const Text('Время'),
             const SizedBox(width: 12),
@@ -1726,7 +1729,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   ? null
                   : (value) => setState(() => _scheduleMinute = value ?? 0),
             ),
-            const Spacer(),
             FilledButton.tonal(
               onPressed: _scheduleBusy ? null : _saveSchedule,
               child: Text(_scheduleBusy ? 'Сохранение...' : 'Сохранить'),
@@ -1867,10 +1869,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       ],
     );
   }
-
-  @override
-  Widget build(BuildContext context) => _updatesTab();
-}
 
   @override
   Widget build(BuildContext context) => _updatesTab();

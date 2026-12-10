@@ -55,7 +55,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final cachedPackage = await _findCachedPackage(release);
     if (cachedPackage != null) return cachedPackage;
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final partialFile = File('${storageDirectory.path}${Platform.pathSeparator}$safeId.zip.part');
+    final partialFile = File('${storageDirectory.path}${Platform.pathSeparator}${safeId}.zip.part');
     final metadataFile = File('${partialFile.path}.json');
     try {
       final result = await _downloadToFile(release.downloadUri, partialFile, metadataFile);
@@ -188,7 +188,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         }
         if (append) {
           final contentRange = response.headers.value('content-range');
-          if (contentRange == null || !RegExp(r'^bytes $offset-[0-9]+/[0-9*]+.hasMatch(contentRange)) {
+          if (contentRange == null || !RegExp(r'^bytes ' + offset.toString() + r'-[0-9]+/[0-9*]+.hasMatch(contentRange)) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException('Сервер вернул некорректный Content-Range; частичная загрузка сохранена.');
           }
@@ -200,7 +200,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         } else if (lastModified != null) {
           savedEtag = lastModified;
         }
-        await metadataFile.writeAsString('$initialUri\n${savedEtag ?? ''}\n', flush: true);
+        await metadataFile.writeAsString('${initialUri}\n${savedEtag ?? ''}\n', flush: true);
         final contentLength = response.contentLength;
         if (contentLength > maxDownloadBytes || offset + contentLength > maxDownloadBytes) {
           await response.drain<void>();

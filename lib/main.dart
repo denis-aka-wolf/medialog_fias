@@ -447,6 +447,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ];
         throw StateError('Схема базы не подходит:\n${missing.join('\n')}');
       }
+      await SqlSupportSchema(db).install();
       final service = MssqlAddressDataDiagnostics(
         db,
         useFiac: appSettings.isFiacAvailable,

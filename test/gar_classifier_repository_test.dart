@@ -68,6 +68,29 @@ void main() {
       );
     });
 
+    test('потоково читает только актуальные объекты ГАР', () async {
+      repository
+        ..upsertAddressObject(
+          GarAddressObjectRecord.parse(
+            _addressAttributes(name: 'Актуальный')..['ID'] = '10',
+          ),
+        )
+        ..upsertAddressObject(
+          GarAddressObjectRecord.parse({
+            ..._addressAttributes(name: 'Исторический'),
+            'ID': '11',
+            'ISACTUAL': '0',
+          }),
+        );
+
+      final records = await repository
+          .streamActualAddressObjects(pageSize: 1)
+          .toList();
+
+      expect(records, hasLength(1));
+      expect(records.single.name, 'Актуальный');
+    });
+
     test('сохраняет обе иерархии отдельно и допускает пустого родителя', () {
       final attrs = {
         'ID': '1',

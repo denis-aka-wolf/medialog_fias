@@ -526,18 +526,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       final files = <File>[];
       if (await directory.exists()) {
         await for (final entity in directory.list(followLinks: false)) {
-          if (entity is File && entity.path.toLowerCase().endsWith('.sql'))
+          if (entity is File && entity.path.toLowerCase().endsWith('.sql')) {
             files.add(entity);
+          }
         }
         files.sort(
           (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
         );
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           _databaseBackups = backups;
           _sqlBackups = files;
         });
+      }
     } catch (error) {
       if (mounted) setState(() => _backupsError = error.toString());
     } finally {
@@ -571,8 +573,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         );
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() => _backupsError = 'Не удалось создать копию в БД: $error');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -598,7 +601,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       final path = '${directory.path}${Platform.pathSeparator}$name';
       final receipt = await MssqlBackupService(db).exportSqlFile(path);
       await _refreshBackups();
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -606,9 +609,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             ),
           ),
         );
+      }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() => _backupsError = 'Не удалось создать SQL-файл: $error');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

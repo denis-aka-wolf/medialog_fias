@@ -25,6 +25,10 @@ void main() {
       );
     });
 
+    test('formats decoded binary values as hexadecimal literals', () {
+      expect(MssqlBackupService.formatSqlBinary([0, 15, 255]), '0x000fff');
+    });
+
     test('formats binary values as hexadecimal literals', () {
       expect(
         MssqlBackupService.formatSqlLiteral(<int>[0, 15, 255]),

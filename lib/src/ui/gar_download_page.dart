@@ -42,6 +42,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   String? _currentReleaseVersion;
   String? _currentReleasePublishedAt;
   bool _installing = false;
+  FiasDownloadControl? _downloadControl;
+  bool _downloadPaused = false;
   String? _installPhase;
   final List<String> _operationLog = [];
   Future<void> _logWriteQueue = Future<void>.value();
@@ -224,9 +226,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   }
 
   Future<void> _installLatestRelease() async {
-    final release = _latestRelease;
     final rootPath = _rootDirectory;
-    if (release == null || rootPath == null || _busy) return;
+    if (rootPath == null || _busy) return;
+    if (_latestRelease == null && _partialFullDownloads.isNotEmpty) {
+      await _checkCatalog();
+    }
+    final release = _latestRelease;
+    if (release == null || !mounted) return;
 
     FiasRelease fullRelease;
     try {
@@ -265,6 +271,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
 
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
+    _downloadControl = FiasDownloadControl();
+    _downloadPaused = false;
     setState(() {
       _installing = true;
       _error = null;
@@ -320,6 +328,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         storageDirectory: Directory(p.join(root.path, 'full_downloads')),
         timeout: const Duration(hours: 8),
         maxDownloadBytes: 100 * 1024 * 1024 * 1024,
+        control: _downloadControl,
         progress: (received, total) {
           if (!mounted) return;
           setState(() {
@@ -329,6 +338,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         },
       );
       final package = await downloader.download(latestFull);
+      _downloadControl = null;
+      _downloadPaused = false;
       _logOperation(
         'Архив загружен: ${_formatBytes(package.byteLength)}, SHA-256 ${package.sha256}.',
       );
@@ -397,6 +408,22 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               'Классификатор ${result.releaseVersion} установлен локально.';
         });
       }
+    } on FiasDownloadPausedException {
+      _logOperation('Загрузка приостановлена. Частичный архив сохранён.');
+      if (mounted) {
+        setState(() {
+          _installPhase = 'Загрузка приостановлена';
+          _error = null;
+        });
+      }
+    } on FiasDownloadCancelledException {
+      _logOperation('Загрузка отменена. Частичный архив удалён.');
+      if (mounted) {
+        setState(() {
+          _installPhase = 'Загрузка отменена';
+          _error = null;
+        });
+      }
     } catch (error) {
       _logOperation('Ошибка: $error');
       if (mounted) {
@@ -406,6 +433,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         });
       }
     } finally {
+      _downloadControl = null;
+      _downloadPaused = false;
       final handle = lockHandle;
       if (handle != null) {
         try {
@@ -418,6 +447,24 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         setState(() => _installing = false);
         await _scanLocalFullArchives(Directory(rootPath));
       }
+    }
+  }
+
+  void _pauseInstallDownload() {
+    final control = _downloadControl;
+    if (control == null || !_installing) return;
+    control.pause();
+    if (mounted) {
+      setState(() => _installPhase = 'Приостанавливаем загрузку...');
+    }
+  }
+
+  void _cancelInstallDownload() {
+    final control = _downloadControl;
+    if (control == null || !_installing) return;
+    control.cancel();
+    if (mounted) {
+      setState(() => _installPhase = 'Отменяем загрузку...');
     }
   }
 
@@ -1372,6 +1419,30 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 ? 'Последний выпуск ФНС ещё не проверен.'
                 : 'Доступен выпуск: ${_latestRelease!.version} · VersionId ${_latestRelease!.id}',
           ),
+          if (_partialFullDownloads.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Divider(),
+            Text(
+              'Незавершённые загрузки',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            for (final partial in _partialFullDownloads.values) ...[
+              const SizedBox(height: 4),
+              Text('VersionId ${partial.releaseId}'),
+              Text(
+                partial.totalBytes == null
+                    ? 'Скачано ${_formatBytes(partial.receivedBytes)}'
+                    : 'Скачано ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
+                      ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
+              ),
+              Text(
+                partial.canResume
+                    ? 'Архив сохранён. Нажмите «Загрузить и установить», чтобы продолжить.'
+                    : 'Частичный архив сохранён, но сервер не предоставил валидатор для безопасного продолжения. Повторная загрузка начнётся сначала.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
           if (_installPhase != null) ...[
             const SizedBox(height: 8),
             Text(_installPhase!, style: Theme.of(context).textTheme.bodyMedium),
@@ -1390,6 +1461,24 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                   : '${_formatBytes(_received)} из ${_formatBytes(_total!)} · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}',
             ),
           ],
+          if (_installing && _downloadControl != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _downloadPaused ? null : _pauseInstallDownload,
+                  icon: const Icon(Icons.pause),
+                  label: const Text('Пауза'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _cancelInstallDownload,
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Отменить загрузку'),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -1401,7 +1490,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 label: const Text('Проверить обновления'),
               ),
               FilledButton.tonalIcon(
-                onPressed: _busy || !_hasNewerRelease
+                onPressed: _busy ||
+                        (!_hasNewerRelease && _partialFullDownloads.isEmpty)
                     ? null
                     : _installLatestRelease,
                 icon: const Icon(Icons.download_done),

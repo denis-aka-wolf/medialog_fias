@@ -9,6 +9,7 @@
 - [Сопоставление ГАР и Medialog](gar-to-medialog-mapping.md)
 - [Локальное хранилище классификатора](local-classifier-storage.md)
 - [Безопасное применение ГАР к ADR_*](adr-apply-safety.md)
+- [Предварительное сопоставление ГАР и ADR_*](adr-gar-match-preview.md)
 - [Read-only SQL для исследования ADR_*](adr-apply-discovery.sql)
 
 Отдельные правила изменения объектов между полными и дельта-выпусками будут оформлены после проверки исходных XML-наборов.

@@ -210,10 +210,10 @@ class GarClassifierRepository {
   /// сами повторяющиеся GUID, а не весь набор из миллионов адресных объектов.
   Set<String> findDuplicateActualObjectGuids() {
     final rows = _database.database.select('''
-      SELECT object_guid
+      SELECT lower(object_guid) AS object_guid
       FROM gar_addr_object_records
       WHERE is_actual = '1'
-      GROUP BY object_guid
+      GROUP BY lower(object_guid)
       HAVING COUNT(*) > 1
     ''');
     return rows

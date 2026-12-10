@@ -134,7 +134,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                           bytesProcessed: hashedBytes,
                           bytesTotal: actualLength,
                           message:
-                              'Проверено ${hashedBytes} из ${actualLength} байт.',
+                              'Проверено $hashedBytes из $actualLength байт.',
                         ),
                       );
                     }
@@ -332,7 +332,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                               bytesProcessed: xmlHashBytes,
                               bytesTotal: entry.size,
                               message:
-                                  'Хешировано ${xmlHashBytes} из ${entry.size} байт.',
+                                  'Хешировано $xmlHashBytes из ${entry.size} байт.',
                             ),
                           );
                         }
@@ -489,7 +489,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                       bytesTotal: totalBytes,
                       recordsProcessed: recordCount,
                       message:
-                          'Прочитано ${parsedBytes} из ${totalBytes} байт; записей: ${recordCount}.',
+                          'Прочитано $parsedBytes из $totalBytes байт; записей: $recordCount.',
                     ),
                   );
                 }
@@ -526,7 +526,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                     bytesProcessed: parsedBytes,
                     bytesTotal: totalBytes,
                     recordsProcessed: recordCount,
-                    message: 'Обработано записей: ${recordCount}.',
+                    message: 'Обработано записей: $recordCount.',
                   ),
                 );
               }

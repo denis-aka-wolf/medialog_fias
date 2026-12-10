@@ -98,9 +98,12 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   }
 
   void _handleTabChanged() {
-    if (_busy || _diagnosticsLoading || _database?.isConnected != true) {
+    if (_tabs.indexIsChanging) return;
+    if (_database?.isConnected != true) {
+      if (mounted) setState(() {});
       return;
     }
+    if (_busy || _diagnosticsLoading) return;
     if (_tabs.index == 1 && !_duplicatesLoaded) {
       _loadDuplicates(reset: true);
     } else if (_tabs.index == 2 && !_unmatchedLoaded) {
@@ -2009,6 +2012,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       const GarDownloadPage(),
                     ],
                   )
+                : _tabs.index == 5
+                ? const GarDownloadPage()
                 : _welcome(),
           ),
         ],

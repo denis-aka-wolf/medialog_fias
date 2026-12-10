@@ -236,7 +236,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     status?.call('Проверка SHA-256 ранее скачанного архива');
     final digest = (await _hashFile(partialFile)).toLowerCase();
     final expectedSha = release.sha256?.trim().toLowerCase();
-    if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
+    if (expectedSha != null &&
+        expectedSha.isNotEmpty &&
+        digest != expectedSha) {
       if (await partialFile.exists()) await partialFile.delete();
       if (await metadataFile.exists()) await metadataFile.delete();
       throw const FiasArchiveDownloadException(

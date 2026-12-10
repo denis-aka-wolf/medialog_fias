@@ -106,14 +106,8 @@ void main() {
         expect(File(package.filePath).existsSync(), isTrue);
         expect(partial.existsSync(), isFalse);
         expect(metadataFile.existsSync(), isFalse);
-        expect(
-          phases,
-          contains('Проверка целостности ZIP и CRC'),
-        );
-        expect(
-          phases,
-          contains('Проверка SHA-256 ранее скачанного архива'),
-        );
+        expect(phases, contains('Проверка целостности ZIP и CRC'));
+        expect(phases, contains('Проверка SHA-256 ранее скачанного архива'));
         expect(
           await FiasArchiveDownloader.findPartialDownloads(directory),
           isEmpty,
@@ -123,5 +117,4 @@ void main() {
       }
     },
   );
-}
 }

@@ -206,8 +206,30 @@ class MssqlBackupService {
         ..writeln('SET NOCOUNT ON;')
         ..writeln('SET XACT_ABORT ON;')
         ..writeln('BEGIN TRANSACTION;');
-      for (final table in tables) {
-        sink.writeln('ALTER TABLE dbo.[$table] NOCHECK CONSTRAINT ALL;');
+      final foreignKeys = await conn.queryRows('''
+        SELECT ps.name AS schema_name, pt.name AS table_name, fk.name AS fk_name
+        FROM sys.foreign_keys AS fk
+        INNER JOIN sys.tables AS pt ON pt.object_id = fk.parent_object_id
+        INNER JOIN sys.schemas AS ps ON ps.schema_id = pt.schema_id
+        WHERE fk.parent_object_id IN (
+          SELECT object_id FROM sys.tables
+          WHERE schema_id = SCHEMA_ID('dbo')
+            AND name IN (${tables.map((t) => "'$t'").join(', ')})
+        )
+        OR fk.referenced_object_id IN (
+          SELECT object_id FROM sys.tables
+          WHERE schema_id = SCHEMA_ID('dbo')
+            AND name IN (${tables.map((t) => "'$t'").join(', ')})
+        )
+      ''');
+      final affectedConstraints = <String>[];
+      for (final fk in foreignKeys) {
+        final schema = fk['schema_name'].toString().replaceAll(']', ']]');
+        final table = fk['table_name'].toString().replaceAll(']', ']]');
+        final name = fk['fk_name'].toString().replaceAll(']', ']]');
+        final statement = 'ALTER TABLE [$schema].[$table]';
+        sink.writeln('$statement NOCHECK CONSTRAINT [$name];');
+        affectedConstraints.add('$statement WITH CHECK CHECK CONSTRAINT [$name];');
       }
       for (final table in tables) {
         final metadata = await conn.queryRows('''
@@ -256,7 +278,7 @@ class MssqlBackupService {
           ''');
           if (batch.isEmpty) break;
           for (final row in batch) {
-            final values = columns.map((name) => _sqlLiteral(row[name])).join(', ');
+            final values = columns.map((name) => formatSqlLiteral(row[name])).join(', ');
             sink.writeln(
               'INSERT INTO dbo.[$table] ($quotedColumns) VALUES ($values);',
             );
@@ -264,8 +286,8 @@ class MssqlBackupService {
         }
         if (identity) sink.writeln('SET IDENTITY_INSERT dbo.[$table] OFF;');
       }
-      for (final table in tables) {
-        sink.writeln('ALTER TABLE dbo.[$table] WITH CHECK CHECK CONSTRAINT ALL;');
+      for (final statement in affectedConstraints) {
+        sink.writeln(statement);
       }
       sink
         ..writeln('COMMIT TRANSACTION;')
@@ -285,7 +307,7 @@ class MssqlBackupService {
     }
   }
 
-  static String _sqlLiteral(Object? value) {
+  static String formatSqlLiteral(Object? value) {
     if (value == null) return 'NULL';
     if (value is bool) return value ? '1' : '0';
     if (value is num) return value.toString();

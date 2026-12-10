@@ -1021,6 +1021,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final requested = BigInt.tryParse(release.id);
     final newestLocal = BigInt.tryParse(_newestLocalFullReleaseId ?? '');
     if ((installed != null && requested != null && requested <= installed) ||
+        (_localFullArchives.isNotEmpty && !_localFullArchives.containsKey(release.id)) ||
         (newestLocal != null && requested != null && requested < newestLocal)) {
       setState(() => _error = 'Нельзя скачивать полный выпуск старее уже установленного или сохранённого локального выпуска.');
       return;
@@ -1289,6 +1290,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     final releaseId = BigInt.tryParse(release.id);
     final installedAtOrAfter = currentId != null && releaseId != null && releaseId <= currentId;
     final newerFullAlreadyPresent = newestLocalFullId != null && releaseId != null && BigInt.parse(newestLocalFullId) > releaseId;
+    final anotherFullAlreadyPresent = _localFullArchives.isNotEmpty && fullLocal == null;
     final newerThanInstalled = currentId == null || releaseId == null || releaseId > currentId;
     final partialDelta = _partialDeltaDownloads[release.id];
     final partialFull = _partialFullDownloads[release.id];
@@ -1470,7 +1472,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 label: const Text('Установить этот полный выпуск'),
               ),
             ],
-            if (release.fullDownloadUri != null && !fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent) ...[
+            if (anotherFullAlreadyPresent) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Уже скачан полный архив другого выпуска (VersionId $newestLocalFullId). Сначала установите его. Повторно скачивать полный комплект не нужно.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (release.fullDownloadUri != null && !fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent && !anotherFullAlreadyPresent) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _downloadFull(release),

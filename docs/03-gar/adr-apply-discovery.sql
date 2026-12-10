@@ -218,10 +218,11 @@ SELECT
         AS has_id_values,
     CASE WHEN OBJECT_ID('dbo.ids_get_method', 'FN') IS NULL THEN 0 ELSE 1 END
         AS has_ids_get_method,
-    CASE WHEN OBJECT_ID('dbo.ids_get_method', 'FN') IS NOT NULL
-         THEN dbo.ids_get_method() ELSE NULL END AS allocator_method,
     OBJECT_DEFINITION(OBJECT_ID('dbo.up_get_id', 'P'))
         AS up_get_id_definition;
+
+IF OBJECT_ID('dbo.ids_get_method', 'FN') IS NOT NULL
+    EXEC sys.sp_executesql N'SELECT dbo.ids_get_method() AS allocator_method';
 
 -- The known ADR table names are queried as candidate KEY_NAME values only.
 -- Presence is useful evidence, absence is not proof that another key name

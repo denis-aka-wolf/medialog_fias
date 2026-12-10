@@ -54,6 +54,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _duplicatesLoading = false;
   bool _unmatchedLoading = false;
   bool _inventoryLoading = false;
+  bool _backupsLoading = false;
+  List<DatabaseBackupInfo> _databaseBackups = [];
+  List<File> _sqlBackups = [];
+  String? _backupsError;
   bool _busy = false;
   bool _useFiac = false;
   bool _legacySchema = false;
@@ -76,7 +80,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _settingsService = widget.settingsService ?? AppSettingsService();
-    _tabs = TabController(length: 3, vsync: this);
+    _tabs = TabController(length: 4, vsync: this);
     _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);
   }
@@ -89,6 +93,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _loadDuplicates(reset: true);
     } else if (_tabs.index == 2 && !_unmatchedLoaded) {
       _loadUnmatched(reset: true);
+    } else if (_tabs.index == 3) {
+      _refreshBackups();
     }
   }
 
@@ -871,6 +877,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),
             Tab(icon: Icon(Icons.copy_all), text: 'Дубли'),
             Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
+            Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
           ],
         ),
       ),
@@ -901,6 +908,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       _overviewTab(total, existingTables),
                       _duplicatesTab(),
                       _unmatchedTab(),
+                      _backupsTab(),
                     ],
                   )
                 : _welcome(),

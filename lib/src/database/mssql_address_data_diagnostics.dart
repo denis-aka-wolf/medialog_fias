@@ -849,6 +849,18 @@ class MssqlAddressDataDiagnostics {
         ? 'p.context_objectid IS NOT NULL AND f.PARENTOBJID = p.context_objectid'
         : '1 = 0';
     final candidateOrder = fiacHasObjectId ? 'f.OBJECTID' : 'f.AOID';
+    final candidateTypeOrder = '''
+      CASE
+        WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
+             UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
+             AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
+          THEN f.SHORTNAME
+        ELSE NULL
+      END DESC
+    ''';
+    final candidateParentOrder = fiacHasParentObjectId
+        ? 'CASE WHEN $parentMatch THEN f.AOID ELSE NULL END DESC,'
+        : '';
     final branches = <String>[];
 
     for (final table in addressClassifierTables) {
@@ -1002,14 +1014,8 @@ class MssqlAddressDataDiagnostics {
           ROW_NUMBER() OVER (
             PARTITION BY p.row_number
             ORDER BY
-              CASE
-                WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
-                     UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
-                     AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-                  THEN '0' ELSE '1'
-              END,
-              CASE WHEN $parentMatch
-                   THEN '0' ELSE '1' END,
+              $candidateTypeOrder,
+              $candidateParentOrder
               $candidateOrder
           ) AS candidate_rank
         FROM page AS p

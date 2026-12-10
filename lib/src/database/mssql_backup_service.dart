@@ -56,7 +56,10 @@ class MssqlBackupService {
           .whereType<String>()
           .toSet();
       const requiredAddressTables = {
-        'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD', 'ADR_STREET'
+        'ADR_OBLAST',
+        'ADR_REGION',
+        'ADR_GOROD',
+        'ADR_STREET',
       };
       final missingRequired = requiredAddressTables.difference(existingNames);
       if (missingRequired.isNotEmpty) {
@@ -141,6 +144,7 @@ class MssqlBackupService {
       rethrow;
     }
   }
+
   /// Lists verified and failed database snapshots created by this application.
   Future<List<DatabaseBackupInfo>> listBackups({int limit = 50}) async {
     final safeLimit = limit.clamp(1, 200).toInt();
@@ -155,19 +159,21 @@ class MssqlBackupService {
       GROUP BY s.BACKUP_ID, s.RUN_ID, s.CREATED_AT, s.STATUS
       ORDER BY s.CREATED_AT DESC
     ''');
-    return rows.map((row) {
-      final created = row['CREATED_AT'];
-      return DatabaseBackupInfo(
-        backupId: row['BACKUP_ID'].toString(),
-        runId: row['RUN_ID'].toString(),
-        createdAt: created is DateTime
-            ? created
-            : DateTime.parse(created.toString()),
-        status: row['STATUS'].toString(),
-        tableCount: (row['TABLE_COUNT'] as num).toInt(),
-        rowCount: (row['ROW_COUNT'] as num).toInt(),
-      );
-    }).toList(growable: false);
+    return rows
+        .map((row) {
+          final created = row['CREATED_AT'];
+          return DatabaseBackupInfo(
+            backupId: row['BACKUP_ID'].toString(),
+            runId: row['RUN_ID'].toString(),
+            createdAt: created is DateTime
+                ? created
+                : DateTime.parse(created.toString()),
+            status: row['STATUS'].toString(),
+            tableCount: (row['TABLE_COUNT'] as num).toInt(),
+            rowCount: (row['ROW_COUNT'] as num).toInt(),
+          );
+        })
+        .toList(growable: false);
   }
 
   /// Writes a self-contained SQL restore script in bounded batches.
@@ -230,10 +236,13 @@ class MssqlBackupService {
         final name = fk['fk_name'].toString().replaceAll(']', ']]');
         final statement = 'ALTER TABLE [$schema].[$table]';
         sink.writeln('$statement NOCHECK CONSTRAINT [$name];');
-        affectedConstraints.add('$statement WITH CHECK CHECK CONSTRAINT [$name];');
+        affectedConstraints.add(
+          '$statement WITH CHECK CHECK CONSTRAINT [$name];',
+        );
       }
       for (final table in tables) {
-        final metadata = await conn.queryRows('''
+        final metadata = await conn.queryRows(
+          '''
           SELECT c.name, c.is_identity, c.is_computed,
             TYPE_NAME(c.user_type_id) AS type_name,
             CASE WHEN pk.column_id IS NULL THEN 0 ELSE 1 END AS is_primary_key
@@ -248,19 +257,28 @@ class MssqlBackupService {
           ) AS pk ON pk.object_id = c.object_id AND pk.column_id = c.column_id
           WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name = @table
           ORDER BY c.column_id
-        ''', parameters: {'table': table});
+        ''',
+          parameters: {'table': table},
+        );
         final columns = metadata
-            .where((row) =>
-                row['is_computed'] != true &&
-                !{'timestamp', 'rowversion'}.contains(
-                  row['type_name'].toString().toLowerCase(),
-                ))
+            .where(
+              (row) =>
+                  row['is_computed'] != true &&
+                  !{
+                    'timestamp',
+                    'rowversion',
+                  }.contains(row['type_name'].toString().toLowerCase()),
+            )
             .map((row) => row['name'].toString())
             .toList();
         final binaryColumns = metadata
-            .where((row) => {
-              'binary', 'varbinary', 'image',
-            }.contains(row['type_name'].toString().toLowerCase()))
+            .where(
+              (row) => {
+                'binary',
+                'varbinary',
+                'image',
+              }.contains(row['type_name'].toString().toLowerCase()),
+            )
             .map((row) => row['name'].toString())
             .toSet();
         if (columns.isEmpty) continue;
@@ -271,13 +289,17 @@ class MssqlBackupService {
             .toList();
         final orderBy = primaryKey.isEmpty
             ? '(SELECT NULL)'
-            : primaryKey.map((name) => '[${name.replaceAll(']', ']]')}]').join(', ');
+            : primaryKey
+                  .map((name) => '[${name.replaceAll(']', ']]')}]')
+                  .join(', ');
         final quotedColumns = columns
             .map((name) => '[${name.replaceAll(']', ']]')}]')
             .join(', ');
-        final count = await conn.queryScalar<int>(
-          'SELECT COUNT_BIG(*) FROM dbo.[$table]',
-        ) ?? 0;
+        final count =
+            await conn.queryScalar<int>(
+              'SELECT COUNT_BIG(*) FROM dbo.[$table]',
+            ) ??
+            0;
         totalRows += count;
         sink
           ..writeln('')
@@ -293,13 +315,15 @@ class MssqlBackupService {
           ''');
           if (batch.isEmpty) break;
           for (final row in batch) {
-            final values = columns.map((name) {
-              final value = row[name];
-              if (binaryColumns.contains(name) && value is String) {
-                return formatSqlBinary(base64Decode(value));
-              }
-              return formatSqlLiteral(value);
-            }).join(', ');
+            final values = columns
+                .map((name) {
+                  final value = row[name];
+                  if (binaryColumns.contains(name) && value is String) {
+                    return formatSqlBinary(base64Decode(value));
+                  }
+                  return formatSqlLiteral(value);
+                })
+                .join(', ');
             sink.writeln(
               'INSERT INTO dbo.[$table] ($quotedColumns) VALUES ($values);',
             );
@@ -376,4 +400,3 @@ class SqlFileBackupReceipt {
   final int rowCount;
   final int byteLength;
 }
-

@@ -12,10 +12,7 @@ void main() {
     });
 
     test('escapes strings for SQL Server Unicode literals', () {
-      expect(
-        MssqlBackupService.formatSqlLiteral("O'Brien"),
-        "N'O''Brien'",
-      );
+      expect(MssqlBackupService.formatSqlLiteral("O'Brien"), "N'O''Brien'");
     });
 
     test('formats date-time values as ISO datetime2 expressions', () {

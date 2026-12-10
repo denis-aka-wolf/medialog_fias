@@ -744,15 +744,15 @@ class MssqlAddressDataDiagnostics {
           ? "(a.AOGUID IS NULL OR LTRIM(RTRIM(a.AOGUID)) = '')"
           : '1 = 1';
       branches.add('''
-        SELECT '\${table.name}' AS table_name,
-          CAST(a.\${table.idColumn} AS bigint) AS record_id,
+        SELECT '${table.name}' AS table_name,
+          CAST(a.${table.idColumn} AS bigint) AS record_id,
           CAST(a.NAME AS nvarchar(255)) AS record_name,
           CAST(a.SOCR AS nvarchar(50)) AS socr,
           $aoguid AS aoguid,
           CAST(NULL AS int) AS objectid,
           CAST(NULL AS int) AS context_objectid,
           CAST(NULL AS nvarchar(255)) AS context_name
-        FROM dbo.\${table.name} AS a
+        FROM dbo.${table.name} AS a
         WHERE $missingAoguid
       ''');
     }
@@ -763,7 +763,7 @@ class MssqlAddressDataDiagnostics {
           (branch) => '''
             SELECT *
             FROM (
-              SELECT TOP (\${offset + limit}) *
+              SELECT TOP (${offset + limit}) *
               FROM ($branch) AS branch_source
               ORDER BY record_id
             ) AS branch_page
@@ -790,7 +790,7 @@ class MssqlAddressDataDiagnostics {
         CAST(NULL AS int) AS match_score,
         CAST(NULL AS nvarchar(255)) AS match_reason
       FROM numbered
-      WHERE row_number > $offset AND row_number <= \${offset + limit}
+      WHERE row_number > $offset AND row_number <= ${offset + limit}
       ORDER BY row_number
     ''');
     return rows

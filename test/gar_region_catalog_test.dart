@@ -13,7 +13,8 @@ void main() {
 
     test('содержит известные коды субъектов и сохраняет ведущие нули', () {
       final byCode = {
-        for (final region in FiasRegionCatalog.regions) region.code: region.name,
+        for (final region in FiasRegionCatalog.regions)
+          region.code: region.name,
       };
 
       expect(byCode['01'], 'Республика Адыгея (Адыгея)');

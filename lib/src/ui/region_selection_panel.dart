@@ -67,8 +67,7 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
         const SizedBox(height: 8),
         TextField(
           controller: _searchController,
-          enabled:
-              !widget.downloadAllRegions,
+          enabled: !widget.downloadAllRegions,
           decoration: InputDecoration(
             labelText: 'Поиск региона',
             hintText: 'Номер или название региона',
@@ -129,27 +128,29 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
                       DataColumn(label: Text('№ региона')),
                       DataColumn(label: Text('Название региона')),
                     ],
-                    rows: filtered.map((region) {
-                      return DataRow(
-                        cells: [
-                          DataCell(
-                            Checkbox(
-                              value: widget.selectedRegionCodes.contains(
-                                region.code,
+                    rows: filtered
+                        .map((region) {
+                          return DataRow(
+                            cells: [
+                              DataCell(
+                                Checkbox(
+                                  value: widget.selectedRegionCodes.contains(
+                                    region.code,
+                                  ),
+                                  onChanged: widget.downloadAllRegions
+                                      ? null
+                                      : (value) => _toggleRegion(
+                                          region.code,
+                                          value ?? false,
+                                        ),
+                                ),
                               ),
-                              onChanged: widget.downloadAllRegions
-                                  ? null
-                                  : (value) => _toggleRegion(
-                                      region.code,
-                                      value ?? false,
-                                    ),
-                            ),
-                          ),
-                          DataCell(Text(region.code)),
-                          DataCell(Text(region.name)),
-                        ],
-                      );
-                    }).toList(growable: false),
+                              DataCell(Text(region.code)),
+                              DataCell(Text(region.name)),
+                            ],
+                          );
+                        })
+                        .toList(growable: false),
                   ),
                 ),
         ),

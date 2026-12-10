@@ -94,7 +94,10 @@ class FiasRegionCatalog {
     FiasRegionInfo(code: '78', name: 'г. Санкт-Петербург'),
     FiasRegionInfo(code: '79', name: 'Еврейская автономная область'),
     FiasRegionInfo(code: '83', name: 'Ненецкий автономный округ'),
-    FiasRegionInfo(code: '86', name: 'Ханты-Мансийский автономный округ - Югра'),
+    FiasRegionInfo(
+      code: '86',
+      name: 'Ханты-Мансийский автономный округ - Югра',
+    ),
     FiasRegionInfo(code: '87', name: 'Чукотский автономный округ'),
     FiasRegionInfo(code: '89', name: 'Ямало-Ненецкий автономный округ'),
     FiasRegionInfo(code: '90', name: 'Запорожская область'),

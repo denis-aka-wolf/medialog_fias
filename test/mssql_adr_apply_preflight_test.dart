@@ -8,11 +8,13 @@ void main() {
       List<String> primaryKey = const [],
       List<AdrApplyTriggerSnapshot> triggers = const [],
       int rows = 0,
+      bool exists = true,
       int duplicateAoguidGroups = 0,
       int duplicateObjectIdGroups = 0,
       int nullAoguidRows = 0,
     }) => AdrApplyTableSnapshot(
       name: name,
+      exists: exists,
       rowCount: rows,
       nullAoguidRows: nullAoguidRows,
       duplicateAoguidGroups: duplicateAoguidGroups,
@@ -83,6 +85,22 @@ void main() {
       expect(report.externalReferences, hasLength(1));
       expect(report.externalReferences.single.childTable, 'PATIENTS');
       expect(report.canDeleteRows, isFalse);
+    });
+
+    test('reports required ADR table that is missing from database', () {
+      final tables = {
+        for (final name in AdrApplyPreflightService.requiredTables)
+          name: table(name, exists: name != 'ADR_REGION'),
+      };
+      final report = AdrApplyPreflightReport(
+        databaseName: 'Medialog',
+        profile: MedialogSchemaProfile.legacy,
+        tables: tables,
+        foreignKeys: const [],
+      );
+
+      expect(report.missingTables, ['ADR_REGION']);
+      expect(report.hasPrimaryKeyStructure, isFalse);
     });
 
     test('reports non-IDENTITY primary keys as unresolved allocators', () {

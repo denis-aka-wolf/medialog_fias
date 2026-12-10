@@ -46,7 +46,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Локальный классификатор'), findsOneWidget);
-    expect(find.text('Автоматическое обновление'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Загрузить и установить'), findsOneWidget);
     expect(
@@ -61,6 +60,12 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    // Планировщик находится ниже карточки локального классификатора.
+    // Прокручиваем список, чтобы лениво построенный заголовок стал доступен.
+    await tester.drag(find.byType(ListView).last, const Offset(0, -650));
+    await tester.pumpAndSettle();
+    expect(find.text('Автоматическое обновление'), findsOneWidget);
 
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();

@@ -2,6 +2,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 void main() {
+  group('AdrIdAllocatorSnapshot', () {
+    test('recognizes the observed ID_VALUES locking contract', () {
+      const allocator = AdrIdAllocatorSnapshot(
+        procedureExists: true,
+        valuesTableExists: true,
+        methodFunctionExists: true,
+        allocatorMethod: 1,
+        procedureDefinitionAvailable: true,
+        usesUpdateLock: true,
+        usesRowLock: true,
+        keyValuesReadable: true,
+        keyValues: {'ADR_GOROD': 120},
+      );
+
+      expect(allocator.hasObservedIdValuesLockingContract, isTrue);
+      expect(allocator.knownAdrKeys, ['ADR_GOROD']);
+      expect(allocator.allocatorMethod, 1);
+    });
+
+    test('does not confirm allocator when locking contract is incomplete', () {
+      const allocator = AdrIdAllocatorSnapshot(
+        procedureExists: true,
+        valuesTableExists: true,
+        methodFunctionExists: true,
+        allocatorMethod: 1,
+        procedureDefinitionAvailable: true,
+        usesUpdateLock: true,
+        usesRowLock: false,
+        keyValuesReadable: true,
+        keyValues: const {},
+      );
+
+      expect(allocator.hasObservedIdValuesLockingContract, isFalse);
+    });
+  });
+
   group('AdrApplyPreflightReport', () {
     AdrApplyTableSnapshot table(
       String name, {

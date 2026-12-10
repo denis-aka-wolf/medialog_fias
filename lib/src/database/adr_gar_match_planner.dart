@@ -199,7 +199,11 @@ class AdrGarMatchPlanner {
           ),
         );
       }
-      for (final row in guidMatches) {
+      final matchedRows = <String, AdrExistingAddressRow>{
+        for (final row in [...guidMatches, ...objectIdMatches])
+          row.stableKey: row,
+      };
+      for (final row in matchedRows.values) {
         sourceTableCounts[row.tableName] =
             (sourceTableCounts[row.tableName] ?? 0) + 1;
       }

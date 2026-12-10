@@ -259,28 +259,6 @@ class GarClassificationProfileService {
         GROUP BY object_id
       )
     ''';
-    int countIssue(String predicate, {bool requireParent = false}) {
-      final parentFilter = requireParent
-          ? "AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''"
-          : '';
-      return db.select(
-        '''
-        $objectIndex
-        SELECT COUNT(*) AS issue_count
-        FROM gar_hierarchy_records h
-        LEFT JOIN object_index i
-          ON i.object_id = $predicate
-        WHERE h.hierarchy_kind = ? $parentFilter
-          AND (
-            i.object_id IS NULL OR
-            COALESCE(i.actual_count, 0) = 0 OR
-            COALESCE(i.current_count, 0) > 1
-          )
-        ''',
-        [kind],
-      ).first['issue_count'] as int;
-    }
-
     final missingChild = db.select(
       '''
       $objectIndex
@@ -312,7 +290,18 @@ class GarClassificationProfileService {
       [kind],
     ).first['issue_count'] as int;
 
-    final missingParent = countIssue('h.parent_object_id', requireParent: true);
+    final missingParent = db.select(
+      '''
+      ${objectIndex}
+      SELECT COUNT(*) AS issue_count
+      FROM gar_hierarchy_records h
+      LEFT JOIN object_index i ON i.object_id = h.parent_object_id
+      WHERE h.hierarchy_kind = ?
+        AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
+        AND i.object_id IS NULL
+      ''',
+      [kind],
+    ).first['issue_count'] as int;
     final historicalParent = db.select(
       '''
       $objectIndex

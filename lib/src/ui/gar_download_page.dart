@@ -1270,7 +1270,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : () => _downloadDelta(release),
                   icon: const Icon(Icons.download),
-                  label: Text(partialDelta == null ? 'Скачать дельту' : 'Продолжить загрузку'),
+                  label: Text(
+                    partialDelta == null
+                        ? 'Скачать дельту'
+                        : partialDelta.canResume
+                        ? 'Продолжить загрузку'
+                        : 'Начать загрузку заново',
+                  ),
                 ),
               if (local != null && local.bytes > 0)
                 OutlinedButton.icon(
@@ -1315,7 +1321,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _downloadFull(release),
                 icon: const Icon(Icons.download_for_offline_outlined),
-                label: Text(partialFull == null ? 'Скачать полный архив' : 'Продолжить полный архив'),
+                label: Text(
+                  partialFull == null
+                      ? 'Скачать полный архив'
+                      : partialFull.canResume
+                      ? 'Продолжить полный архив'
+                      : 'Начать полный архив заново',
+                ),
               ),
             ],
           ],

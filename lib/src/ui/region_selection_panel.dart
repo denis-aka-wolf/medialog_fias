@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 /// Настройка набора регионов для регионального импорта ГАР.
@@ -52,7 +52,8 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _error = 'Список регионов появится после установки полного выпуска ГАР.';
+          _error =
+              'Список регионов появится после установки полного выпуска ГАР.';
         });
         return;
       }
@@ -93,11 +94,13 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
   @override
   Widget build(BuildContext context) {
     final query = _searchController.text.trim().toLowerCase();
-    final filtered = _regions.where((region) {
-      return query.isEmpty ||
-          region.code.toLowerCase().contains(query) ||
-          region.name.toLowerCase().contains(query);
-    }).toList(growable: false);
+    final filtered = _regions
+        .where((region) {
+          return query.isEmpty ||
+              region.code.toLowerCase().contains(query) ||
+              region.name.toLowerCase().contains(query);
+        })
+        .toList(growable: false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,10 +108,8 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           value: widget.downloadAllRegions,
-          onChanged: (value) => widget.onChanged(
-            value ?? true,
-            widget.selectedRegionCodes,
-          ),
+          onChanged: (value) =>
+              widget.onChanged(value ?? true, widget.selectedRegionCodes),
           title: const Text('Устанавливать все регионы'),
           subtitle: const Text(
             'Архив ФНС скачивается целиком. Здесь задаётся состав локального классификатора.',
@@ -118,7 +119,8 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
         const SizedBox(height: 8),
         TextField(
           controller: _searchController,
-          enabled: !widget.downloadAllRegions && !_loading && _regions.isNotEmpty,
+          enabled:
+              !widget.downloadAllRegions && !_loading && _regions.isNotEmpty,
           decoration: InputDecoration(
             labelText: 'Поиск региона',
             hintText: 'Номер или название региона',
@@ -193,27 +195,29 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
                         DataColumn(label: Text('№ региона')),
                         DataColumn(label: Text('Название региона')),
                       ],
-                      rows: filtered.map((region) {
-                        return DataRow(
-                          cells: [
-                            DataCell(
-                              Checkbox(
-                                value: widget.selectedRegionCodes.contains(
-                                  region.code,
+                      rows: filtered
+                          .map((region) {
+                            return DataRow(
+                              cells: [
+                                DataCell(
+                                  Checkbox(
+                                    value: widget.selectedRegionCodes.contains(
+                                      region.code,
+                                    ),
+                                    onChanged: widget.downloadAllRegions
+                                        ? null
+                                        : (value) => _toggleRegion(
+                                            region.code,
+                                            value ?? false,
+                                          ),
+                                  ),
                                 ),
-                                onChanged: widget.downloadAllRegions
-                                    ? null
-                                    : (value) => _toggleRegion(
-                                        region.code,
-                                        value ?? false,
-                                      ),
-                              ),
-                            ),
-                            DataCell(Text(region.code.padLeft(2, '0'))),
-                            DataCell(Text(region.name)),
-                          ],
-                        );
-                      }).toList(growable: false),
+                                DataCell(Text(region.code.padLeft(2, '0'))),
+                                DataCell(Text(region.name)),
+                              ],
+                            );
+                          })
+                          .toList(growable: false),
                     ),
                   ),
           ),

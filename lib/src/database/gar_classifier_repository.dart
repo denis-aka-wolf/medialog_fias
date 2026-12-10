@@ -249,7 +249,7 @@ class GarClassifierRepository {
   /// REGIONCODE берётся из AS_ADM_HIERARCHY, а название и уровень объекта
   /// сверяются с актуальной записью AS_ADDR_OBJ. Метод выполняет только чтение.
   List<GarRegionInfo> listRegions() {
-    final rows = _database.database.select('''
+    final rows = _database.database.select(r'''
       SELECT DISTINCT
         trim(CAST(json_extract(h.attributes_json, '$.REGIONCODE') AS TEXT))
           AS region_code,
@@ -293,4 +293,12 @@ class GarRegionInfo {
   /// Код региона из REGIONCODE административной иерархии.
   final String code;
   final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GarRegionInfo && other.code == code && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(code, name);
 }

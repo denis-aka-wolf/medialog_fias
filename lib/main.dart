@@ -3608,7 +3608,10 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           ),
           items: const [
             DropdownMenuItem(value: 'municipal', child: Text('Муниципальная')),
-            DropdownMenuItem(value: 'administrative', child: Text('Административная')),
+            DropdownMenuItem(
+              value: 'administrative',
+              child: Text('Административная'),
+            ),
           ],
           onChanged: (value) =>
               setState(() => _hierarchyKind = value ?? 'municipal'),
@@ -3622,11 +3625,16 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           ),
           items: const [
             DropdownMenuItem(value: 'none', child: Text('Без резервной копии')),
-            DropdownMenuItem(value: 'adrBackup', child: Text('Копировать ADR_* в ADR_*_BACKUP')),
-            DropdownMenuItem(value: 'sqlFile', child: Text('Резервная копия SQL Server')),
+            DropdownMenuItem(
+              value: 'adrBackup',
+              child: Text('Копировать ADR_* в ADR_*_BACKUP'),
+            ),
+            DropdownMenuItem(
+              value: 'sqlFile',
+              child: Text('Резервная копия SQL Server'),
+            ),
           ],
-          onChanged: (value) =>
-              setState(() => _backupMode = value ?? 'none'),
+          onChanged: (value) => setState(() => _backupMode = value ?? 'none'),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
@@ -3640,24 +3648,21 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             DropdownMenuItem(value: 'info', child: Text('Подробный журнал')),
             DropdownMenuItem(value: 'none', child: Text('Не сохранять журнал')),
           ],
-          onChanged: (value) =>
-              setState(() => _loggingLevel = value ?? 'info'),
+          onChanged: (value) => setState(() => _loggingLevel = value ?? 'info'),
         ),
         const SizedBox(height: 8),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           value: _loadApartments,
-          onChanged: (value) =>
-              setState(() => _loadApartments = value ?? true),
+          onChanged: (value) => setState(() => _loadApartments = value ?? true),
           title: const Text('Загружать квартиры (AS_APARTMENTS)'),
           controlAffinity: ListTileControlAffinity.leading,
         ),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           value: _deleteArchivesAfterImport,
-          onChanged: (value) => setState(
-            () => _deleteArchivesAfterImport = value ?? false,
-          ),
+          onChanged: (value) =>
+              setState(() => _deleteArchivesAfterImport = value ?? false),
           title: const Text('Удалять ZIP-архив после успешной загрузки'),
           subtitle: const Text(
             'Архив удаляется только после импорта и проверки SQLite. '
@@ -3753,9 +3758,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               child: TabBarView(
                 children: [
                   SingleChildScrollView(child: _buildGeneralSettings()),
-                  SingleChildScrollView(
-                    child: _buildAutomaticUpdateSettings(),
-                  ),
+                  SingleChildScrollView(child: _buildAutomaticUpdateSettings()),
                 ],
               ),
             ),
@@ -3780,7 +3783,9 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           if (!_downloadAllRegions && _selectedRegionCodes.isEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Выберите хотя бы один регион или включите загрузку всех регионов.'),
+                content: Text(
+                  'Выберите хотя бы один регион или включите загрузку всех регионов.',
+                ),
               ),
             );
             return;

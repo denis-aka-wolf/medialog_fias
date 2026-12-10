@@ -15,7 +15,7 @@ Future<List<int>> _zipBytes() async {
     ..addFile(
       ArchiveFile('payload.txt', 12, List<int>.generate(12, (i) => 65 + i)),
     );
-  return ZipEncoder().encode(archive)!;
+  return ZipEncoder().encode(archive);
 }
 
 FiasRelease _release({

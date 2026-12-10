@@ -221,6 +221,27 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       var saved = await _settingsService.load();
       String? warning;
 
+      final wasScheduleEnabled = initial.schedule['enabled'] == true;
+      try {
+        final scheduleMessage = await _syncScheduledTask(
+          saved,
+          wasEnabled: wasScheduleEnabled,
+        );
+        warning = _appendWarning(warning, scheduleMessage);
+      } catch (error) {
+        if (saved.schedule['enabled'] == true) {
+          saved = saved.copyWith(
+            schedule: <String, Object?>{...saved.schedule, 'enabled': false},
+          );
+          await _settingsService.save(saved);
+        }
+        warning = _appendWarning(
+          warning,
+          'Не удалось применить расписание. '
+          'Автоматический запуск не считается настроенным: $error',
+        );
+      }
+
       if (saved.fiacCleanupPending && db != null) {
         final confirmed = mounted && await _confirmFiacCleanup();
         if (confirmed) {
@@ -323,6 +344,54 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         setState(() => _error = 'Не удалось сохранить настройки: $error');
       }
     }
+  }
+
+  Future<String?> _syncScheduledTask(
+    AppSettings settings, {
+    required bool wasEnabled,
+  }) async {
+    final enabled = settings.schedule['enabled'] == true;
+    if (!enabled && !wasEnabled) return null;
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Планировщик доступен только в Windows.');
+    }
+
+    final appDirectory = File(Platform.resolvedExecutable).parent;
+    final worker = File(
+      '${appDirectory.path}${Platform.pathSeparator}medialog_fias_worker.exe',
+    );
+    final scheduler = WindowsTaskScheduler(
+      commandRunner: const ProcessTaskSchedulerCommandRunner(),
+    );
+
+    if (!enabled) {
+      await scheduler.unregister(taskName: 'Automatic Update');
+      return 'Автоматический запуск worker отключён.';
+    }
+
+    if (!await worker.exists()) {
+      throw StateError(
+        'Фоновый worker не найден рядом с приложением: ${worker.path}. '
+        'Запустите приложение из собранного каталога релиза.',
+      );
+    }
+
+    final hourValue = settings.schedule['hour'];
+    final minuteValue = settings.schedule['minute'];
+    final hour = hourValue is int ? hourValue : 3;
+    final minute = minuteValue is int ? minuteValue : 0;
+    await scheduler.register(
+      WindowsTaskScheduleConfig(
+        executablePath: worker.path,
+        workingDirectory: appDirectory.path,
+        arguments: const ['--scheduled'],
+        hour: hour,
+        minute: minute,
+      ),
+    );
+    return 'Автоматический запуск worker настроен ежедневно в '
+        '${hour.toString().padLeft(2, '0')}:'
+        '${minute.toString().padLeft(2, '0')}.';
   }
 
   Future<bool> _confirmFiacCleanup() async =>
@@ -2488,6 +2557,8 @@ class _ApplicationSettingsDialog extends StatefulWidget {
 
 class _ApplicationSettingsDialogState
     extends State<_ApplicationSettingsDialog> {
+  late bool _scheduleEnabled;
+  late TimeOfDay _scheduleTime;
   late bool _loadAdr;
   late bool _useFiac;
   late bool _removeKladr;
@@ -2501,6 +2572,20 @@ class _ApplicationSettingsDialogState
   void initState() {
     super.initState();
     final settings = widget.initialSettings;
+    final schedule = settings.schedule;
+    _scheduleEnabled = schedule['enabled'] == true;
+    final scheduleHour = schedule['hour'];
+    final scheduleMinute = schedule['minute'];
+    _scheduleTime = TimeOfDay(
+      hour: scheduleHour is int && scheduleHour >= 0 && scheduleHour <= 23
+          ? scheduleHour
+          : 3,
+      minute: scheduleMinute is int &&
+              scheduleMinute >= 0 &&
+              scheduleMinute <= 59
+          ? scheduleMinute
+          : 0,
+    );
     _loadAdr = settings.loadAdr;
     _useFiac = settings.useFiac;
     _removeKladr = settings.removeKladr;
@@ -2517,6 +2602,17 @@ class _ApplicationSettingsDialogState
   void dispose() {
     _dataDirectoryController.dispose();
     super.dispose();
+  }
+
+  Future<void> _chooseScheduleTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _scheduleTime,
+      helpText: 'Время ежедневной проверки',
+    );
+    if (selected != null && mounted) {
+      setState(() => _scheduleTime = selected);
+    }
   }
 
   Future<void> _chooseDataDirectory() async {
@@ -2609,6 +2705,26 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               'При смене пути существующие файлы останутся в прежнем каталоге. '
               'Новый путь будет использоваться для следующих операций.',
               style: TextStyle(fontSize: 12),
+            ),
+            const Divider(height: 28),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _scheduleEnabled,
+              onChanged: (value) =>
+                  setState(() => _scheduleEnabled = value),
+              title: const Text('Автоматически обновлять локальный ГАР'),
+              subtitle: const Text(
+                'Ежедневный запуск фонового worker. Сейчас обновляется локальная '
+                'SQLite-база приложения, таблицы ADR_* в SQL Server не меняются.',
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: _scheduleEnabled,
+              title: const Text('Время запуска'),
+              subtitle: Text(_scheduleTime.format(context)),
+              trailing: const Icon(Icons.schedule),
+              onTap: _scheduleEnabled ? _chooseScheduleTime : null,
             ),
             const Divider(height: 28),
             CheckboxListTile(
@@ -2751,6 +2867,11 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               context,
               widget.initialSettings.copyWith(
                 dataDirectory: directory.absolute.path,
+                schedule: <String, Object?>{
+                  'enabled': _scheduleEnabled,
+                  'hour': _scheduleTime.hour,
+                  'minute': _scheduleTime.minute,
+                },
                 loadAdr: _loadAdr,
                 useFiac: _useFiac,
                 removeKladr: _removeKladr,

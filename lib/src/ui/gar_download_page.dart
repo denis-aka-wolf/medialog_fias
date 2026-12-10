@@ -939,6 +939,31 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   Future<void> _downloadDelta(FiasRelease release) async {
     final root = _rootDirectory;
     if (root == null) return;
+    final installedId = BigInt.tryParse(_currentReleaseId ?? '');
+    if (installedId == null) {
+      setState(() => _error = 'Сначала установите полную выгрузку ГАР.');
+      return;
+    }
+    final history = await _catalog.findReleaseHistory();
+    final nextRelease = history.cast<FiasRelease?>().firstWhere(
+      (item) {
+        final id = BigInt.tryParse(item!.id);
+        return id != null && id > installedId;
+      },
+      orElse: () => null,
+    );
+    if (nextRelease == null) {
+      setState(() => _error = 'После установленного выпуска новых дельт в каталоге нет.');
+      return;
+    }
+    if (nextRelease.deltaDownloadUri == null) {
+      setState(() => _error = 'Следующий выпуск ${nextRelease.version} не содержит дельты. Для перехода требуется полная выгрузка.');
+      return;
+    }
+    if (nextRelease.id != release.id) {
+      setState(() => _error = 'Нарушена последовательность: сначала необходимо обработать выпуск ${nextRelease.version} (VersionId ${nextRelease.id}).');
+      return;
+    }
     if (release.deltaDownloadUri == null) {
       setState(
         () => _error = 'Для выбранного выпуска ФНС не опубликовала дельту.',

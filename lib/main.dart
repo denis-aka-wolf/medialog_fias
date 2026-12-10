@@ -61,6 +61,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   bool _adrMatchLoading = false;
   AdrGarMatchReport? _adrMatchReport;
   String? _adrMatchError;
+  GarClassificationProfile? _garClassificationProfile;
+  bool _garClassificationLoading = false;
+  String? _garClassificationError;
   List<DatabaseBackupInfo> _databaseBackups = [];
   List<File> _sqlBackups = [];
   String? _backupsError;
@@ -704,6 +707,30 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     }
   }
 
+  Future<void> _buildGarClassificationProfile() async {
+    if (_garClassificationLoading) return;
+    setState(() {
+      _garClassificationLoading = true;
+      _garClassificationError = null;
+      _garClassificationProfile = null;
+    });
+
+    GarDatabase? garDatabase;
+    try {
+      final dataDirectory = await _settingsService.dataDirectory;
+      garDatabase = GarDatabase.openInDataDirectory(dataDirectory);
+      final report = GarClassificationProfileService(garDatabase).inspect();
+      if (mounted) {
+        setState(() => _garClassificationProfile = report);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _garClassificationError = error.toString());
+    } finally {
+      garDatabase?.close();
+      if (mounted) setState(() => _garClassificationLoading = false);
+    }
+  }
+
   String _adrMatchStatusLabel(AdrGarMatchStatus status) => switch (status) {
     AdrGarMatchStatus.uniqueGuid => 'Единственный AOGUID',
     AdrGarMatchStatus.ambiguousGuid => 'Неоднозначный AOGUID',
@@ -765,6 +792,174 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           _queryError(_adrPreflightError!, _inspectAdrApplyPreflight),
         if (report != null) ...[
           const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Профиль классификации локального ГАР',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Агрегирует фактические LEVEL/TYPENAME, показывает исходные '
+                    'атрибуты справочников AS_OBJECT_LEVELS и AS_ADDR_OBJ_TYPES '
+                    'и проверяет разрешение OBJECTID/PARENTOBJID в обеих '
+                    'иерархиях. Читает только локальную SQLite.',
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _garClassificationLoading || _busy
+                        ? null
+                        : _buildGarClassificationProfile,
+                    icon: _garClassificationLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.account_tree_outlined),
+                    label: const Text('Построить профиль ГАР'),
+                  ),
+                  if (_garClassificationLoading) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_garClassificationError != null)
+                    _queryError(
+                      _garClassificationError!,
+                      _buildGarClassificationProfile,
+                    ),
+                  if (_garClassificationProfile case final profile?) ...[
+                    const Divider(height: 24),
+                    Text(
+                      'Выпуск: ${profile.releaseId ?? 'не определён'}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _overviewMetric(
+                          'Все записи',
+                          _formatCount(profile.totalAddressObjects),
+                          Icons.dataset_outlined,
+                        ),
+                        _overviewMetric(
+                          'Актуальные',
+                          _formatCount(profile.actualAddressObjects),
+                          Icons.check_circle_outline,
+                        ),
+                        _overviewMetric(
+                          'Актуальные и активные',
+                          _formatCount(profile.activeActualAddressObjects),
+                          Icons.verified_outlined,
+                        ),
+                        _overviewMetric(
+                          'Группы дублей OBJECTID',
+                          _formatCount(profile.duplicateActualObjectIdGroups),
+                          Icons.copy_all,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Распределение LEVEL / TYPENAME',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    for (final group in profile.groups)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'LEVEL ${group.level} · ${group.typeName}',
+                        ),
+                        subtitle: Text(
+                          'Всего ${_formatCount(group.totalCount)} · '
+                          'актуальных ${_formatCount(group.actualCount)} · '
+                          'активных ${_formatCount(group.activeCount)}'
+                          '${group.samples.isEmpty ? '' : '\nПримеры: ${group.samples.join(', ')}'}',
+                        ),
+                      ),
+                    const Divider(height: 24),
+                    Text('Исходные справочники', style: theme.textTheme.titleSmall),
+                    for (final dictionary in profile.dictionaries)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(dictionary.family),
+                        subtitle: Text(
+                          'Записей: ${_formatCount(dictionary.recordCount)}',
+                        ),
+                        children: [
+                          if (dictionary.samples.isEmpty)
+                            const ListTile(
+                              title: Text('Записи не найдены в текущем выпуске.'),
+                            )
+                          else
+                            for (final sample in dictionary.samples)
+                              ListTile(
+                                dense: true,
+                                title: Text(
+                                  sample.entries
+                                      .map((entry) => '${entry.key} = ${entry.value}')
+                                      .join(' · '),
+                              ),
+                        ],
+                      ),
+                    const Divider(height: 24),
+                    Text('Проверка иерархий', style: theme.textTheme.titleSmall),
+                    for (final hierarchy in profile.hierarchies)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(
+                          hierarchy.kind == 'administrative'
+                              ? 'Административная AS_ADM.HIERARCHY'
+                              : 'Муниципальная AS_MUN.HIERARCHY',
+                        ),
+                        subtitle: Text(
+                          'Всего ${_formatCount(hierarchy.totalCount)} · '
+                          'активных ${_formatCount(hierarchy.activeCount)} · '
+                          'с родителем ${_formatCount(hierarchy.withParentCount)}\n'
+                          'Нет дочернего объекта: ${hierarchy.missingChildCount} · '
+                          'только история: ${hierarchy.historicalOnlyChildCount} · '
+                          'неоднозначный дочерний объект: ${hierarchy.ambiguousChildCount}\n'
+                          'Нет родителя: ${hierarchy.missingParentCount} · '
+                          'только история родителя: ${hierarchy.historicalOnlyParentCount} · '
+                          'неоднозначный родитель: ${hierarchy.ambiguousParentCount}',
+                        ),
+                        children: [
+                          if (hierarchy.issues.isEmpty)
+                            const ListTile(
+                              title: Text('Проблемные ссылки не обнаружены.'),
+                            )
+                          else
+                            for (final issue in hierarchy.issues)
+                              ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.warning_amber_outlined),
+                                title: Text(
+                                  '${issue.side == 'child' ? 'OBJECTID' : 'PARENTOBJID'} = ${issue.objectId}',
+                                ),
+                                subtitle: Text(
+                                  '${issue.message} Ссылок: ${issue.referenceCount}. '
+                                  'Активных совпадений: ${issue.resolvedCurrentCount}.',
+                                ),
+                              ),
+                        ],
+                      ),
+                    const Text(
+                      'Результаты являются диагностикой структуры и связей. '
+                      'Они не назначают таблицы ADR_* и не разрешают запись.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),

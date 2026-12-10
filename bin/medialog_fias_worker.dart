@@ -92,6 +92,7 @@ Future<void> _runOnce() async {
   _WorkerLogger? logger;
   RandomAccessFile? lockHandle;
   var lockAcquired = false;
+  String? preparedDirectoryPath;
   try {
     final settings = await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
@@ -200,10 +201,10 @@ Future<void> _runOnce() async {
         '${dataDirectory.path}${Platform.pathSeparator}staging',
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
-      maxExtractedBytes: 1024 * 1024 * 1024 * 1024,
     );
     activeLogger.info('Распаковка и подготовка XML...');
     final prepared = await processor.prepare(release, package);
+    preparedDirectoryPath = prepared.directoryPath;
 
     activeLogger.info('Проверка структуры подготовленных файлов...');
     final structuralValidation = await processor.validate(prepared);
@@ -231,6 +232,20 @@ Future<void> _runOnce() async {
       dataDirectory: dataDirectory,
     );
 
+    final preparedDirectory = Directory(prepared.directoryPath);
+    if (await preparedDirectory.exists()) {
+      await preparedDirectory.delete(recursive: true);
+      activeLogger.info('Временные данные импорта удалены.');
+    }
+    if (settings.deleteArchivesAfterImport) {
+      final archiveFile = File(package.filePath);
+      if (await archiveFile.exists()) {
+        await archiveFile.delete();
+        activeLogger.info('ZIP-архив удалён согласно настройке хранения.');
+      }
+    } else {
+      activeLogger.info('ZIP-архив сохранён согласно настройке хранения.');
+    }
     activeLogger.info('Локальный классификатор обновлён.');
     activeLogger.info('Версия: ${result.releaseVersion}');
     activeLogger.info('Адресных объектов: ${result.addressObjectCount}');
@@ -264,6 +279,18 @@ Future<void> _runOnce() async {
     }
     exitCode = 1;
   } finally {
+    // Failed imports keep the original ZIP for retry but discard derived data.
+    final preparedPath = preparedDirectoryPath;
+    if (preparedPath != null) {
+      final preparedDirectory = Directory(preparedPath);
+      if (await preparedDirectory.exists()) {
+        try {
+          await preparedDirectory.delete(recursive: true);
+        } catch (cleanupError) {
+          logger?.warning('Не удалось очистить временные данные: $cleanupError');
+        }
+      }
+    }
     currentDatabase?.close();
     await logger?.close();
     final handle = lockHandle;

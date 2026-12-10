@@ -3394,13 +3394,8 @@ class _ApplicationSettingsDialogState
     extends State<_ApplicationSettingsDialog> {
   late bool _scheduleEnabled;
   late TimeOfDay _scheduleTime;
-  late bool _loadAdr;
   late bool _useFiac;
-  late bool _removeKladr;
-  late bool _loadApartments;
   late bool _deleteArchivesAfterImport;
-  late String _hierarchyKind;
-  late String _backupMode;
   late String _loggingLevel;
   late final TextEditingController _dataDirectoryController;
   bool? _scheduleRegistered;
@@ -3424,13 +3419,8 @@ class _ApplicationSettingsDialogState
           ? scheduleMinute
           : 0,
     );
-    _loadAdr = settings.loadAdr;
     _useFiac = settings.useFiac;
-    _removeKladr = settings.removeKladr;
-    _loadApartments = settings.loadApartments;
     _deleteArchivesAfterImport = settings.deleteArchivesAfterImport;
-    _hierarchyKind = settings.hierarchyKind;
-    _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
     _dataDirectoryController = TextEditingController(
       text: settings.dataDirectory,
@@ -3596,17 +3586,28 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               ),
             ),
             const Divider(height: 28),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _loadAdr,
-              onChanged: (value) => setState(() => _loadAdr = value ?? false),
-              title: const Text('Загружать данные в ADR_*'),
-              subtitle: const Text(
-                'Синхронизировать адресный классификатор Medialog.',
+            Card(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Синхронизация ADR_* и FIAC_* в SQL Server пока не включена. '
+                        'Сейчас приложение загружает и проверяет локальную SQLite-копию ГАР. '
+                        'Параметры будущего SQL-импорта появятся здесь после реализации '
+                        'и проверки безопасного сопоставления с вашей схемой Medialog.',
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              controlAffinity: ListTileControlAffinity.leading,
             ),
-            const Divider(),
+            const SizedBox(height: 12),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _useFiac,
@@ -3618,64 +3619,6 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               ),
               controlAffinity: ListTileControlAffinity.leading,
             ),
-            const Divider(),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _removeKladr,
-              onChanged: (value) =>
-                  setState(() => _removeKladr = value ?? false),
-              title: const Text('Удалить старый справочник KLADR'),
-              subtitle: const Text(
-                'Однократно очистить строки dbo.KLADR после подтверждения. '
-                'Таблица и её структура останутся в базе.',
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Divider(),
-            DropdownButtonFormField<String>(
-              initialValue: _hierarchyKind,
-              decoration: const InputDecoration(
-                labelText: 'Тип иерархии',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'municipal',
-                  child: Text('Муниципальная'),
-                ),
-                DropdownMenuItem(
-                  value: 'administrative',
-                  child: Text('Административная'),
-                ),
-              ],
-              onChanged: (value) =>
-                  setState(() => _hierarchyKind = value ?? 'municipal'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _backupMode,
-              decoration: const InputDecoration(
-                labelText: 'Резервирование перед загрузкой',
-                border: OutlineInputBorder(),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'none',
-                  child: Text('Без резервной копии'),
-                ),
-                DropdownMenuItem(
-                  value: 'adrBackup',
-                  child: Text('Копировать ADR_* в ADR_*_BACKUP'),
-                ),
-                DropdownMenuItem(
-                  value: 'sqlFile',
-                  child: Text('Резервная копия SQL Server'),
-                ),
-              ],
-              onChanged: (value) =>
-                  setState(() => _backupMode = value ?? 'none'),
-            ),
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _loggingLevel,
               decoration: const InputDecoration(
@@ -3696,15 +3639,6 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               onChanged: (value) =>
                   setState(() => _loggingLevel = value ?? 'info'),
             ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _loadApartments,
-              onChanged: (value) =>
-                  setState(() => _loadApartments = value ?? true),
-              title: const Text('Загружать квартиры (AS_APARTMENTS)'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _deleteArchivesAfterImport,
@@ -3716,11 +3650,6 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 'При ошибке ZIP остаётся для повторной попытки.',
               ),
               controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Text(
-              'Параметры резервирования и импорта будут применяться при '
-              'реализации соответствующих этапов загрузчика.',
-              style: TextStyle(fontSize: 12),
             ),
           ],
         ),
@@ -3753,13 +3682,8 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                   'hour': _scheduleTime.hour,
                   'minute': _scheduleTime.minute,
                 },
-                loadAdr: _loadAdr,
                 useFiac: _useFiac,
-                removeKladr: _removeKladr,
-                loadApartments: _loadApartments,
                 deleteArchivesAfterImport: _deleteArchivesAfterImport,
-                hierarchyKind: _hierarchyKind,
-                backupMode: _backupMode,
                 loggingLevel: _loggingLevel,
               ),
             );

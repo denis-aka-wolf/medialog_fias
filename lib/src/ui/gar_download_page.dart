@@ -414,7 +414,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           await handle.close();
         }
       }
-      if (mounted) setState(() => _installing = false);
+      if (mounted) {
+        setState(() => _installing = false);
+        await _scanLocalFullArchives(Directory(rootPath));
+      }
     }
   }
 
@@ -868,6 +871,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           _downloading = false;
           _processing = false;
         });
+        await _scanLocalDeltaArchives(Directory(root));
       }
     }
   }
@@ -943,7 +947,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         });
       }
     } finally {
-      if (mounted) setState(() => _fullDownloading = false);
+      if (mounted) {
+        setState(() => _fullDownloading = false);
+        await _scanLocalFullArchives(Directory(root));
+      }
     }
   }
 
@@ -1207,7 +1214,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             Text(
               'Частичная загрузка сохранена: ${_formatBytes(partialDelta.receivedBytes)}'
               '${partialDelta.totalBytes == null ? '' : ' из ${_formatBytes(partialDelta.totalBytes!)}'}.'
-              '${partialDelta.remainingBytes == null ? ' Продолжение возможно при поддержке HTTP Range сервером.' : ' Осталось ${_formatBytes(partialDelta.remainingBytes!)}. Повторный запуск продолжит загрузку.'}',
+              '${partialDelta.canResume ? (partialDelta.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialDelta.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново.'}',
             ),
           ],
           if (_activeReleaseId == release.id && _operationStatus != null) ...[
@@ -1287,7 +1294,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
               Text(
                 'Частичная загрузка сохранена: ${_formatBytes(partialFull.receivedBytes)}'
                 '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
-                '${partialFull.remainingBytes == null ? ' Повторный запуск попробует продолжить загрузку.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.'}',
+                '${partialFull.canResume ? (partialFull.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново.'}',
               ),
             ],
             if (fullLocal != null) ...[

@@ -485,10 +485,22 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         'Ошибка сети: $error. Частичный файл сохранён.',
       );
     } on HttpException catch (error) {
+      if (control?.isCancelled ?? false) {
+        throw const FiasDownloadCancelledException();
+      }
+      if (control?.isPaused ?? false) {
+        throw const FiasDownloadPausedException();
+      }
       throw FiasArchiveDownloadException(
         'Ошибка HTTP: $error. Частичный файл сохранён.',
       );
     } on TimeoutException {
+      if (control?.isCancelled ?? false) {
+        throw const FiasDownloadCancelledException();
+      }
+      if (control?.isPaused ?? false) {
+        throw const FiasDownloadPausedException();
+      }
       throw const FiasArchiveDownloadException(
         'Истекло время ожидания сервера. Частичный файл сохранён.',
       );

@@ -35,7 +35,7 @@ void main() {
       }
     });
 
-    test('распаковывает XML и считает записи корневого уровня', () async {
+    test('извлекает по одному XML, удаляет его и считает записи', () async {
       final package = await _writeZip(archiveDirectory, 'valid.zip', {
         'GAR/AS_ADDR_OBJ.XML':
             '<ADDRESSOBJECTS><OBJECT AOID="000123" POSTALCODE="001001"/>'
@@ -54,7 +54,11 @@ void main() {
       expect(validation.isValid, isTrue);
       expect(
         await File('${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML').exists(),
-        isTrue,
+        isFalse,
+      );
+      expect(
+        await File('${prepared.directoryPath}/readme.txt').exists(),
+        isFalse,
       );
       expect(prepared.rowCounts, {
         'GAR/AS_ADDR_OBJ.XML': 2,
@@ -330,13 +334,13 @@ void main() {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет превышение суммарного размера распаковки', () async {
+    test('отклоняет XML, превышающий лимит размера одного файла', () async {
       final package = await _writeZip(archiveDirectory, 'too_large.zip', {
         'one.xml': '<ROOT/>',
       });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
-        maxExtractedBytes: 2,
+        maxFileBytes: 2,
       );
 
       await expectLater(

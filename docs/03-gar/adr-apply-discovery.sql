@@ -207,3 +207,53 @@ BEGIN
     GROUP BY SOCR, ARCHIVE
     ORDER BY SOCR, ARCHIVE;
 END;
+
+
+-- 9. Native Medialog integer-key allocator. Read-only inspection only.
+-- IMPORTANT: do not EXEC dbo.up_get_id here. It advances the allocator.
+SELECT
+    CASE WHEN OBJECT_ID('dbo.up_get_id', 'P') IS NULL THEN 0 ELSE 1 END
+        AS has_up_get_id,
+    CASE WHEN OBJECT_ID('dbo.ID_VALUES', 'U') IS NULL THEN 0 ELSE 1 END
+        AS has_id_values,
+    CASE WHEN OBJECT_ID('dbo.ids_get_method', 'FN') IS NULL THEN 0 ELSE 1 END
+        AS has_ids_get_method,
+    CASE WHEN OBJECT_ID('dbo.ids_get_method', 'FN') IS NOT NULL
+         THEN dbo.ids_get_method() ELSE NULL END AS allocator_method,
+    OBJECT_DEFINITION(OBJECT_ID('dbo.up_get_id', 'P'))
+        AS up_get_id_definition;
+
+-- The known ADR table names are queried as candidate KEY_NAME values only.
+-- Presence is useful evidence, absence is not proof that another key name
+-- cannot be used. Confirm the exact KEY_NAME in Medialog's own insert logic.
+IF OBJECT_ID('dbo.ID_VALUES', 'U') IS NOT NULL
+BEGIN
+    SELECT KEY_NAME, LAST_VALUE
+    FROM dbo.ID_VALUES
+    WHERE KEY_NAME IN (
+        'ADR_OBLAST', 'ADR_REGION', 'ADR_GOROD',
+        'ADR_PLAN_ELEMENT', 'ADR_STREET'
+    )
+    ORDER BY KEY_NAME;
+END;
+
+-- Search stored SQL modules for allocator calls near ADR inserts. This is a
+-- discovery aid; dynamic SQL and application-side inserts may not be visible.
+SELECT
+    s.name AS schema_name,
+    o.name AS object_name,
+    o.type_desc,
+    m.definition
+FROM sys.sql_modules AS m
+INNER JOIN sys.objects AS o ON o.object_id = m.object_id
+INNER JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+WHERE
+    m.definition LIKE '%up_get_id%'
+    AND (
+        m.definition LIKE '%ADR_OBLAST%'
+        OR m.definition LIKE '%ADR_REGION%'
+        OR m.definition LIKE '%ADR_GOROD%'
+        OR m.definition LIKE '%ADR_PLAN_ELEMENT%'
+        OR m.definition LIKE '%ADR_STREET%'
+    )
+ORDER BY s.name, o.name;

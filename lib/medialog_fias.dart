@@ -7,6 +7,7 @@ export 'src/database/medialog_schema_inspector.dart';
 export 'src/database/mssql_backup_service.dart';
 export 'src/database/mssql_applied_version_store.dart';
 export 'src/database/mssql_address_data_diagnostics.dart';
+export 'src/database/mssql_adr_apply_preflight.dart';
 export 'src/database/mssql_database.dart';
 export 'src/database/mssql_fiac_maintenance_service.dart';
 export 'src/database/mssql_kladr_maintenance_service.dart';

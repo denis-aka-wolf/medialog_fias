@@ -12,6 +12,29 @@ import 'gar_archive_version.dart';
 import 'gar_package_manifest.dart';
 import 'update_contracts.dart';
 
+/// Подробное состояние подготовки ZIP/XML для отображения в интерфейсе.
+class FiasPackageProgress {
+  const FiasPackageProgress({
+    required this.stage,
+    this.filePath,
+    this.fileIndex,
+    this.fileCount,
+    this.bytesProcessed,
+    this.bytesTotal,
+    this.recordsProcessed,
+    this.message,
+  });
+
+  final String stage;
+  final String? filePath;
+  final int? fileIndex;
+  final int? fileCount;
+  final int? bytesProcessed;
+  final int? bytesTotal;
+  final int? recordsProcessed;
+  final String? message;
+}
+
 class _StagedXmlInspection {
   const _StagedXmlInspection({
     required this.rowCounts,
@@ -173,6 +196,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           );
         }
 
+        _report(FiasPackageProgress(
+          stage: isRootVersion ? 'version.txt извлечён' : 'XML извлечён из ZIP',
+          filePath: relativePath,
+          fileIndex: currentXmlIndex,
+          fileCount: xmlEntryCount,
+          bytesProcessed: entry.size,
+          bytesTotal: entry.size,
+          message: 'Временный файл записан: ${entry.size} байт.',
+        ));
+
         if (isRootVersion) {
           if (entry.size == 0 || entry.size > 4096) {
             throw const FiasPackageProcessingException(
@@ -189,6 +222,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
             );
           } finally {
             if (await temporaryFile.exists()) await temporaryFile.delete();
+        _report(FiasPackageProgress(
+          stage: 'XML обработан',
+          filePath: portablePath,
+          fileIndex: xmlFiles,
+          fileCount: xmlEntryCount,
+          bytesProcessed: entry.size,
+          bytesTotal: entry.size,
+          recordsProcessed: inspection.rowCount,
+          message: 'Записей: ${inspection.rowCount}. Временный XML удалён.',
+        ));
           }
           continue;
         }
@@ -319,6 +362,18 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
               };
               sink.writeln(jsonEncode(attributes));
               recordCount++;
+              if (recordCount % 10000 == 0) {
+                _report(FiasPackageProgress(
+                  stage: 'Разбор XML и формирование JSONL',
+                  filePath: relativePath,
+                  fileIndex: fileIndex,
+                  fileCount: fileCount,
+                  bytesProcessed: parsedBytes,
+                  bytesTotal: totalBytes,
+                  recordsProcessed: recordCount,
+                  message: 'Обработано записей: ${recordCount}.',
+                ));
+              }
             }
             if (!event.isSelfClosing) depth++;
           } else if (event is XmlEndElementEvent) {

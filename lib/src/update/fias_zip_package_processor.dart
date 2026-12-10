@@ -72,6 +72,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     required this.stagingDirectory,
     this.maxEntries = 100000,
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
+    this.onProgress,
   }) {
     if (maxEntries <= 0 || maxFileBytes <= 0) {
       throw ArgumentError('Лимиты архива должны быть больше нуля.');
@@ -81,6 +82,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   final Directory stagingDirectory;
   final int maxEntries;
   final int maxFileBytes;
+  final void Function(FiasPackageProgress progress)? onProgress;
+
+  void _report(FiasPackageProgress progress) => onProgress?.call(progress);
 
   @override
   Future<PreparedImport> prepare(
@@ -106,7 +110,30 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Для архива не задана корректная контрольная сумма SHA-256.',
       );
     }
-    final actualSha256 = (await sha256.bind(archiveFile.openRead()).first)
+    _report(const FiasPackageProgress(
+      stage: 'Проверка контрольной суммы ZIP',
+      message: 'Чтение архива и вычисление SHA-256.',
+      bytesProcessed: 0,
+    ));
+    var hashedBytes = 0;
+    var lastHashReport = DateTime.fromMillisecondsSinceEpoch(0);
+    final actualSha256 = (await sha256
+            .bind(archiveFile.openRead().map((chunk) {
+              hashedBytes += chunk.length;
+              final now = DateTime.now();
+              if (now.difference(lastHashReport).inMilliseconds >= 500 ||
+                  hashedBytes >= actualLength) {
+                lastHashReport = now;
+                _report(FiasPackageProgress(
+                  stage: 'Проверка контрольной суммы ZIP',
+                  bytesProcessed: hashedBytes,
+                  bytesTotal: actualLength,
+                  message: 'Проверено ${hashedBytes} из ${actualLength} байт.',
+                ));
+              }
+              return chunk;
+            }))
+            .first)
         .toString();
     if (actualSha256 != expectedSha256) {
       throw const FiasPackageProcessingException(
@@ -123,9 +150,19 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     try {
       input = InputFileStream(archiveFile.path);
+      _report(const FiasPackageProgress(
+        stage: 'Чтение каталога ZIP',
+        message: 'Проверка структуры архива и построение списка элементов.',
+      ));
+      await Future<void>.delayed(Duration.zero);
       // decodeStream uses file-backed input. Entry contents are read on demand;
       // only the current XML is written to disk and processed.
       final archive = ZipDecoder().decodeStream(input, verify: true);
+      _report(FiasPackageProgress(
+        stage: 'Каталог ZIP прочитан',
+        fileCount: archive.length,
+        message: 'В архиве обнаружено ${archive.length} элементов.',
+      ));
       if (archive.isEmpty) {
         throw const FiasPackageProcessingException(
           'ZIP-архив не содержит файлов.',
@@ -148,6 +185,10 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       final sourceHashes = <String, String>{};
       GarArchiveVersion? archiveVersion;
       var xmlFiles = 0;
+      final xmlEntryCount = archive.where((entry) {
+        final normalized = entry.name.replaceAll('\\\\', '/');
+        return p.extension(normalized).toLowerCase() == '.xml';
+      }).length;
 
       for (final entry in archive) {
         final relativePath = _validateEntryPath(entry.name);
@@ -183,6 +224,17 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         final temporaryPath = normalizedPath;
         final temporaryFile = File(temporaryPath);
+        final currentXmlIndex = isXml ? xmlFiles + 1 : null;
+        _report(FiasPackageProgress(
+          stage: isRootVersion ? 'Извлечение version.txt' : 'Извлечение XML из ZIP',
+          filePath: relativePath,
+          fileIndex: currentXmlIndex,
+          fileCount: xmlEntryCount,
+          bytesProcessed: 0,
+          bytesTotal: entry.size,
+          message: 'Извлекается ${entry.name} (${entry.size} байт).',
+        ));
+        await Future<void>.delayed(Duration.zero);
         await temporaryFile.parent.create(recursive: true);
         final output = OutputFileStream(temporaryFile.path);
         try {

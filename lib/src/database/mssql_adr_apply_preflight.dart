@@ -5,6 +5,7 @@ import 'medialog_schema_inspector.dart';
 class AdrApplyTableSnapshot {
   const AdrApplyTableSnapshot({
     required this.name,
+    required this.exists,
     required this.rowCount,
     required this.nullAoguidRows,
     required this.duplicateAoguidGroups,
@@ -15,6 +16,7 @@ class AdrApplyTableSnapshot {
   });
 
   final String name;
+  final bool exists;
   final int rowCount;
   final int nullAoguidRows;
   final int duplicateAoguidGroups;
@@ -108,7 +110,7 @@ class AdrApplyPreflightReport {
 
   List<String> get missingTables {
     final required = AdrApplyPreflightService.requiredTablesFor(profile);
-    return required.where((name) => !tables.containsKey(name)).toList();
+    return required.where((name) => tables[name]?.exists != true).toList();
   }
 
   /// The schema dump and current metadata do not establish how Medialog
@@ -364,6 +366,7 @@ class AdrApplyPreflightService {
           : 0;
       tables[name] = AdrApplyTableSnapshot(
         name: name,
+        exists: exists,
         rowCount: count,
         nullAoguidRows: nullAoguidRows,
         duplicateAoguidGroups: duplicateAoguidGroups,

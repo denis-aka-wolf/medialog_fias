@@ -455,7 +455,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     if (control == null || !_installing) return;
     control.pause();
     if (mounted) {
-      setState(() => _installPhase = 'Приостанавливаем загрузку...');
+      setState(() {
+        _downloadPaused = true;
+        _installPhase = 'Приостанавливаем загрузку...';
+      });
     }
   }
 

@@ -1407,7 +1407,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 partialFull.totalBytes != null &&
                         partialFull.receivedBytes >= partialFull.totalBytes!
                     ? 'Получен полный объём архива: ${_formatBytes(partialFull.receivedBytes)}. Файл ещё не прошёл проверку ZIP и SHA-256. При установке сначала проверим его локально, без повторного скачивания.'
-                    : 'Частичная загрузка сохранена: ${_formatBytes(partialFull.receivedBytes)}'
+                    : 'Сохранённый файл: ${_formatBytes(partialFull.receivedBytes)}. Общий размер может быть неизвестен. Перед сетевой загрузкой приложение проверит, не является ли файл уже готовым ZIP.'
                           '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
                           '${partialFull.canResume ? (partialFull.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново, если файл окажется неполным.'}',
               ),
@@ -1492,7 +1492,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                         partial.receivedBytes >= partial.totalBytes!
                     ? 'Получено полностью: ${_formatBytes(partial.receivedBytes)}'
                     : partial.totalBytes == null
-                    ? 'Получено: ${_formatBytes(partial.receivedBytes)}'
+                    ? 'Сохранено: ${_formatBytes(partial.receivedBytes)} · общий размер неизвестен'
                     : 'Получено: ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
                           ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
               ),
@@ -1500,9 +1500,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
                 partial.totalBytes != null &&
                         partial.receivedBytes >= partial.totalBytes!
                     ? 'Полный объём получен. ZIP и SHA-256 будут проверены локально перед установкой.'
-                    : partial.canResume
-                    ? 'Архив сохранён. Нажмите «Загрузить и установить», чтобы продолжить.'
-                    : 'Частичный архив сохранён, но сервер не предоставил валидатор для безопасного продолжения. Если файл неполный, повторная загрузка начнётся сначала.',
+                    : 'Перед сетевой загрузкой приложение проверит, не является ли сохранённый файл уже готовым ZIP. Если он полный, будет использован без скачивания.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

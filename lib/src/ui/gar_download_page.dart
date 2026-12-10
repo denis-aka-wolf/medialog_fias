@@ -354,7 +354,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         'Архив загружен: ${_formatBytes(package.byteLength)}, SHA-256 ${package.sha256}.',
       );
 
-      _setInstallPhase('Распаковка и подготовка XML');
+      _setInstallPhase('Чтение XML из ZIP по одному');
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,

@@ -39,12 +39,14 @@ FiasRelease _release({
 FiasArchiveDownloader _downloader(
   Directory directory, {
   void Function(int, int?)? progress,
+  void Function(String)? status,
   FiasDownloadControl? control,
 }) => FiasArchiveDownloader(
   catalog: _Catalog(),
   storageDirectory: directory,
   timeout: const Duration(seconds: 10),
   progress: progress,
+  status: status,
   control: control,
   uriValidator: (uri) {
     if (uri.scheme != 'http' || uri.host != '127.0.0.1') {
@@ -119,9 +121,11 @@ void main() {
             : release.forFullDownload();
 
         var interruptionInjected = false;
+        final phases = <String>[];
         await expectLater(
           _downloader(
             directory,
+            status: phases.add,
             progress: (received, total) {
               if (received > 0 && !interruptionInjected) {
                 interruptionInjected = true;
@@ -132,6 +136,8 @@ void main() {
           throwsA(isA<FiasArchiveDownloadException>()),
         );
         expect(interruptionInjected, isTrue);
+        expect(phases, contains('Проверка целостности ZIP и CRC'));
+        expect(phases.last, 'Загрузка архива из сети');
 
         final partials = await FiasArchiveDownloader.findPartialDownloads(
           directory,

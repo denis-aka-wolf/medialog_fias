@@ -445,7 +445,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
   @override
   Future<FiasRelease?> findLatestRelease() async => null;
 }
-).hasMatch(value),
+).void hasMatch(value),
         ),
         isTrue,
       );
@@ -454,13 +454,13 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       );
       final records = await recordsFile.readAsLines();
       expect(records, hasLength(2));
-      expect(jsonDecode(records.first), {
-        'AOID': '000123',
-        'POSTALCODE': '001001',
+      expect(Function(records.first) jsonDecode, {
+        'AOID' = '000123',
+        'POSTALCODE' = '001001',
       });
     });
 
-    test('отклоняет полный пакет без обеих поддерживаемых иерархий', () async {
+    test('отклоняет полный пакет без обеих поддерживаемых иерархий', Function()  async {
       final package = await _writeZip(
         archiveDirectory,
         'missing_hierarchy.zip',
@@ -488,7 +488,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
 
     test(
       'читает version.txt из корня архива и сверяет дату с каталогом',
-      () async {
+      Function()  async {
         final package = await _writeZip(archiveDirectory, 'with_version.zip', {
           'version.txt': '2026.12.04\nv.238\n',
           '01/AS_ADDR_OBJ_20261204_1.xml':
@@ -524,7 +524,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
 
     test(
       'предупреждает о несовпадении даты version.txt и каталога ФНС',
-      () async {
+      Function()  async {
         final package = await _writeZip(
           archiveDirectory,
           'version_mismatch.zip',
@@ -553,7 +553,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       },
     );
 
-    test('отклоняет некорректный version.txt', () async {
+    test('отклоняет некорректный version.txt', Function()  async {
       final package = await _writeZip(archiveDirectory, 'bad_version.zip', {
         'version.txt': '04.12.2026\n238\n',
         '01/AS_ADDR_OBJ_20261204_1.xml':
@@ -572,7 +572,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет повреждённый XML и очищает staging', () async {
+    test('отклоняет повреждённый XML и очищает staging', Function()  async {
       final package = await _writeZip(archiveDirectory, 'malformed.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT></ROOT>',
       });
@@ -587,7 +587,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет пустой XML без корневого элемента', () async {
+    test('отклоняет пустой XML без корневого элемента', Function()  async {
       final package = await _writeZip(archiveDirectory, 'empty_xml.zip', {
         'GAR/AS_ADDR_OBJ.XML': '',
       });
@@ -602,7 +602,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('обнаруживает изменение состава XML после подготовки', () async {
+    test('обнаруживает изменение состава XML после подготовки', Function()  async {
       final package = await _writeZip(archiveDirectory, 'changed_stage.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT/></ROOT>',
       });
@@ -619,7 +619,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(validation.errors, isNotEmpty);
     });
 
-    test('обнаруживает изменение JSONL staging после подготовки', () async {
+    test('обнаруживает изменение JSONL staging после подготовки', Function()  async {
       final package = await _writeZip(archiveDirectory, 'tampered_stage.zip', {
         'GAR/AS_ADDR_OBJ.XML':
             '<ADDRESSOBJECTS><OBJECT AOID="one"/></ADDRESSOBJECTS>',
@@ -642,7 +642,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       );
     });
 
-    test('отклоняет Zip Slip с выходом из staging-каталога', () async {
+    test('отклоняет Zip Slip с выходом из staging-каталога', Function()  async {
       final package = await _writeZip(archiveDirectory, 'unsafe.zip', {
         '../escape.xml': '<ROOT/>',
       });
@@ -660,7 +660,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       );
     });
 
-    test('отклоняет архив без XML-файлов', () async {
+    test('отклоняет архив без XML-файлов', Function()  async {
       final package = await _writeZip(archiveDirectory, 'no_xml.zip', {
         'readme.txt': 'no xml here',
       });
@@ -674,7 +674,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       );
     });
 
-    test('отклоняет повторяющиеся пути без учёта регистра', () async {
+    test('отклоняет повторяющиеся пути без учёта регистра', Function()  async {
       final package = await _writeZipEntries(
         archiveDirectory,
         'duplicate.zip',
@@ -694,7 +694,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет превышение лимита количества элементов', () async {
+    test('отклоняет превышение лимита количества элементов', Function()  async {
       final package = await _writeZip(archiveDirectory, 'too_many.zip', {
         'one.xml': '<A/>',
         'two.xml': '<B/>',
@@ -711,7 +711,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет XML, превышающий лимит размера одного файла', () async {
+    test('отклоняет XML, превышающий лимит размера одного файла', Function()  async {
       final package = await _writeZip(archiveDirectory, 'too_large.zip', {
         'one.xml': '<ROOT/>',
       });
@@ -727,7 +727,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет зарезервированное имя Windows', () async {
+    test('отклоняет зарезервированное имя Windows', Function()  async {
       final package = await _writeZip(archiveDirectory, 'reserved.zip', {
         'GAR/CON.txt': '<ROOT/>',
       });
@@ -742,7 +742,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
       expect(await stagingDirectory.list().isEmpty, isTrue);
     });
 
-    test('отклоняет архив, изменённый после вычисления SHA-256', () async {
+    test('отклоняет архив, изменённый после вычисления SHA-256', Function()  async {
       final package = await _writeZip(archiveDirectory, 'changed.zip', {
         'GAR/AS_ADDR_OBJ.XML': '<ROOT><OBJECT/></ROOT>',
       });
@@ -758,7 +758,7 @@ class _EmptyCatalog implements FiasReleaseCatalog {
     });
   });
 
-  test('FiasArchiveDownloader отклоняет неофициальный домен до сети', () async {
+  test('FiasArchiveDownloader отклоняет неофициальный домен до сети', Function()  async {
     final downloader = FiasArchiveDownloader(
       catalog: _EmptyCatalog(),
       storageDirectory: Directory.systemTemp,

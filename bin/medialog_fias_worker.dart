@@ -295,7 +295,9 @@ Future<void> _runOnce() async {
         try {
           await preparedDirectory.delete(recursive: true);
         } catch (cleanupError) {
-          logger?.warning('Не удалось очистить временные данные: $cleanupError');
+          logger?.warning(
+            'Не удалось очистить временные данные: $cleanupError',
+          );
         }
       }
     }

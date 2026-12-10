@@ -45,6 +45,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   FiasDownloadControl? _downloadControl;
   bool _downloadPaused = false;
   String? _installPhase;
+  FiasPackageProgress? _processingProgress;
   final List<String> _operationLog = [];
   Future<void> _logWriteQueue = Future<void>.value();
   bool _scheduleBusy = false;
@@ -322,6 +323,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _received = 0;
       _total = null;
       _operationLog.clear();
+      _processingProgress = null;
     });
     _logOperation('Запущена установка выпуска ${fullRelease.version}.');
 
@@ -409,6 +411,13 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            _processingProgress = progress;
+            _installPhase = progress.stage;
+          });
+        },
       );
       final prepared = await processor.prepare(fullRelease, package);
       preparedDirectoryPath = prepared.directoryPath;
@@ -1669,6 +1678,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
             const SizedBox(height: 8),
             Text(_installPhase!, style: Theme.of(context).textTheme.bodyMedium),
           ],
+          if (_installing && _processingProgress != null) ...[
+            const SizedBox(height: 8),
+            _processingProgressCard(_processingProgress!),
+          ],
           if (_installing) ...[
             const SizedBox(height: 8),
             LinearProgressIndicator(
@@ -1760,6 +1773,55 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       ),
     ),
   );
+
+  Widget _processingProgressCard(FiasPackageProgress progress) {
+    final hasByteProgress = progress.bytesProcessed != null &&
+        progress.bytesTotal != null &&
+        progress.bytesTotal! > 0;
+    final fraction = hasByteProgress
+        ? (progress.bytesProcessed! / progress.bytesTotal!)
+            .clamp(0.0, 1.0)
+            .toDouble()
+        : null;
+    return Card(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(progress.stage, style: Theme.of(context).textTheme.titleSmall),
+            if (progress.filePath != null) ...[
+              const SizedBox(height: 4),
+              SelectableText(progress.filePath!,
+                  style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (progress.fileIndex != null && progress.fileCount != null) ...[
+              const SizedBox(height: 4),
+              Text('XML-файл ${progress.fileIndex} из ${progress.fileCount}'),
+            ],
+            if (hasByteProgress) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: fraction),
+              const SizedBox(height: 4),
+              Text(
+                '${_formatBytes(progress.bytesProcessed!)} из ${_formatBytes(progress.bytesTotal!)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (progress.recordsProcessed != null) ...[
+              const SizedBox(height: 4),
+              Text('Записей обработано: ${progress.recordsProcessed}'),
+            ],
+            if (progress.message != null) ...[
+              const SizedBox(height: 4),
+              Text(progress.message!, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _scheduleCard() => Card(
     child: Padding(

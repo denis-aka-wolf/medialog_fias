@@ -252,7 +252,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (requestedOffset > 0) {
           request.headers.set(
             HttpHeaders.rangeHeader,
-            'bytes=' + requestedOffset.toString() + '-',
+            'bytes=$requestedOffset' + '-',
           );
           final validator = metadata?.validator;
           if (validator != null) {
@@ -286,17 +286,13 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         } else if (requestedOffset > 0 && !append) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Сервер не смог продолжить загрузку (HTTP ' +
-            response.statusCode.toString() +
-            '). Частичный файл сохранён.',
+            'Сервер не смог продолжить загрузку (HTTP ${response.statusCode}). Частичный файл сохранён.',
           );
         } else if (requestedOffset == 0 &&
             response.statusCode != HttpStatus.ok) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Сервер архива вернул HTTP ' +
-            response.statusCode.toString() +
-            '.',
+            'Сервер архива вернул HTTP ${response.statusCode}.',
           );
         }
 
@@ -380,9 +376,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (totalBytes != null && totalBytes > maxDownloadBytes) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Размер архива превышает лимит ' +
-            maxDownloadBytes.toString() +
-            ' байт.',
+            'Размер архива превышает лимит $maxDownloadBytes байт.',
           );
         }
 
@@ -394,9 +388,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
             received += chunk.length;
             if (received > maxDownloadBytes) {
               throw FiasArchiveDownloadException(
-                'Загружаемый архив превысил лимит ' +
-                maxDownloadBytes.toString() +
-                ' байт.',
+                'Загружаемый архив превысил лимит $maxDownloadBytes байт.',
               );
             }
             sink.add(chunk);
@@ -430,11 +422,11 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         );
       }
       throw FiasArchiveDownloadException(
-        'Ошибка сети: ' + error.toString() + '. Частичный файл сохранён.',
+        'Ошибка сети: $error. Частичный файл сохранён.',
       );
     } on HttpException catch (error) {
       throw FiasArchiveDownloadException(
-        'Ошибка HTTP: ' + error.toString() + '. Частичный файл сохранён.',
+        'Ошибка HTTP: $error. Частичный файл сохранён.',
       );
     } on TimeoutException {
       throw const FiasArchiveDownloadException(
@@ -481,8 +473,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       rethrow;
     } catch (error) {
       throw FiasArchiveDownloadException(
-        'ZIP-архив повреждён или не прошёл проверку CRC: ' +
-        error.toString(),
+        'ZIP-архив повреждён или не прошёл проверку CRC: $error',
       );
     } finally {
       input?.closeSync();

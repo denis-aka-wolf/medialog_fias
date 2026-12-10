@@ -222,16 +222,6 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
             );
           } finally {
             if (await temporaryFile.exists()) await temporaryFile.delete();
-        _report(FiasPackageProgress(
-          stage: 'XML обработан',
-          filePath: portablePath,
-          fileIndex: xmlFiles,
-          fileCount: xmlEntryCount,
-          bytesProcessed: entry.size,
-          bytesTotal: entry.size,
-          recordsProcessed: inspection.rowCount,
-          message: 'Записей: ${inspection.rowCount}. Временный XML удалён.',
-        ));
           }
           continue;
         }
@@ -244,6 +234,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           temporaryFile,
           workDirectory,
           portablePath,
+          fileIndex: xmlFiles,
+          fileCount: xmlEntryCount,
         );
         sourceSizes[portablePath] = entry.size;
         sourceHashes[portablePath] = sourceHash;
@@ -255,6 +247,16 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         // The extracted XML is no longer needed after it has been parsed.
         if (await temporaryFile.exists()) await temporaryFile.delete();
+        _report(FiasPackageProgress(
+          stage: 'XML обработан',
+          filePath: portablePath,
+          fileIndex: xmlFiles,
+          fileCount: xmlEntryCount,
+          bytesProcessed: entry.size,
+          bytesTotal: entry.size,
+          recordsProcessed: inspection.rowCount,
+          message: 'Записей: ${inspection.rowCount}. Временный XML удалён.',
+        ));
       }
 
       if (xmlFiles == 0) {
@@ -320,8 +322,10 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   Future<_SingleXmlInspection> _stageXmlFile(
     File xmlFile,
     Directory workDirectory,
-    String relativePath,
-  ) async {
+    String relativePath, {
+    required int fileIndex,
+    required int fileCount,
+  }) async {
     final recordRelativePath = '$relativePath.records.jsonl';
     final recordFile = File(p.join(workDirectory.path, recordRelativePath));
     if (await recordFile.exists()) {
@@ -336,11 +340,43 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     var recordName = '';
     var recordCount = 0;
     IOSink? sink;
+    var parsedBytes = 0;
+    var lastProgressReport = DateTime.fromMillisecondsSinceEpoch(0);
+    final totalBytes = await xmlFile.length();
+    _report(FiasPackageProgress(
+      stage: 'Разбор XML и формирование JSONL',
+      filePath: relativePath,
+      fileIndex: fileIndex,
+      fileCount: fileCount,
+      bytesProcessed: 0,
+      bytesTotal: totalBytes,
+      recordsProcessed: 0,
+      message: 'Чтение XML, проверка структуры и запись атрибутов.',
+    ));
     try {
       sink = recordFile.openWrite();
       await for (final batch
           in xmlFile
               .openRead()
+              .map((chunk) {
+                parsedBytes += chunk.length;
+                final now = DateTime.now();
+                if (now.difference(lastProgressReport).inMilliseconds >= 500 ||
+                    parsedBytes >= totalBytes) {
+                  lastProgressReport = now;
+                  _report(FiasPackageProgress(
+                    stage: 'Разбор XML и формирование JSONL',
+                    filePath: relativePath,
+                    fileIndex: fileIndex,
+                    fileCount: fileCount,
+                    bytesProcessed: parsedBytes,
+                    bytesTotal: totalBytes,
+                    recordsProcessed: recordCount,
+                    message: 'Прочитано ${parsedBytes} из ${totalBytes} байт; записей: ${recordCount}.',
+                  ));
+                }
+                return chunk;
+              })
               .transform(utf8.decoder)
               .toXmlEvents(validateDocument: true, validateNesting: true)) {
         for (final event in batch) {

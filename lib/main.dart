@@ -732,7 +732,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         : item.objectIdMatches;
     if (matches.isEmpty) return '';
     final first = matches.first;
-    return ' · ${first.tableName} ID ${first.recordId}';
+    final more = matches.length > 1 ? ' (+${matches.length - 1})' : '';
+    return ' · ${first.tableName} ID ${first.recordId}$more';
   }
 
   Widget _adrApplyPreflightTab() {
@@ -895,6 +896,23 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       'идентификатор. Оно не означает, что поля можно обновлять: '
                       'правила LEVEL/TYPENAME и связи ещё проверяются.',
                     ),
+                    if (match.sourceTableCounts.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Строки-кандидаты по таблицам ADR_*',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      for (final tableName
+                          in match.sourceTableCounts.keys.toList()..sort())
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(tableName),
+                          trailing: Text(
+                            _formatCount(match.sourceTableCounts[tableName]!),
+                          ),
+                        ),
+                    ],
                     if (match.samples.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text(

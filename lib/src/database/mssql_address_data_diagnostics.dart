@@ -461,9 +461,6 @@ class MssqlAddressDataDiagnostics {
     required String tableName,
     required int recordId,
   }) async {
-    if (!useFiac) {
-      throw StateError('FIAC отключён. Операция сопоставления недоступна.');
-    }
     final table = addressClassifierTables.where(
       (item) => item.name == tableName,
     );
@@ -486,20 +483,22 @@ class MssqlAddressDataDiagnostics {
       }
 
       final idColumn = table.single.idColumn;
-      final objectIdMatch = hasObjectId
-          ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)'
-          : '';
+      final unmatchedCondition = useFiac
+          ? '''
+            NOT EXISTS (
+              SELECT 1
+              FROM dbo.FIAC_ADDROBJ AS fias
+              WHERE (source.AOGUID IS NOT NULL AND fias.AOGUID = source.AOGUID)
+                ${hasObjectId ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)' : ''}
+            )
+          '''
+          : "(source.AOGUID IS NULL OR LTRIM(RTRIM(source.AOGUID)) = '')";
       final affected = await transaction.execute(
         '''
         DELETE source
         FROM dbo.$tableName AS source
         WHERE source.$idColumn = @record_id
-          AND NOT EXISTS (
-            SELECT 1
-            FROM dbo.FIAC_ADDROBJ AS fias
-            WHERE (source.AOGUID IS NOT NULL AND fias.AOGUID = source.AOGUID)
-              $objectIdMatch
-          )
+          AND $unmatchedCondition
         ''',
         parameters: {'record_id': recordId},
       );
@@ -726,6 +725,95 @@ class MssqlAddressDataDiagnostics {
         .toList(growable: false);
   }
 
+  Future<List<AddressUnmatchedRecord>> _loadWithoutFiac({
+    required Map<String, Set<String>> columns,
+    required int offset,
+    required int limit,
+  }) async {
+    final branches = <String>[];
+    for (final table in addressClassifierTables) {
+      final actual = columns[table.name];
+      if (actual == null) continue;
+      final hasAoguid = actual.contains('AOGUID');
+      final aoguid = hasAoguid
+          ? 'CAST(a.AOGUID AS varchar(36))'
+          : 'CAST(NULL AS varchar(36))';
+      final missingAoguid = hasAoguid
+          ? "(a.AOGUID IS NULL OR LTRIM(RTRIM(a.AOGUID)) = '')"
+          : '1 = 1';
+      branches.add('''
+        SELECT '\${table.name}' AS table_name,
+          CAST(a.\${table.idColumn} AS bigint) AS record_id,
+          CAST(a.NAME AS nvarchar(255)) AS record_name,
+          CAST(a.SOCR AS nvarchar(50)) AS socr,
+          $aoguid AS aoguid,
+          CAST(NULL AS int) AS objectid,
+          CAST(NULL AS int) AS context_objectid,
+          CAST(NULL AS nvarchar(255)) AS context_name
+        FROM dbo.\${table.name} AS a
+        WHERE $missingAoguid
+      ''');
+    }
+    if (branches.isEmpty) return const <AddressUnmatchedRecord>[];
+
+    final boundedBranches = branches
+        .map(
+          (branch) => '''
+            SELECT *
+            FROM (
+              SELECT TOP (\${offset + limit}) *
+              FROM ($branch) AS branch_source
+              ORDER BY record_id
+            ) AS branch_page
+          ''',
+        )
+        .join('\nUNION ALL\n');
+    final rows = await database.connection.queryRows('''
+      WITH unmatched AS (
+        $boundedBranches
+      ),
+      numbered AS (
+        SELECT *,
+          ROW_NUMBER() OVER (ORDER BY table_name, record_id) AS row_number
+        FROM unmatched
+      )
+      SELECT
+        table_name, record_id, record_name, socr, aoguid, objectid,
+        context_objectid, context_name,
+        CAST(NULL AS int) AS candidate_objectid,
+        CAST(NULL AS varchar(36)) AS candidate_aoguid,
+        CAST(NULL AS nvarchar(255)) AS candidate_name,
+        CAST(NULL AS nvarchar(50)) AS candidate_short_name,
+        CAST(NULL AS int) AS candidate_parent_objectid,
+        CAST(NULL AS int) AS match_score,
+        CAST(NULL AS nvarchar(255)) AS match_reason
+      FROM numbered
+      WHERE row_number > $offset AND row_number <= \${offset + limit}
+      ORDER BY row_number
+    ''');
+    return rows
+        .map(
+          (row) => AddressUnmatchedRecord(
+            tableName: row['table_name']?.toString() ?? '',
+            recordId: _intValue(row['record_id']),
+            name: _nullableString(row['record_name']),
+            socr: _nullableString(row['socr']),
+            aoguid: _nullableString(row['aoguid']),
+            objectId: _nullableInt(row['objectid']),
+            candidateObjectId: null,
+            candidateAoguid: null,
+            candidateName: null,
+            candidateShortName: null,
+            candidateParentObjectId: null,
+            contextObjectId: null,
+            contextName: null,
+            matchScore: null,
+            matchReason: null,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   /// Ищет записи без точного совпадения по AOGUID и OBJECTID.
   ///
   /// Кандидаты подбираются по нормализованному названию и, если оно заполнено,
@@ -736,9 +824,15 @@ class MssqlAddressDataDiagnostics {
     int offset = 0,
     int limit = 200,
   }) async {
-    if (!useFiac) return const <AddressUnmatchedRecord>[];
     _validatePage(offset, limit);
     final columns = await _schemaColumns();
+    if (!useFiac) {
+      return _loadWithoutFiac(
+        columns: columns,
+        offset: offset,
+        limit: limit,
+      );
+    }
     final fiacColumns = columns['FIAC_ADDROBJ'] ?? const <String>{};
     final fiacHasObjectId = fiacColumns.contains('OBJECTID');
     final fiacHasParentObjectId = fiacColumns.contains('PARENTOBJID');

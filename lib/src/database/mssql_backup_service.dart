@@ -207,6 +207,9 @@ class MssqlBackupService {
         ..writeln('SET XACT_ABORT ON;')
         ..writeln('BEGIN TRANSACTION;');
       for (final table in tables) {
+        sink.writeln('ALTER TABLE dbo.[$table] NOCHECK CONSTRAINT ALL;');
+      }
+      for (final table in tables) {
         final metadata = await conn.queryRows('''
           SELECT c.name, c.is_identity,
             CASE WHEN pk.column_id IS NULL THEN 0 ELSE 1 END AS is_primary_key
@@ -260,6 +263,9 @@ class MssqlBackupService {
           }
         }
         if (identity) sink.writeln('SET IDENTITY_INSERT dbo.[$table] OFF;');
+      }
+      for (final table in tables) {
+        sink.writeln('ALTER TABLE dbo.[$table] WITH CHECK CHECK CONSTRAINT ALL;');
       }
       sink
         ..writeln('COMMIT TRANSACTION;')

@@ -153,6 +153,56 @@ class GarClassifierRepository {
     );
   }
 
+  /// Потоково читает актуальные записи ГАР страницами из локальной SQLite.
+  ///
+  /// Исторические версии (ISACTUAL != 1) не попадают в поток. Используется
+  /// внутренний SQLite rowid как курсор, поэтому не требуется загружать весь
+  /// выпуск в память или выполнять дорогой OFFSET по миллионам строк.
+  Stream<GarAddressObjectRecord> streamActualAddressObjects({
+    int pageSize = 1000,
+  }) async* {
+    if (pageSize < 1 || pageSize > 10000) {
+      throw ArgumentError.value(pageSize, 'pageSize');
+    }
+
+    final db = _database.database;
+    var lastRowId = 0;
+    while (true) {
+      final rows = db.select(
+        '''
+        SELECT rowid AS cursor_id, attributes_json
+        FROM gar_addr_object_records
+        WHERE is_actual = '1' AND rowid > ?
+        ORDER BY rowid
+        LIMIT ?
+        ''',
+        [lastRowId, pageSize],
+      );
+      if (rows.isEmpty) return;
+
+      for (final row in rows) {
+        lastRowId = row['cursor_id'] as int;
+        final decoded = jsonDecode(row['attributes_json'] as String);
+        if (decoded is! Map<String, dynamic>) {
+          throw const FormatException(
+            'В локальном хранилище ГАР повреждены атрибуты адресного объекта.',
+          );
+        }
+        yield GarAddressObjectRecord.parse(
+          decoded.map((key, value) {
+            if (value is! String) {
+              throw FormatException(
+                'Атрибут $key в локальном хранилище ГАР должен быть строкой.',
+              );
+            }
+            return MapEntry(key, value);
+          }),
+        );
+      }
+      if (rows.length < pageSize) return;
+    }
+  }
+
   /// Ищет адресный объект по GUID и возвращает все сохранённые атрибуты.
   Map<String, Object?>? findAddressObjectByGuid(String guid) {
     final rows = _database.database.select(

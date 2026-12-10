@@ -572,7 +572,12 @@ class _DownloadMetadata {
   };
 
   factory _DownloadMetadata.decode(String source) {
-    final decoded = jsonDecode(source);
+    Object? decoded;
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException {
+      // Ранние версии сохраняли URL и валидатор двумя строками.
+    }
     if (decoded is Map<String, dynamic>) {
       return _DownloadMetadata(
         uri: decoded['uri'] as String,

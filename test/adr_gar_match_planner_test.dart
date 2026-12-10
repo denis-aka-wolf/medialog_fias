@@ -48,6 +48,22 @@ void main() {
       );
     });
 
+    test('повтор OBJECTID без AOGUID считается неоднозначностью', () {
+      final report = planner.plan(
+        garObjects: [_gar(id: '1', guid: _guidA, objectId: '101')],
+        adrRows: [
+          _adr(table: 'ADR_GOROD', id: 7, objectId: 101),
+          _adr(table: 'ADR_STREET', id: 8, objectId: 101),
+        ],
+      );
+
+      expect(report.ambiguousObjectIdMatches, 1);
+      expect(
+        report.samples.single.status,
+        AdrGarMatchStatus.ambiguousObjectId,
+      );
+    });
+
     test('конфликт AOGUID и OBJECTID указывает на разные строки', () {
       final report = planner.plan(
         garObjects: [_gar(id: '1', guid: _guidA, objectId: '101')],

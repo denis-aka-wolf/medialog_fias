@@ -213,6 +213,39 @@ void main() {
       );
     });
 
+    test('allocator discovery never authorizes new ADR inserts', () {
+      const allocator = AdrIdAllocatorSnapshot(
+        procedureExists: true,
+        valuesTableExists: true,
+        methodFunctionExists: true,
+        allocatorMethod: 1,
+        procedureDefinitionAvailable: true,
+        usesUpdateLock: true,
+        usesRowLock: true,
+        keyValuesReadable: true,
+        keyValues: {'ADR_GOROD': 120},
+      );
+      final report = AdrApplyPreflightReport(
+        databaseName: 'Medialog',
+        profile: MedialogSchemaProfile.legacy,
+        tables: {
+          for (final name in AdrApplyPreflightService.requiredTables)
+            name: table(name, primaryKey: ['${name}_ID']),
+        },
+        foreignKeys: const [],
+        idAllocator: allocator,
+      );
+
+      expect(report.idAllocator.hasObservedIdValuesLockingContract, isTrue);
+      expect(report.canInsertNewRows, isFalse);
+      expect(report.canUpdateMatchedRows, isFalse);
+      expect(report.canDeleteRows, isFalse);
+      expect(
+        report.safetyNotes.join(' '),
+        contains('не разрешает вставки'),
+      );
+    });
+
     test('never authorizes update, insert or delete from preflight alone', () {
       final report = AdrApplyPreflightReport(
         databaseName: 'Medialog',

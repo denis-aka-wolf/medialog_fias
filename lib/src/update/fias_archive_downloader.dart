@@ -306,12 +306,13 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           final range = _parseContentRange(
             response.headers.value(HttpHeaders.contentRangeHeader),
           );
+          final rangeTotal = range?.total;
           if (range == null ||
               range.start != requestedOffset ||
               range.end < range.start ||
-              (range.total != null &&
-                  (range.end >= range.total! ||
-                      range.end != range.total! - 1))) {
+              (rangeTotal != null &&
+                  (range.end >= rangeTotal ||
+                      range.end != rangeTotal - 1))) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException(
               'Сервер вернул некорректный Content-Range; '
@@ -345,13 +346,15 @@ class FiasArchiveDownloader implements FiasReleaseSource {
                 !responseEtag.startsWith('W/')
             ? responseEtag
             : lastModified;
+        final previousMetadata = metadata;
         if (append &&
-            ((metadata?.validator != null &&
+            previousMetadata != null &&
+            ((previousMetadata.validator != null &&
                     responseValidator != null &&
-                    metadata!.validator != responseValidator) ||
-                (metadata?.totalBytes != null &&
+                    previousMetadata.validator != responseValidator) ||
+                (previousMetadata.totalBytes != null &&
                     responseTotal != null &&
-                    metadata!.totalBytes != responseTotal))) {
+                    previousMetadata.totalBytes != responseTotal))) {
           await response.drain<void>();
           offset = 0;
           received = 0;

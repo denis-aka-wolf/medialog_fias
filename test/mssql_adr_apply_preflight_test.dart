@@ -8,12 +8,15 @@ void main() {
       List<String> primaryKey = const [],
       List<AdrApplyTriggerSnapshot> triggers = const [],
       int rows = 0,
+      int duplicateAoguidGroups = 0,
+      int duplicateObjectIdGroups = 0,
+      int nullAoguidRows = 0,
     }) => AdrApplyTableSnapshot(
       name: name,
       rowCount: rows,
-      nullAoguidRows: 0,
-      duplicateAoguidGroups: 0,
-      duplicateObjectIdGroups: 0,
+      nullAoguidRows: nullAoguidRows,
+      duplicateAoguidGroups: duplicateAoguidGroups,
+      duplicateObjectIdGroups: duplicateObjectIdGroups,
       primaryKeyColumns: primaryKey,
       columns: const {},
       triggers: triggers,
@@ -120,6 +123,32 @@ void main() {
 
       expect(report.enabledTriggers, ['ADR_STREET.tU_ADR_STREET']);
       expect(report.safetyNotes.join(' '), contains('триггеры'));
+    });
+
+    test('warns about null and duplicated external identifiers', () {
+      final report = AdrApplyPreflightReport(
+        databaseName: 'Medialog',
+        profile: MedialogSchemaProfile.legacy,
+        tables: {
+          for (final name in AdrApplyPreflightService.requiredTables)
+            name: table(
+              name,
+              primaryKey: ['${name}_ID'],
+              nullAoguidRows: name == 'ADR_STREET' ? 3 : 0,
+              duplicateAoguidGroups: name == 'ADR_GOROD' ? 2 : 0,
+            ),
+        },
+        foreignKeys: const [],
+      );
+
+      expect(
+        report.safetyNotes.join(' '),
+        contains('строки без AOGUID'),
+      );
+      expect(
+        report.safetyNotes.join(' '),
+        contains('повторяющиеся внешние идентификаторы'),
+      );
     });
 
     test('never authorizes update, insert or delete from preflight alone', () {

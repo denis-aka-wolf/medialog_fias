@@ -29,6 +29,7 @@ class MssqlAdrGarMatchService {
   Future<AdrGarMatchReport> analyze({
     required AdrApplyPreflightReport preflight,
     required Stream<GarAddressObjectRecord> garObjects,
+    Set<String> duplicateSourceGuids = const <String>{},
     int batchSize = 400,
     int sampleLimit = 500,
   }) async {
@@ -55,7 +56,6 @@ class MssqlAdrGarMatchService {
     };
     final samples = <AdrGarMatchResult>[];
     final tableCounts = <String, int>{};
-    final seenCurrentGuids = <String>{};
     var totalGarObjects = 0;
     var nonActualGarRecords = 0;
     var duplicateSourceGuidOccurrences = 0;
@@ -99,7 +99,7 @@ class MssqlAdrGarMatchService {
       }
 
       final guid = record.objectGuid.trim().toLowerCase();
-      if (!seenCurrentGuids.add(guid)) {
+      if (duplicateSourceGuids.contains(guid)) {
         duplicateSourceGuidOccurrences++;
         totals[AdrGarMatchStatus.duplicateSourceGuid] =
             totals[AdrGarMatchStatus.duplicateSourceGuid]! + 1;

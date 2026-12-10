@@ -440,10 +440,7 @@ void main() {
         status: phases.add,
         uriValidator: (_) {},
       ).download(release);
-      expect(
-        phases,
-        contains('Проверка SHA-256 ранее скачанного архива'),
-      );
+      expect(phases, contains('Проверка SHA-256 ранее скачанного архива'));
       expect(phases, contains('Проверка целостности ZIP и CRC'));
       expect(File(package.filePath).existsSync(), isTrue);
       expect(

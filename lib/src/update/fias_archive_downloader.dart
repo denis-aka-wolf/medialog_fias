@@ -10,6 +10,50 @@ import 'update_contracts.dart';
 
 typedef FiasDownloadProgress = void Function(int received, int? total);
 
+/// Управление текущей сетевой загрузкой. Пауза сохраняет частичный файл,
+/// отмена удаляет его вместе с метаданными.
+class FiasDownloadControl {
+  HttpClient? _client;
+  bool _paused = false;
+  bool _cancelled = false;
+
+  bool get isPaused => _paused;
+  bool get isCancelled => _cancelled;
+
+  void _attach(HttpClient client) => _client = client;
+
+  void _detach(HttpClient client) {
+    if (identical(_client, client)) _client = null;
+  }
+
+  void pause() {
+    if (_cancelled || _paused) return;
+    _paused = true;
+    _client?.close(force: true);
+  }
+
+  void resume() {
+    if (_cancelled) return;
+    _paused = false;
+  }
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _client?.close(force: true);
+  }
+}
+
+/// Загрузка остановлена пользователем на паузу. Частичный файл сохранён.
+class FiasDownloadPausedException implements Exception {
+  const FiasDownloadPausedException();
+}
+
+/// Загрузка отменена пользователем. Частичный файл удалён.
+class FiasDownloadCancelledException implements Exception {
+  const FiasDownloadCancelledException();
+}
+
 /// Ошибка скачивания или проверки ZIP-архива ФИАС/ГАР.
 class FiasArchiveDownloadException implements Exception {
   const FiasArchiveDownloadException(this.message);
@@ -32,6 +76,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     this.maxDownloadBytes = 20 * 1024 * 1024 * 1024,
     this.maxRedirects = 5,
     this.progress,
+    this.control,
     HttpClient Function()? httpClientFactory,
     void Function(Uri)? uriValidator,
   }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
@@ -50,6 +95,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   final int maxDownloadBytes;
   final int maxRedirects;
   final FiasDownloadProgress? progress;
+  final FiasDownloadControl? control;
   final HttpClient Function() _httpClientFactory;
   final void Function(Uri) _uriValidator;
 
@@ -75,6 +121,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         release.downloadUri,
         partialFile,
         metadataFile,
+        control: control,
       );
       final digest = await sha256.bind(partialFile.openRead()).first;
       final actualSha256 = digest.toString().toLowerCase();
@@ -124,6 +171,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         byteLength: result.byteLength,
         sha256: actualSha256,
       );
+    } on FiasDownloadPausedException {
+      rethrow;
+    } on FiasDownloadCancelledException {
+      if (await partialFile.exists()) await partialFile.delete();
+      if (await metadataFile.exists()) await metadataFile.delete();
+      rethrow;
     } on TimeoutException {
       throw const FiasArchiveDownloadException(
         'Истекло время ожидания загрузки. Частичный файл сохранён, повторная попытка продолжит загрузку.',
@@ -183,9 +236,11 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   Future<_DownloadResult> _downloadToFile(
     Uri initialUri,
     File target,
-    File metadataFile,
-  ) async {
+    File metadataFile, {
+    FiasDownloadControl? control,
+  }) async {
     final client = _httpClientFactory();
+    control?._attach(client);
     var uri = initialUri;
     var redirects = 0;
     var timedOut = false;
@@ -415,6 +470,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     } on FiasArchiveDownloadException {
       rethrow;
     } on SocketException catch (error) {
+      if (control?.isCancelled ?? false) {
+        throw const FiasDownloadCancelledException();
+      }
+      if (control?.isPaused ?? false) {
+        throw const FiasDownloadPausedException();
+      }
       if (timedOut) {
         throw const FiasArchiveDownloadException(
           'Истекло время ожидания. Частичный файл сохранён.',
@@ -433,6 +494,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       );
     } finally {
       deadline.cancel();
+      control?._detach(client);
       client.close(force: true);
     }
   }

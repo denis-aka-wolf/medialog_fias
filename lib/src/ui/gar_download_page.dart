@@ -619,7 +619,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         byRelease.putIfAbsent(archive.releaseId, () => archive);
       }
     }
-    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(downloads);
+    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(
+      downloads,
+    );
     final catalogIds = _deltaReleases.map((release) => release.id).toSet();
     for (final archive in byRelease.values) {
       if (!catalogIds.contains(archive.releaseId)) {
@@ -664,7 +666,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
     }
-    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(directory);
+    final partialDownloads = await FiasArchiveDownloader.findPartialDownloads(
+      directory,
+    );
     if (!mounted) return;
     setState(() {
       _localFullArchives = archives;

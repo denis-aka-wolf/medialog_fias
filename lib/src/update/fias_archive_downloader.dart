@@ -307,8 +307,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
               range.start != requestedOffset ||
               range.end < range.start ||
               (rangeTotal != null &&
-                  (range.end >= rangeTotal ||
-                      range.end != rangeTotal - 1))) {
+                  (range.end >= rangeTotal || range.end != rangeTotal - 1))) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException(
               'Сервер вернул некорректный Content-Range; '
@@ -338,8 +337,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         final lastModified = response.headers.value(
           HttpHeaders.lastModifiedHeader,
         );
-        final responseValidator = responseEtag != null &&
-                !responseEtag.startsWith('W/')
+        final responseValidator =
+            responseEtag != null && !responseEtag.startsWith('W/')
             ? responseEtag
             : lastModified;
         final previousMetadata = metadata;
@@ -362,8 +361,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         }
 
         final validator = responseValidator ?? metadata?.validator;
-        final totalBytes = responseTotal ??
-            (append ? metadata?.totalBytes : null);
+        final totalBytes =
+            responseTotal ?? (append ? metadata?.totalBytes : null);
         await _writeMetadata(
           metadataFile,
           _DownloadMetadata(
@@ -488,7 +487,10 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File || !entity.path.endsWith('.zip.part')) continue;
       final fileName = entity.uri.pathSegments.last;
-      final releaseId = fileName.substring(0, fileName.length - '.zip.part'.length);
+      final releaseId = fileName.substring(
+        0,
+        fileName.length - '.zip.part'.length,
+      );
       try {
         final bytes = await entity.length();
         final metadataFile = File('${entity.path}.json');

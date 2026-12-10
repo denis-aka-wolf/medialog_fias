@@ -53,132 +53,130 @@ FiasArchiveDownloader _downloader(
 
 void main() {
   for (final delta in [false, true]) {
-    test(
-      'возобновляет ${delta ? 'дельта' : 'полный'} архив после обрыва '
-      'и использует готовый файл повторно',
-      () async {
-        final directory = await Directory.systemTemp.createTemp(
-          'fias_resume_',
-        );
-        final bytes = await _zipBytes();
-        final splitAt = bytes.length ~/ 2;
-        final requests = <String?>[];
-        final ifRanges = <String?>[];
-        var requestCount = 0;
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) async {
-          requestCount++;
-          final range = request.headers.value(HttpHeaders.rangeHeader);
-          requests.add(range);
-          ifRanges.add(request.headers.value(HttpHeaders.ifRangeHeader));
-          final response = request.response;
-          response.headers.set(HttpHeaders.etagHeader, '"release-v1"');
+    test('возобновляет ${delta ? 'дельта' : 'полный'} архив после обрыва '
+        'и использует готовый файл повторно', () async {
+      final directory = await Directory.systemTemp.createTemp('fias_resume_');
+      final bytes = await _zipBytes();
+      final splitAt = bytes.length ~/ 2;
+      final requests = <String?>[];
+      final ifRanges = <String?>[];
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        requestCount++;
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        requests.add(range);
+        ifRanges.add(request.headers.value(HttpHeaders.ifRangeHeader));
+        final response = request.response;
+        response.headers.set(HttpHeaders.etagHeader, '"release-v1"');
 
-          if (requestCount == 1) {
-            response.bufferOutput = false;
-            response.contentLength = bytes.length;
-            response.add(bytes.sublist(0, splitAt));
-            await response.flush();
-            await Future<void>.delayed(const Duration(milliseconds: 300));
-            try {
-              response.add(bytes.sublist(splitAt));
-              await response.close();
-            } catch (_) {
-              // Клиент намеренно прервал соединение после первой порции.
-            }
-            return;
-          }
-
-          final match = RegExp(r'^bytes=(\d+)-$').firstMatch(range ?? '');
-          if (match == null) {
-            response.statusCode = HttpStatus.badRequest;
+        if (requestCount == 1) {
+          response.bufferOutput = false;
+          response.contentLength = bytes.length;
+          response.add(bytes.sublist(0, splitAt));
+          await response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          try {
+            response.add(bytes.sublist(splitAt));
             await response.close();
-            return;
+          } catch (_) {
+            // Клиент намеренно прервал соединение после первой порции.
           }
-          final offset = int.parse(match.group(1)!);
-          response.statusCode = HttpStatus.partialContent;
-          response.headers.set(
-            HttpHeaders.contentRangeHeader,
-            'bytes $offset-${bytes.length - 1}/${bytes.length}',
-          );
-          response.contentLength = bytes.length - offset;
-          response.add(bytes.sublist(offset));
+          return;
+        }
+
+        final match = RegExp(r'^bytes=(\d+)-$').firstMatch(range ?? '');
+        if (match == null) {
+          response.statusCode = HttpStatus.badRequest;
           await response.close();
-        });
+          return;
+        }
+        final offset = int.parse(match.group(1)!);
+        response.statusCode = HttpStatus.partialContent;
+        response.headers.set(
+          HttpHeaders.contentRangeHeader,
+          'bytes $offset-${bytes.length - 1}/${bytes.length}',
+        );
+        response.contentLength = bytes.length - offset;
+        response.add(bytes.sublist(offset));
+        await response.close();
+      });
 
-        try {
-          final uri = Uri.parse(
-            'http://127.0.0.1:${server.port}/${delta ? 'delta' : 'full'}.zip',
-          );
-          final release = _release(
-            id: delta ? 'delta-42' : 'full-42',
-            uri: uri,
-            delta: delta,
-            sha256: sha256.convert(bytes).toString(),
-          );
-          final selected = delta
-              ? release.forDeltaDownload()
-              : release.forFullDownload();
+      try {
+        final uri = Uri.parse(
+          'http://127.0.0.1:${server.port}/${delta ? 'delta' : 'full'}.zip',
+        );
+        final release = _release(
+          id: delta ? 'delta-42' : 'full-42',
+          uri: uri,
+          delta: delta,
+          sha256: sha256.convert(bytes).toString(),
+        );
+        final selected = delta
+            ? release.forDeltaDownload()
+            : release.forFullDownload();
 
-          var interruptionInjected = false;
-          await expectLater(
-            _downloader(directory, progress: (received, total) {
+        var interruptionInjected = false;
+        await expectLater(
+          _downloader(
+            directory,
+            progress: (received, total) {
               if (received > 0 && !interruptionInjected) {
                 interruptionInjected = true;
                 throw const SocketException('Искусственный обрыв соединения');
               }
-            }).download(selected),
-            throwsA(isA<FiasArchiveDownloadException>()),
-          );
-          expect(interruptionInjected, isTrue);
-
-          final partials = await FiasArchiveDownloader.findPartialDownloads(
-            directory,
-          );
-          final partial = partials[selected.id];
-          expect(partial, isNotNull);
-          expect(partial!.receivedBytes, greaterThan(0));
-          expect(partial.receivedBytes, lessThan(bytes.length));
-          expect(partial.totalBytes, bytes.length);
-          expect(partial.canResume, isTrue);
-          expect(partial.remainingBytes, bytes.length - partial.receivedBytes);
-
-          final progress = <(int, int?)>[];
-          final resumedDownloader = FiasArchiveDownloader(
-            catalog: _Catalog(),
-            storageDirectory: directory,
-            timeout: const Duration(seconds: 10),
-            uriValidator: (uri) {
-              if (uri.host != '127.0.0.1') {
-                throw const FiasArchiveDownloadException('Test URI rejected.');
-              }
             },
-            progress: (received, total) => progress.add((received, total)),
-          );
-          final package = await resumedDownloader.download(selected);
+          ).download(selected),
+          throwsA(isA<FiasArchiveDownloadException>()),
+        );
+        expect(interruptionInjected, isTrue);
 
-          expect(requests, hasLength(2));
-          expect(requests.last, 'bytes=${partial.receivedBytes}-');
-          expect(ifRanges, [null, '"release-v1"']);
-          expect(await File(package.filePath).readAsBytes(), bytes);
-          expect(package.sha256, sha256.convert(bytes).toString());
-          expect(progress.first.$1, partial.receivedBytes);
-          expect(progress.last.$2, bytes.length);
-          expect(
-            await FiasArchiveDownloader.findPartialDownloads(directory),
-            isEmpty,
-          );
+        final partials = await FiasArchiveDownloader.findPartialDownloads(
+          directory,
+        );
+        final partial = partials[selected.id];
+        expect(partial, isNotNull);
+        expect(partial!.receivedBytes, greaterThan(0));
+        expect(partial.receivedBytes, lessThan(bytes.length));
+        expect(partial.totalBytes, bytes.length);
+        expect(partial.canResume, isTrue);
+        expect(partial.remainingBytes, bytes.length - partial.receivedBytes);
 
-          final beforeCacheHit = requestCount;
-          final cached = await _downloader(directory).download(selected);
-          expect(cached.filePath, package.filePath);
-          expect(requestCount, beforeCacheHit);
-        } finally {
-          await server.close(force: true);
-          await directory.delete(recursive: true);
-        }
-      },
-    );
+        final progress = <(int, int?)>[];
+        final resumedDownloader = FiasArchiveDownloader(
+          catalog: _Catalog(),
+          storageDirectory: directory,
+          timeout: const Duration(seconds: 10),
+          uriValidator: (uri) {
+            if (uri.host != '127.0.0.1') {
+              throw const FiasArchiveDownloadException('Test URI rejected.');
+            }
+          },
+          progress: (received, total) => progress.add((received, total)),
+        );
+        final package = await resumedDownloader.download(selected);
+
+        expect(requests, hasLength(2));
+        expect(requests.last, 'bytes=${partial.receivedBytes}-');
+        expect(ifRanges, [null, '"release-v1"']);
+        expect(await File(package.filePath).readAsBytes(), bytes);
+        expect(package.sha256, sha256.convert(bytes).toString());
+        expect(progress.first.$1, partial.receivedBytes);
+        expect(progress.last.$2, bytes.length);
+        expect(
+          await FiasArchiveDownloader.findPartialDownloads(directory),
+          isEmpty,
+        );
+
+        final beforeCacheHit = requestCount;
+        final cached = await _downloader(directory).download(selected);
+        expect(cached.filePath, package.filePath);
+        expect(requestCount, beforeCacheHit);
+      } finally {
+        await server.close(force: true);
+        await directory.delete(recursive: true);
+      }
+    });
   }
 
   test('перезапускает загрузку с нуля, если сервер игнорирует Range', () async {
@@ -224,12 +222,15 @@ void main() {
       );
       var interruptionInjected = false;
       await expectLater(
-        _downloader(directory, progress: (received, total) {
-          if (received > 0 && !interruptionInjected) {
-            interruptionInjected = true;
-            throw const SocketException('Искусственный обрыв соединения');
-          }
-        }).download(release),
+        _downloader(
+          directory,
+          progress: (received, total) {
+            if (received > 0 && !interruptionInjected) {
+              interruptionInjected = true;
+              throw const SocketException('Искусственный обрыв соединения');
+            }
+          },
+        ).download(release),
         throwsA(isA<FiasArchiveDownloadException>()),
       );
       expect(interruptionInjected, isTrue);
@@ -318,5 +319,4 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
-
 }

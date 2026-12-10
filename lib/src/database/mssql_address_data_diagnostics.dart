@@ -739,6 +739,19 @@ class MssqlAddressDataDiagnostics {
     if (!useFiac) return const <AddressUnmatchedRecord>[];
     _validatePage(offset, limit);
     final columns = await _schemaColumns();
+    final fiacColumns = columns['FIAC_ADDROBJ'] ?? const <String>{};
+    final fiacHasObjectId = fiacColumns.contains('OBJECTID');
+    final fiacHasParentObjectId = fiacColumns.contains('PARENTOBJID');
+    final candidateObjectId = fiacHasObjectId
+        ? 'CAST(f.OBJECTID AS int)'
+        : 'CAST(NULL AS int)';
+    final candidateParentObjectId = fiacHasParentObjectId
+        ? 'CAST(f.PARENTOBJID AS int)'
+        : 'CAST(NULL AS int)';
+    final parentMatch = fiacHasParentObjectId
+        ? 'p.context_objectid IS NOT NULL AND f.PARENTOBJID = p.context_objectid'
+        : '1 = 0';
+    final candidateOrder = fiacHasObjectId ? 'f.OBJECTID' : 'f.AOID';
     final branches = <String>[];
 
     for (final table in addressClassifierTables) {
@@ -748,7 +761,7 @@ class MssqlAddressDataDiagnostics {
       final objectId = hasObjectId
           ? 'CAST(a.OBJECTID AS int)'
           : 'CAST(NULL AS int)';
-      final objectMatch = hasObjectId
+      final objectMatch = hasObjectId && fiacHasObjectId
           ? '''
             AND NOT EXISTS (
               SELECT 1 FROM dbo.FIAC_ADDROBJ AS f
@@ -863,11 +876,11 @@ class MssqlAddressDataDiagnostics {
       candidate_matches AS (
         SELECT
           p.row_number AS page_row_number,
-          f.OBJECTID,
+          ${candidateObjectId} AS candidate_objectid,
           f.AOGUID,
           f.FORMALNAME,
           f.SHORTNAME,
-          f.PARENTOBJID,
+          ${candidateParentObjectId} AS candidate_parent_objectid,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
                  UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
@@ -875,7 +888,7 @@ class MssqlAddressDataDiagnostics {
               THEN 100 ELSE 80
           END + CASE
             WHEN p.context_objectid IS NOT NULL
-             AND f.PARENTOBJID = p.context_objectid THEN 20 ELSE 0
+             AND ${parentMatch} THEN 20 ELSE 0
           END AS match_score,
           CASE
             WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
@@ -885,7 +898,7 @@ class MssqlAddressDataDiagnostics {
             ELSE N'Совпало только название'
           END + CASE
             WHEN p.context_objectid IS NOT NULL
-             AND f.PARENTOBJID = p.context_objectid
+             AND ${parentMatch}
               THEN N'; совпал родительский объект'
             ELSE N''
           END AS match_reason,
@@ -898,10 +911,9 @@ class MssqlAddressDataDiagnostics {
                      AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
                   THEN 0 ELSE 1
               END,
-              CASE WHEN p.context_objectid IS NOT NULL
-                        AND f.PARENTOBJID = p.context_objectid
+              CASE WHEN ${parentMatch}
                    THEN 0 ELSE 1 END,
-              f.OBJECTID
+              ${candidateOrder}
           ) AS candidate_rank
         FROM page AS p
         INNER JOIN dbo.FIAC_ADDROBJ AS f
@@ -915,16 +927,16 @@ class MssqlAddressDataDiagnostics {
       SELECT
         p.table_name, p.record_id, p.record_name, p.socr, p.aoguid, p.objectid,
         p.context_objectid, p.context_name,
-        c.OBJECTID AS candidate_objectid,
+        c.candidate_objectid,
         c.AOGUID AS candidate_aoguid,
         c.FORMALNAME AS candidate_name,
         c.SHORTNAME AS candidate_short_name,
-        c.PARENTOBJID AS candidate_parent_objectid,
+        c.candidate_parent_objectid,
         c.match_score,
         c.match_reason
       FROM page AS p
       LEFT JOIN candidates AS c ON c.page_row_number = p.row_number
-      ORDER BY p.row_number, c.match_score DESC, c.OBJECTID
+      ORDER BY p.row_number, c.match_score DESC, c.candidate_objectid
     ''';
 
     final rows = await database.connection.queryRows(sql);

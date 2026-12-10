@@ -90,7 +90,13 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         );
       }
 
-      await _verifyZip(partialFile);
+      try {
+        await _verifyZip(partialFile);
+      } on FiasArchiveDownloadException {
+        await partialFile.delete();
+        if (await metadataFile.exists()) await metadataFile.delete();
+        rethrow;
+      }
 
       final finalFile = File(
         '${storageDirectory.path}${Platform.pathSeparator}${safeId}_${actualSha256.substring(0, 16)}.zip',

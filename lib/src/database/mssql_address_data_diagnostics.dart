@@ -856,7 +856,7 @@ class MssqlAddressDataDiagnostics {
              AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
           THEN f.SHORTNAME
         ELSE NULL
-      END DESC
+      END DESC,
     ''';
     final candidateParentOrder = fiacHasParentObjectId
         ? 'CASE WHEN $parentMatch THEN f.AOID ELSE NULL END DESC,'

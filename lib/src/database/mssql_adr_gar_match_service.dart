@@ -64,7 +64,12 @@ class MssqlAdrGarMatchService {
     Future<void> processBatch() async {
       if (batch.isEmpty) return;
       final rows = await _loadAdrCandidates(preflight, batch);
-      final report = planner.plan(garObjects: batch, adrRows: rows);
+      final remainingSamples = sampleLimit - samples.length;
+      final report = planner.plan(
+        garObjects: batch,
+        adrRows: rows,
+        sampleLimit: remainingSamples < 500 ? remainingSamples : 500,
+      );
       totals[AdrGarMatchStatus.uniqueGuid] =
           totals[AdrGarMatchStatus.uniqueGuid]! + report.uniqueGuidMatches;
       totals[AdrGarMatchStatus.ambiguousGuid] =

@@ -244,6 +244,34 @@ class _DuplicateUsageMetadata {
   final Set<int> rmTablesIds = {};
 }
 
+/// Builds a comma-safe ORDER BY list for FIAC candidate ranking.
+///
+/// The legacy FIAC schema has neither numeric OBJECTID nor PARENTOBJID.
+String buildFiacCandidateOrderBy({
+  required bool hasParentObjectId,
+  required bool hasObjectId,
+}) {
+  final parentMatch = hasParentObjectId
+      ? 'p.context_objectid IS NOT NULL AND '
+            'f.PARENTOBJID = p.context_objectid'
+      : '1 = 0';
+  final parts = <String>[
+    '''
+    CASE
+      WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
+           UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
+           AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
+        THEN f.SHORTNAME
+      ELSE NULL
+    END DESC
+    ''',
+    if (hasParentObjectId)
+      'CASE WHEN $parentMatch THEN f.AOID ELSE NULL END DESC',
+    hasObjectId ? 'f.OBJECTID' : 'f.AOID',
+  ];
+  return parts.join(', ');
+}
+
 /// Диагностика прикладных адресных таблиц относительно FIAC_ADDROBJ.
 /// Имена таблиц и столбцов для динамических запросов проверяются по схеме dbo.
 class MssqlAddressDataDiagnostics {
@@ -848,19 +876,10 @@ class MssqlAddressDataDiagnostics {
     final parentMatch = fiacHasParentObjectId
         ? 'p.context_objectid IS NOT NULL AND f.PARENTOBJID = p.context_objectid'
         : '1 = 0';
-    final candidateOrder = fiacHasObjectId ? 'f.OBJECTID' : 'f.AOID';
-    final candidateTypeOrder = '''
-      CASE
-        WHEN UPPER(LTRIM(RTRIM(ISNULL(f.SHORTNAME, '')))) =
-             UPPER(LTRIM(RTRIM(ISNULL(p.socr, ''))))
-             AND NULLIF(LTRIM(RTRIM(p.socr)), '') IS NOT NULL
-          THEN f.SHORTNAME
-        ELSE NULL
-      END DESC,
-    ''';
-    final candidateParentOrder = fiacHasParentObjectId
-        ? 'CASE WHEN $parentMatch THEN f.AOID ELSE NULL END DESC,'
-        : '';
+    final candidateOrderBy = buildFiacCandidateOrderBy(
+      hasParentObjectId: fiacHasParentObjectId,
+      hasObjectId: fiacHasObjectId,
+    );
     final branches = <String>[];
 
     for (final table in addressClassifierTables) {
@@ -1013,10 +1032,7 @@ class MssqlAddressDataDiagnostics {
           END AS match_reason,
           ROW_NUMBER() OVER (
             PARTITION BY p.row_number
-            ORDER BY
-              $candidateTypeOrder,
-              $candidateParentOrder
-              $candidateOrder
+            ORDER BY $candidateOrderBy
           ) AS candidate_rank
         FROM page AS p
         INNER JOIN dbo.FIAC_ADDROBJ AS f

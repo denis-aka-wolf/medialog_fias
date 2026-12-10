@@ -660,8 +660,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         content: Text(
           'Будет удалена запись «${record.name ?? 'Без названия'}» '
           'из таблицы ${record.tableName}, внутренний ID ${record.recordId}. '
-          'Перед удалением использования по RM_LINKS и наличие точного '
-          'соответствия в ФИАС будут проверены повторно.',
+          'Перед удалением использования по RM_LINKS и условие отсутствующей '
+          '${_useFiac ? 'связи с ФИАС' : 'AOGUID'} будут проверены повторно.',
         ),
         actions: [
           TextButton(

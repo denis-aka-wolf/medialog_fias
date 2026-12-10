@@ -162,7 +162,7 @@ GarAddressObjectRecord _address({
   return GarAddressObjectRecord.parse({
     'ID': id,
     'OBJECTID': objectId,
-    'OBJECTGUID': '113c6db9-cb8e-4707-bc75-\${id.padLeft(12, '0')}',
+    'OBJECTGUID': '113c6db9-cb8e-4707-bc75-${id.padLeft(12, '0')}',
     'NAME': 'Объект $objectId',
     'TYPENAME': typeName,
     'LEVEL': level,

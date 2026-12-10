@@ -695,11 +695,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         );
       }
 
+      final repository = GarClassifierRepository(garDatabase);
       final report = await MssqlAdrGarMatchService(db).analyze(
         preflight: preflight,
-        garObjects: GarClassifierRepository(
-          garDatabase,
-        ).streamAddressObjects(),
+        garObjects: repository.streamAddressObjects(),
+        duplicateSourceGuids: repository.findDuplicateActualObjectGuids(),
       );
       if (mounted && identical(db, _database)) {
         setState(() => _adrMatchReport = report);

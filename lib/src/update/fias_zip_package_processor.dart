@@ -441,23 +441,6 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     );
   }
 
-class _SingleXmlInspection {
-  const _SingleXmlInspection({
-    required this.rowCount,
-    required this.recordRelativePath,
-    required this.recordSha256,
-    required this.rootName,
-    required this.recordName,
-  });
-  final int rowCount;
-  final String recordRelativePath;
-  final String recordSha256;
-  final String rootName;
-  final String recordName;
-}
-
-}
-
   static String _validateEntryPath(String rawPath) {
     if (rawPath.isEmpty ||
         rawPath.contains('\u0000') ||
@@ -499,4 +482,21 @@ class _SingleXmlInspection {
     }
     return normalized;
   }
+}
+
+class _SingleXmlInspection {
+  const _SingleXmlInspection({
+    required this.rowCount,
+    required this.recordRelativePath,
+    required this.recordSha256,
+    required this.rootName,
+    required this.recordName,
+  });
+  final int rowCount;
+  final String recordRelativePath;
+  final String recordSha256;
+  final String rootName;
+  final String recordName;
+}
+
 }

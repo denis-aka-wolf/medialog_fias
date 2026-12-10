@@ -19,9 +19,11 @@
   только совпадение внешнего идентификатора, но не разрешает UPDATE.
 - `ambiguousGuid`: по AOGUID найдено несколько ADR-строк.
 - `identityConflict`: AOGUID и OBJECTID указывают на разные строки либо
-  OBJECTID сам по себе неоднозначен при наличии совпадения AOGUID.
-- `objectIdCandidate`: AOGUID не найден, но OBJECTID совпадает. Это только
-  кандидат для ручной проверки.
+  OBJECTID неоднозначен при наличии единственного совпадения AOGUID.
+- `objectIdCandidate`: AOGUID не найден, но OBJECTID совпал ровно с одной
+  строкой. Это только кандидат для ручной проверки.
+- `ambiguousObjectId`: AOGUID не найден, а OBJECTID совпал с несколькими
+  ADR-строками.
 - `unmatched`: не найдено совпадений ни по AOGUID, ни по OBJECTID.
 - `duplicateSourceGuid`: один OBJECTGUID повторился среди актуальных записей
   входного набора ГАР. Повторные записи исключаются из сопоставления.

@@ -252,7 +252,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (requestedOffset > 0) {
           request.headers.set(
             HttpHeaders.rangeHeader,
-            'bytes=$requestedOffset' + '-',
+            'bytes=${requestedOffset}-',
           );
           final validator = metadata?.validator;
           if (validator != null) {
@@ -453,7 +453,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     File file,
     _DownloadMetadata metadata,
   ) async {
-    final temporary = File(file.path + '.tmp');
+    final temporary = File('${file.path}.tmp');
     await temporary.writeAsString(jsonEncode(metadata.toJson()), flush: true);
     if (await file.exists()) await file.delete();
     await temporary.rename(file.path);
@@ -491,7 +491,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       final releaseId = fileName.substring(0, fileName.length - '.zip.part'.length);
       try {
         final bytes = await entity.length();
-        final metadataFile = File(entity.path + '.json');
+        final metadataFile = File('${entity.path}.json');
         final metadata = await metadataFile.exists()
             ? _DownloadMetadata.decode(await metadataFile.readAsString())
             : null;

@@ -35,6 +35,7 @@ class SqlServerBridgeClient {
   final Process _process;
   final StringBuffer _stderr = StringBuffer();
   final Map<int, Completer<Object?>> _pending = {};
+  Future<void> _writeQueue = Future<void>.value();
   int _nextId = 1;
   bool _closed = false;
 
@@ -154,11 +155,21 @@ class SqlServerBridgeClient {
     final id = _nextId++;
     final completer = Completer<Object?>();
     _pending[id] = completer;
-    try {
+    // Process.stdin is a single stream sink. Serialize writes and flushes so
+    // overlapping database requests cannot bind/write to the sink concurrently.
+    final write = _writeQueue.then((_) async {
+      if (_closed) throw StateError('SQL Server bridge уже закрыт.');
       _process.stdin.writeln(
         jsonEncode({'id': id.toString(), 'method': method, 'args': args}),
       );
       await _process.stdin.flush();
+    });
+    _writeQueue = write.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    try {
+      await write;
     } catch (error) {
       _pending.remove(id);
       throw StateError('Не удалось отправить запрос SQL bridge: $error');

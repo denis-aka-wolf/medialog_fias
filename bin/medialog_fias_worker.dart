@@ -234,14 +234,22 @@ Future<void> _runOnce() async {
 
     final preparedDirectory = Directory(prepared.directoryPath);
     if (await preparedDirectory.exists()) {
-      await preparedDirectory.delete(recursive: true);
-      activeLogger.info('Временные данные импорта удалены.');
+      try {
+        await preparedDirectory.delete(recursive: true);
+        activeLogger.info('Временные данные импорта удалены.');
+      } catch (cleanupError) {
+        activeLogger.warning('Не удалось удалить staging: $cleanupError');
+      }
     }
     if (settings.deleteArchivesAfterImport) {
       final archiveFile = File(package.filePath);
       if (await archiveFile.exists()) {
-        await archiveFile.delete();
-        activeLogger.info('ZIP-архив удалён согласно настройке хранения.');
+        try {
+          await archiveFile.delete();
+          activeLogger.info('ZIP-архив удалён согласно настройке хранения.');
+        } catch (cleanupError) {
+          activeLogger.warning('Не удалось удалить ZIP: $cleanupError');
+        }
       }
     } else {
       activeLogger.info('ZIP-архив сохранён согласно настройке хранения.');

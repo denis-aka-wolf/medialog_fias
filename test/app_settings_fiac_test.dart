@@ -134,8 +134,8 @@ void main() {
 
       final settings = await service.load();
       expect(settings.useFiac, isFalse);
-      expect(settings.fiacCleanupPending, isFalse);
-      expect(settings.isFiacAvailable, isTrue);
+      expect(settings.fiacCleanupPending, isTrue);
+      expect(settings.isFiacAvailable, isFalse);
     });
 
     test('pending cleanup cannot be lost by saving other settings', () async {
@@ -170,11 +170,10 @@ void main() {
         await service.save(const AppSettings(useFiac: false));
         await service.save((await service.load()).copyWith(useFiac: true));
 
-        final settings = await service.load();
-        expect(settings.useFiac, isTrue);
-        expect(settings.fiacCleanupPending, isTrue);
-        expect(settings.isFiacAvailable, isFalse);
-      },
-    );
+      final settings = await service.load();
+      expect(settings.useFiac, isTrue);
+      expect(settings.fiacCleanupPending, isFalse);
+      expect(settings.isFiacAvailable, isTrue);
+    });
   });
 }

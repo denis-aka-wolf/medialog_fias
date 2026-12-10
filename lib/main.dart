@@ -876,9 +876,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          'LEVEL ${group.level} · ${group.typeName}',
-                        ),
+                        title: Text('LEVEL ${group.level} · ${group.typeName}'),
                         subtitle: Text(
                           'Всего ${_formatCount(group.totalCount)} · '
                           'актуальных ${_formatCount(group.actualCount)} · '
@@ -887,7 +885,10 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         ),
                       ),
                     const Divider(height: 24),
-                    Text('Исходные справочники', style: theme.textTheme.titleSmall),
+                    Text(
+                      'Исходные справочники',
+                      style: theme.textTheme.titleSmall,
+                    ),
                     for (final dictionary in profile.dictionaries)
                       ExpansionTile(
                         tilePadding: EdgeInsets.zero,
@@ -898,7 +899,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                         children: [
                           if (dictionary.samples.isEmpty)
                             const ListTile(
-                              title: Text('Записи не найдены в текущем выпуске.'),
+                              title: Text(
+                                'Записи не найдены в текущем выпуске.',
+                              ),
                             )
                           else
                             for (final sample in dictionary.samples)
@@ -906,14 +909,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                                 dense: true,
                                 title: Text(
                                   sample.entries
-                                      .map((entry) => '${entry.key} = ${entry.value}')
+                                      .map(
+                                        (entry) =>
+                                            '${entry.key} = ${entry.value}',
+                                      )
                                       .join(' · '),
                                 ),
                               ),
                         ],
                       ),
                     const Divider(height: 24),
-                    Text('Проверка иерархий', style: theme.textTheme.titleSmall),
+                    Text(
+                      'Проверка иерархий',
+                      style: theme.textTheme.titleSmall,
+                    ),
                     for (final hierarchy in profile.hierarchies)
                       ExpansionTile(
                         tilePadding: EdgeInsets.zero,
@@ -942,7 +951,9 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                             for (final issue in hierarchy.issues)
                               ListTile(
                                 dense: true,
-                                leading: const Icon(Icons.warning_amber_outlined),
+                                leading: const Icon(
+                                  Icons.warning_amber_outlined,
+                                ),
                                 title: Text(
                                   '${issue.side == 'child' ? 'OBJECTID' : 'PARENTOBJID'} = ${issue.objectId}',
                                 ),

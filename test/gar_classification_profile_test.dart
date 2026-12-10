@@ -50,30 +50,18 @@ void main() {
     test('проверяет обе иерархии и показывает проблемы разрешения ссылок', () {
       repository
         ..upsertAddressObject(_address(id: '1', objectId: '100'))
-        ..upsertAddressObject(
-          _address(id: '2', objectId: '200', actual: '0'),
-        )
+        ..upsertAddressObject(_address(id: '2', objectId: '200', actual: '0'))
         ..upsertAddressObject(_address(id: '3', objectId: '300'))
         ..upsertAddressObject(_address(id: '4', objectId: '300'));
 
       repository
         ..upsertAdministrativeHierarchy(
-          _hierarchy(
-            id: '10',
-            objectId: '100',
-            parentObjectId: '300',
-          ),
+          _hierarchy(id: '10', objectId: '100', parentObjectId: '300'),
         )
         ..upsertAdministrativeHierarchy(
-          _hierarchy(
-            id: '11',
-            objectId: '999',
-            parentObjectId: '888',
-          ),
+          _hierarchy(id: '11', objectId: '999', parentObjectId: '888'),
         )
-        ..upsertAdministrativeHierarchy(
-          _hierarchy(id: '12', objectId: '200'),
-        )
+        ..upsertAdministrativeHierarchy(_hierarchy(id: '12', objectId: '200'))
         ..upsertAdministrativeHierarchy(
           _hierarchy(
             id: '13',
@@ -106,13 +94,11 @@ void main() {
     });
 
     test('читает справочники из raw XML-семейств без догадок о полях', () {
-      database.database.execute(
-        '''
+      database.database.execute('''
         INSERT INTO gar_releases (
           release_id, version, is_delta, status, created_at
         ) VALUES ('release-1', '1', 0, 'applied', '2026-01-01')
-        ''',
-      );
+        ''');
       database.setMetadata('current_release_id', 'release-1');
       database.database.execute(
         '''

@@ -102,7 +102,8 @@ class GarClassificationProfile {
   final List<GarDictionaryFamilySummary> dictionaries;
   final List<GarHierarchyClassificationSummary> hierarchies;
 
-  bool get hasDictionaryData => dictionaries.any((item) => item.recordCount > 0);
+  bool get hasDictionaryData =>
+      dictionaries.any((item) => item.recordCount > 0);
 }
 
 /// Формирует профиль по локальной SQLite ГАР. Никаких записей не выполняет.
@@ -125,7 +126,8 @@ class GarClassificationProfileService {
                       THEN 1 ELSE 0 END) AS active_count
       FROM gar_addr_object_records
     ''').first;
-    final duplicateIds = db.select('''
+    final duplicateIds =
+        db.select('''
       SELECT COUNT(*) AS group_count
       FROM (
         SELECT object_id
@@ -134,7 +136,8 @@ class GarClassificationProfileService {
         GROUP BY object_id
         HAVING COUNT(*) > 1
       )
-    ''').first['group_count'] as int;
+    ''').first['group_count']
+            as int;
 
     final groups = <GarObjectClassificationGroup>[];
     final distributionRows = db.select('''
@@ -150,16 +153,19 @@ class GarClassificationProfileService {
     for (final row in distributionRows) {
       final level = row['level'] as String;
       final typeName = row['type_name'] as String;
-      final samples = db.select(
-        '''
+      final samples = db
+          .select(
+            '''
         SELECT name
         FROM gar_addr_object_records
         WHERE level = ? AND type_name = ? AND is_actual = '1'
         ORDER BY name COLLATE NOCASE
         LIMIT ?
         ''',
-        [level, typeName, sampleLimit],
-      ).map((item) => item['name'] as String).toList(growable: false);
+            [level, typeName, sampleLimit],
+          )
+          .map((item) => item['name'] as String)
+          .toList(growable: false);
       groups.add(
         GarObjectClassificationGroup(
           level: level,
@@ -199,12 +205,20 @@ class GarClassificationProfileService {
     int sampleLimit,
   ) {
     final db = _database.database;
-    final where = releaseId == null ? 'family = ?' : 'family = ? AND release_id = ?';
-    final args = releaseId == null ? <Object?>[family] : <Object?>[family, releaseId];
-    final count = db.select(
-      'SELECT COUNT(*) AS row_count FROM gar_family_records WHERE $where',
-      args,
-    ).first['row_count'] as int;
+    final where = releaseId == null
+        ? 'family = ?'
+        : 'family = ? AND release_id = ?';
+    final args = releaseId == null
+        ? <Object?>[family]
+        : <Object?>[family, releaseId];
+    final count =
+        db
+                .select(
+                  'SELECT COUNT(*) AS row_count FROM gar_family_records WHERE $where',
+                  args,
+                )
+                .first['row_count']
+            as int;
     final rows = db.select(
       '''
       SELECT attributes_json
@@ -236,8 +250,9 @@ class GarClassificationProfileService {
     int sampleLimit,
   ) {
     final db = _database.database;
-    final totals = db.select(
-      '''
+    final totals = db
+        .select(
+          '''
       SELECT COUNT(*) AS total_count,
              SUM(CASE WHEN is_active = '1' THEN 1 ELSE 0 END) AS active_count,
              SUM(CASE WHEN parent_object_id IS NOT NULL
@@ -245,8 +260,9 @@ class GarClassificationProfileService {
       FROM gar_hierarchy_records
       WHERE hierarchy_kind = ?
       ''',
-      [kind],
-    ).first;
+          [kind],
+        )
+        .first;
 
     const objectIndex = '''
       WITH object_index AS (
@@ -259,39 +275,53 @@ class GarClassificationProfileService {
         GROUP BY object_id
       )
     ''';
-    final missingChild = db.select(
-      '''
+    final missingChild =
+        db
+                .select(
+                  '''
       $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       LEFT JOIN object_index i ON i.object_id = h.object_id
       WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.object_id IS NULL
       ''',
-      [kind],
-    ).first['issue_count'] as int;
-    final historicalChild = db.select(
-      '''
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
+    final historicalChild =
+        db
+                .select(
+                  '''
       $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.object_id
       WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.actual_count = 0
       ''',
-      [kind],
-    ).first['issue_count'] as int;
-    final ambiguousChild = db.select(
-      '''
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
+    final ambiguousChild =
+        db
+                .select(
+                  '''
       $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
       JOIN object_index i ON i.object_id = h.object_id
       WHERE h.hierarchy_kind = ? AND h.is_active = '1' AND i.current_count > 1
       ''',
-      [kind],
-    ).first['issue_count'] as int;
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
 
-    final missingParent = db.select(
-      '''
+    final missingParent =
+        db
+                .select(
+                  '''
       ${objectIndex}
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
@@ -300,10 +330,14 @@ class GarClassificationProfileService {
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.object_id IS NULL
       ''',
-      [kind],
-    ).first['issue_count'] as int;
-    final historicalParent = db.select(
-      '''
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
+    final historicalParent =
+        db
+                .select(
+                  '''
       $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
@@ -312,10 +346,14 @@ class GarClassificationProfileService {
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.actual_count = 0
       ''',
-      [kind],
-    ).first['issue_count'] as int;
-    final ambiguousParent = db.select(
-      '''
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
+    final ambiguousParent =
+        db
+                .select(
+                  '''
       $objectIndex
       SELECT COUNT(*) AS issue_count
       FROM gar_hierarchy_records h
@@ -324,8 +362,10 @@ class GarClassificationProfileService {
         AND h.parent_object_id IS NOT NULL AND h.parent_object_id <> ''
         AND i.current_count > 1
       ''',
-      [kind],
-    ).first['issue_count'] as int;
+                  [kind],
+                )
+                .first['issue_count']
+            as int;
 
     final issues = <GarHierarchyReferenceIssue>[];
     void addIssues(String side, String joinColumn, String label) {
@@ -353,8 +393,8 @@ class GarClassificationProfileService {
         final message = actual == 0
             ? 'Ссылка $label не разрешается в актуальную запись AS_ADDR_OBJ.'
             : current > 1
-                ? 'Для ссылки $label найдено несколько активных актуальных записей.'
-                : 'Объект $label отсутствует в AS_ADDR_OBJ.';
+            ? 'Для ссылки $label найдено несколько активных актуальных записей.'
+            : 'Объект $label отсутствует в AS_ADDR_OBJ.';
         issues.add(
           GarHierarchyReferenceIssue(
             side: side,

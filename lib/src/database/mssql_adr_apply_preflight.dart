@@ -149,6 +149,15 @@ class AdrApplyPreflightReport {
     if (enabledTriggers.isNotEmpty)
       'На ADR_* включены триггеры (${enabledTriggers.length}); '
           'их нельзя отключать в обход логики Medialog.',
+    if (tables.values.any((table) => table.nullAoguidRows > 0))
+      'Есть строки без AOGUID. Для них нельзя применять сопоставление по GUID.',
+    if (tables.values.any(
+      (table) =>
+          table.duplicateAoguidGroups > 0 ||
+          table.duplicateObjectIdGroups > 0,
+    ))
+      'В ADR_* обнаружены повторяющиеся внешние идентификаторы. '
+          'Автоматическое сопоставление по одному ключу недопустимо.',
     'AOGUID/OBJECTID и правила классификации уровней ещё требуют '
         'проверки на данных конкретной базы.',
     'Этот отчёт только читает схему и количество строк. Он не изменяет SQL.',

@@ -186,31 +186,35 @@ class _RegionSelectionPanelState extends State<RegionSelectionPanel> {
             ),
             child: filtered.isEmpty
                 ? const Center(child: Text('Ничего не найдено.'))
-                : ListView.builder(
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final region = filtered[index];
-                      return CheckboxListTile(
-                        dense: true,
-                        enabled: !widget.downloadAllRegions,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                        ),
-                        value: widget.selectedRegionCodes.contains(region.code),
-                        onChanged: (value) =>
-                            _toggleRegion(region.code, value ?? false),
-                        title: Text(region.name),
-                        secondary: SizedBox(
-                          width: 36,
-                          child: Text(
-                            region.code.padLeft(2, '0'),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                        ),
-                        controlAffinity: ListTileControlAffinity.leading,
-                      );
-                    },
+                : SingleChildScrollView(
+                    child: DataTable(
+                      columns: const [
+                        DataColumn(label: Text('')),
+                        DataColumn(label: Text('№ региона')),
+                        DataColumn(label: Text('Название региона')),
+                      ],
+                      rows: filtered.map((region) {
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Checkbox(
+                                value: widget.selectedRegionCodes.contains(
+                                  region.code,
+                                ),
+                                onChanged: widget.downloadAllRegions
+                                    ? null
+                                    : (value) => _toggleRegion(
+                                        region.code,
+                                        value ?? false,
+                                      ),
+                              ),
+                            ),
+                            DataCell(Text(region.code.padLeft(2, '0'))),
+                            DataCell(Text(region.name)),
+                          ],
+                        );
+                      }).toList(growable: false),
+                    ),
                   ),
           ),
         const SizedBox(height: 8),

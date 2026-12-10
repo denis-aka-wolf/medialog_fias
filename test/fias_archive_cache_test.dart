@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -39,7 +40,7 @@ void main() {
         id: 'release-42',
         version: 'test',
         publishedAt: DateTime.utc(2026, 12, 9),
-        downloadUri: Uri.https('fias.nalog.ru', '/release.zip'),
+        downloadUri: uri,
         isDelta: false,
         sha256: digest,
       );
@@ -53,7 +54,9 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
-  test('превращает полностью скачанный .part в архив без сетевого запроса', () async {
+  test(
+    'превращает полностью скачанный .part в архив без сетевого запроса',
+    () async {
     final directory = await Directory.systemTemp.createTemp(
       'fias_complete_partial_',
     );
@@ -66,6 +69,15 @@ void main() {
         '${directory.path}${Platform.pathSeparator}release-77.zip.part',
       );
       await partial.writeAsBytes(bytes);
+      final uri = Uri.https('fias.nalog.ru', '/release.zip');
+      final metadataFile = File('${partial.path}.json');
+      await metadataFile.writeAsString(
+        jsonEncode({
+          'uri': uri.toString(),
+          'validator': null,
+          'totalBytes': null,
+        }),
+      );
 
       final phases = <String>[];
       final downloader = FiasArchiveDownloader(
@@ -93,6 +105,7 @@ void main() {
       expect(package.byteLength, bytes.length);
       expect(File(package.filePath).existsSync(), isTrue);
       expect(partial.existsSync(), isFalse);
+      expect(metadataFile.existsSync(), isFalse);
       expect(
         phases,
         contains('Проверка целостности ZIP и CRC'),
@@ -108,6 +121,6 @@ void main() {
     } finally {
       await directory.delete(recursive: true);
     }
-  });
-
+    },
+  );
 }

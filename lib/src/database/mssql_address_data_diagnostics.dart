@@ -470,6 +470,8 @@ class MssqlAddressDataDiagnostics {
 
     final columns = await _schemaColumns();
     final hasObjectId = columns[tableName]?.contains('OBJECTID') ?? false;
+    final fiacHasObjectId =
+        columns['FIAC_ADDROBJ']?.contains('OBJECTID') ?? false;
     await database.connection.transaction((transaction) async {
       final usage = await _loadDuplicateUsages(
         transaction,
@@ -489,7 +491,7 @@ class MssqlAddressDataDiagnostics {
               SELECT 1
               FROM dbo.FIAC_ADDROBJ AS fias
               WHERE (source.AOGUID IS NOT NULL AND fias.AOGUID = source.AOGUID)
-                ${hasObjectId ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)' : ''}
+                ${hasObjectId && fiacHasObjectId ? 'OR (source.OBJECTID IS NOT NULL AND fias.OBJECTID = source.OBJECTID)' : ''}
             )
           '''
           : "(source.AOGUID IS NULL OR LTRIM(RTRIM(source.AOGUID)) = '')";

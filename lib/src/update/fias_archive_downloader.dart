@@ -212,21 +212,22 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     final length = await partialFile.length();
     if (length == 0 || length > maxDownloadBytes) return null;
 
-    status?.call('Проверка SHA-256 ранее скачанного архива');
-    final digest = (await _hashFile(partialFile)).toLowerCase();
-    final expectedSha = release.sha256?.trim().toLowerCase();
-    if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
-      // Do not discard a partial download merely because it is not complete.
-      // Only a CRC-valid ZIP can be promoted; incomplete files continue through
-      // the normal Range/resume path below.
-      return null;
-    }
-
     try {
       status?.call('Проверка целостности ZIP и CRC');
       await _verifyZip(partialFile);
     } on FiasArchiveDownloadException {
       return null;
+    }
+
+    status?.call('Проверка SHA-256 ранее скачанного архива');
+    final digest = (await _hashFile(partialFile)).toLowerCase();
+    final expectedSha = release.sha256?.trim().toLowerCase();
+    if (expectedSha != null && expectedSha.isNotEmpty && digest != expectedSha) {
+      if (await partialFile.exists()) await partialFile.delete();
+      if (await metadataFile.exists()) await metadataFile.delete();
+      throw const FiasArchiveDownloadException(
+        'Контрольная сумма SHA-256 ранее скачанного архива не совпадает с опубликованной.',
+      );
     }
 
     final finalFile = File(

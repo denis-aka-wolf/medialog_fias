@@ -134,8 +134,8 @@ void main() {
 
       final settings = await service.load();
       expect(settings.useFiac, isFalse);
-      expect(settings.fiacCleanupPending, isTrue);
-      expect(settings.isFiacAvailable, isFalse);
+      expect(settings.fiacCleanupPending, isFalse);
+      expect(settings.isFiacAvailable, isTrue);
     });
 
     test('pending cleanup cannot be lost by saving other settings', () async {
@@ -163,7 +163,7 @@ void main() {
       },
     );
 
-    test('re-enabling FIAC does not bypass a pending cleanup', () async {
+    test('re-enabling FIAC cancels pending cleanup and restores availability', () async {
       await service.save(const AppSettings(useFiac: true));
       await service.save(const AppSettings(useFiac: false));
       await service.save((await service.load()).copyWith(useFiac: true));

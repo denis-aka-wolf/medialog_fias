@@ -19,6 +19,8 @@ class _StagedXmlInspection {
     required this.recordFileSha256,
     required this.rootElementNames,
     required this.recordElementNames,
+    required this.sourceFileByteSizes,
+    required this.sourceFileSha256,
   });
 
   final Map<String, int> rowCounts;
@@ -26,6 +28,8 @@ class _StagedXmlInspection {
   final Map<String, String> recordFileSha256;
   final Map<String, String> rootElementNames;
   final Map<String, String> recordElementNames;
+  final Map<String, int> sourceFileByteSizes;
+  final Map<String, String> sourceFileSha256;
 }
 
 /// Ошибка распаковки или подготовки архива ФИАС/ГАР.
@@ -45,17 +49,15 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     required this.stagingDirectory,
     this.maxEntries = 100000,
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
-    this.maxExtractedBytes = 30 * 1024 * 1024 * 1024,
   }) {
-    if (maxEntries <= 0 || maxFileBytes <= 0 || maxExtractedBytes <= 0) {
-      throw ArgumentError('Лимиты распаковки должны быть больше нуля.');
+    if (maxEntries <= 0 || maxFileBytes <= 0) {
+      throw ArgumentError('Лимиты архива должны быть больше нуля.');
     }
   }
 
   final Directory stagingDirectory;
   final int maxEntries;
   final int maxFileBytes;
-  final int maxExtractedBytes;
 
   @override
   Future<PreparedImport> prepare(
@@ -98,6 +100,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
     try {
       input = InputFileStream(archiveFile.path);
+      // decodeStream uses file-backed input. Entry contents are read on demand;
+      // only the current XML is written to disk and processed.
       final archive = ZipDecoder().decodeStream(input, verify: true);
       if (archive.isEmpty) {
         throw const FiasPackageProcessingException(
@@ -112,18 +116,25 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
       final root = p.normalize(p.absolute(workDirectory.path));
       final seenPaths = <String>{};
-      var extractedBytes = 0;
+      final rowCounts = <String, int>{};
+      final recordFiles = <String, String>{};
+      final recordHashes = <String, String>{};
+      final rootNames = <String, String>{};
+      final recordNames = <String, String>{};
+      final sourceSizes = <String, int>{};
+      final sourceHashes = <String, String>{};
+      GarArchiveVersion? archiveVersion;
       var xmlFiles = 0;
 
       for (final entry in archive) {
         final relativePath = _validateEntryPath(entry.name);
-        final destinationPath = p.normalize(p.join(root, relativePath));
-        if (!p.isWithin(root, destinationPath)) {
+        final normalizedPath = p.normalize(p.join(root, relativePath));
+        if (!p.isWithin(root, normalizedPath)) {
           throw FiasPackageProcessingException(
             'Элемент архива выходит за пределы staging-каталога: ${entry.name}',
           );
         }
-        if (!seenPaths.add(destinationPath.toLowerCase())) {
+        if (!seenPaths.add(normalizedPath.toLowerCase())) {
           throw FiasPackageProcessingException(
             'В архиве обнаружены повторяющиеся пути: ${entry.name}',
           );
@@ -133,41 +144,74 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
             'Символические ссылки в архиве запрещены: ${entry.name}',
           );
         }
-
-        if (entry.isFile) {
-          if (entry.size < 0 || entry.size > maxFileBytes) {
-            throw FiasPackageProcessingException(
-              'Недопустимый размер файла в архиве: ${entry.name}',
-            );
-          }
-          extractedBytes += entry.size;
-          if (extractedBytes > maxExtractedBytes) {
-            throw FiasPackageProcessingException(
-              'Суммарный размер распаковки превышает лимит '
-              '$maxExtractedBytes байт.',
-            );
-          }
-
-          final outputFile = File(destinationPath);
-          await outputFile.parent.create(recursive: true);
-          final output = OutputFileStream(outputFile.path);
-          try {
-            entry.writeContent(output);
-          } finally {
-            output.closeSync();
-          }
-          if (await outputFile.length() != entry.size) {
-            throw FiasPackageProcessingException(
-              'Фактический размер распакованного файла не совпадает с ZIP: '
-              '${entry.name}',
-            );
-          }
-          if (p.extension(entry.name).toLowerCase() == '.xml') {
-            xmlFiles++;
-          }
-        } else {
-          await Directory(destinationPath).create(recursive: true);
+        if (!entry.isFile) continue;
+        if (entry.size < 0 || entry.size > maxFileBytes) {
+          throw FiasPackageProcessingException(
+            'Недопустимый размер файла в архиве: ${entry.name}',
+          );
         }
+
+        final isXml = p.extension(relativePath).toLowerCase() == '.xml';
+        final isRootVersion = relativePath.toLowerCase() == 'version.txt';
+        if (!isXml && !isRootVersion) {
+          // Other archive members are deliberately not extracted.
+          continue;
+        }
+
+        final temporaryPath = normalizedPath;
+        final temporaryFile = File(temporaryPath);
+        await temporaryFile.parent.create(recursive: true);
+        final output = OutputFileStream(temporaryFile.path);
+        try {
+          entry.writeContent(output);
+        } finally {
+          output.closeSync();
+        }
+        if (await temporaryFile.length() != entry.size) {
+          throw FiasPackageProcessingException(
+            'Фактический размер временного файла не совпадает с ZIP: ${entry.name}',
+          );
+        }
+
+        if (isRootVersion) {
+          if (entry.size == 0 || entry.size > 4096) {
+            throw const FiasPackageProcessingException(
+              'Размер version.txt должен быть от 1 до 4096 байт.',
+            );
+          }
+          try {
+            archiveVersion = GarArchiveVersion.parse(
+              utf8.decode(await temporaryFile.readAsBytes()),
+            );
+          } on FormatException catch (error) {
+            throw FiasPackageProcessingException(
+              'Не удалось прочитать версию архива из version.txt: $error',
+            );
+          } finally {
+            if (await temporaryFile.exists()) await temporaryFile.delete();
+          }
+          continue;
+        }
+
+        xmlFiles++;
+        final portablePath = relativePath.replaceAll('\\', '/');
+        final sourceHash =
+            (await sha256.bind(temporaryFile.openRead()).first).toString();
+        final inspection = await _stageXmlFile(
+          temporaryFile,
+          workDirectory,
+          portablePath,
+        );
+        sourceSizes[portablePath] = entry.size;
+        sourceHashes[portablePath] = sourceHash;
+        rowCounts[portablePath] = inspection.rowCount;
+        recordFiles[portablePath] = inspection.recordRelativePath;
+        recordHashes[portablePath] = inspection.recordSha256;
+        rootNames[portablePath] = inspection.rootName;
+        recordNames[portablePath] = inspection.recordName;
+
+        // The extracted XML is no longer needed after it has been parsed.
+        if (await temporaryFile.exists()) await temporaryFile.delete();
       }
 
       if (xmlFiles == 0) {
@@ -176,11 +220,15 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         );
       }
 
-      // XML разбирается потоково: крупные файлы ГАР не загружаются целиком
-      // в память. В rowCounts сохраняется число непосредственных записей
-      // внутри корневого элемента каждого файла.
-      final archiveVersion = await _readArchiveVersion(workDirectory);
-      final inspection = await _stageXmlFiles(workDirectory);
+      final inspection = _StagedXmlInspection(
+        rowCounts: rowCounts,
+        recordFiles: recordFiles,
+        recordFileSha256: recordHashes,
+        rootElementNames: rootNames,
+        recordElementNames: recordNames,
+        sourceFileByteSizes: sourceSizes,
+        sourceFileSha256: sourceHashes,
+      );
       return PreparedImport(
         directoryPath: workDirectory.path,
         release: release,
@@ -189,6 +237,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         recordFileSha256: inspection.recordFileSha256,
         rootElementNames: inspection.rootElementNames,
         recordElementNames: inspection.recordElementNames,
+        sourceFileByteSizes: inspection.sourceFileByteSizes,
+        sourceFileSha256: inspection.sourceFileSha256,
         archiveVersion: archiveVersion,
         archiveSha256: package.sha256,
         manifest: GarPackageManifest.inspect(
@@ -204,7 +254,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     } on ArchiveException catch (error) {
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
-        'Не удалось проверить или распаковать ZIP-архив: $error',
+        'Не удалось проверить или прочитать ZIP-архив: $error',
       );
     } on XmlException catch (error) {
       await workDirectory.delete(recursive: true);
@@ -224,6 +274,79 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     }
   }
 
+  Future<_SingleXmlInspection> _stageXmlFile(
+    File xmlFile,
+    Directory workDirectory,
+    String relativePath,
+  ) async {
+    final recordRelativePath = '$relativePath.records.jsonl';
+    final recordFile = File(p.join(workDirectory.path, recordRelativePath));
+    if (await recordFile.exists()) {
+      throw FiasPackageProcessingException(
+        'Путь для служебного JSONL-файла уже занят: $recordRelativePath',
+      );
+    }
+    await recordFile.parent.create(recursive: true);
+
+    var depth = 0;
+    var rootName = '';
+    var recordName = '';
+    var recordCount = 0;
+    IOSink? sink;
+    try {
+      sink = recordFile.openWrite();
+      await for (final batch
+          in xmlFile
+              .openRead()
+              .transform(utf8.decoder)
+              .toXmlEvents(validateDocument: true, validateNesting: true)) {
+        for (final event in batch) {
+          if (event is XmlStartElementEvent) {
+            if (depth == 0) {
+              rootName = event.localName;
+            } else if (depth == 1) {
+              if (recordName.isEmpty) {
+                recordName = event.localName;
+              } else if (recordName != event.localName) {
+                throw FiasPackageProcessingException(
+                  'XML-файл содержит разные типы записей верхнего уровня: '
+                  '$relativePath ($recordName, ${event.localName}).',
+                );
+              }
+              final attributes = <String, String>{
+                for (final attribute in event.attributes)
+                  attribute.localName: attribute.value,
+              };
+              sink.writeln(jsonEncode(attributes));
+              recordCount++;
+            }
+            if (!event.isSelfClosing) depth++;
+          } else if (event is XmlEndElementEvent) {
+            depth--;
+          }
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+    } finally {
+      await sink?.close();
+    }
+
+    if (rootName.isEmpty) {
+      throw FiasPackageProcessingException(
+        'XML-файл не содержит корневого элемента: $relativePath',
+      );
+    }
+    return _SingleXmlInspection(
+      rowCount: recordCount,
+      recordRelativePath: recordRelativePath,
+      recordSha256: (await sha256.bind(recordFile.openRead()).first).toString(),
+      rootName: rootName,
+      recordName: recordName,
+    );
+  }
+
   @override
   Future<ImportValidation> validate(PreparedImport prepared) async {
     final directory = Directory(prepared.directoryPath);
@@ -234,53 +357,24 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       );
     }
 
-    final actualXmlFiles = <String>{};
-    await for (final entity in directory.list(
-      recursive: true,
-      followLinks: false,
-    )) {
-      if (entity is Link) {
-        return const ImportValidation(
-          isValid: false,
-          errors: ['В staging-каталоге обнаружена символическая ссылка.'],
-        );
-      }
-      if (entity is File && p.extension(entity.path).toLowerCase() == '.xml') {
-        actualXmlFiles.add(_portableRelativePath(entity.path, directory.path));
-      }
-    }
-
-    if (actualXmlFiles.isEmpty) {
-      return const ImportValidation(
-        isValid: false,
-        errors: ['В подготовленном каталоге отсутствуют XML-файлы.'],
-      );
-    }
-
     final inspectedXmlFiles = prepared.rowCounts.keys.toSet();
-    if (actualXmlFiles.length != inspectedXmlFiles.length ||
-        !actualXmlFiles.containsAll(inspectedXmlFiles)) {
-      return const ImportValidation(
-        isValid: false,
-        errors: [
-          'Состав XML-файлов изменился после структурной проверки архива.',
-        ],
-      );
-    }
-
-    if (!prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
+    if (inspectedXmlFiles.isEmpty ||
         prepared.recordFiles.length != inspectedXmlFiles.length ||
-        !prepared.recordFileSha256.keys.toSet().containsAll(
-          inspectedXmlFiles,
-        ) ||
-        prepared.recordFileSha256.length != inspectedXmlFiles.length) {
+        !prepared.recordFiles.keys.toSet().containsAll(inspectedXmlFiles) ||
+        prepared.recordFileSha256.length != inspectedXmlFiles.length ||
+        !prepared.recordFileSha256.keys.toSet().containsAll(inspectedXmlFiles) ||
+        prepared.sourceFileByteSizes.length != inspectedXmlFiles.length ||
+        !prepared.sourceFileByteSizes.keys.toSet().containsAll(inspectedXmlFiles) ||
+        prepared.sourceFileSha256.length != inspectedXmlFiles.length ||
+        !prepared.sourceFileSha256.keys.toSet().containsAll(inspectedXmlFiles)) {
       return const ImportValidation(
         isValid: false,
-        errors: ['Набор подготовленных файлов записей неполон или изменён.'],
+        errors: ['Набор метаданных подготовленных XML-файлов неполон или изменён.'],
       );
     }
 
     final root = p.normalize(p.absolute(directory.path));
+    final expectedRecordPaths = <String>{};
     for (final entry in prepared.recordFiles.entries) {
       final recordPath = p.normalize(
         p.absolute(p.join(directory.path, entry.value)),
@@ -291,8 +385,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           errors: ['Путь файла подготовленных записей выходит за staging.'],
         );
       }
-      if (await FileSystemEntity.type(recordPath, followLinks: false) !=
-          FileSystemEntityType.file) {
+      if (!expectedRecordPaths.add(recordPath.toLowerCase()) ||
+          await FileSystemEntity.type(recordPath, followLinks: false) !=
+              FileSystemEntityType.file) {
         return const ImportValidation(
           isValid: false,
           errors: ['Файл подготовленных записей отсутствует или небезопасен.'],
@@ -327,7 +422,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       isValid: true,
       errors: const [],
       warnings: [
-        if (prepared.archiveVersion == null) 'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
+        if (prepared.archiveVersion == null)
+          'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
         if (prepared.archiveVersion != null &&
             !prepared.archiveVersion!.hasSameDateAs(
               prepared.release.publishedAt,
@@ -338,13 +434,27 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         if (prepared.archiveVersion != null)
           'Версия архива: ${prepared.archiveVersion!.label}, дата данных: '
               '${prepared.archiveVersion!.asOfDate.toIso8601String().substring(0, 10)}.',
-        'XML разобран потоково; атрибуты записей сохранены в JSONL staging. '
-            'Сопоставление полей с таблицами Medialog, XSD и межфайловые '
-            'ссылки пока не проверяются.',
+        'XML извлекаются по одному; после разбора временный XML удаляется. '
+            'Атрибуты записей сохраняются в JSONL staging.',
         ...manifest.warnings,
       ],
     );
   }
+
+class _SingleXmlInspection {
+  const _SingleXmlInspection({
+    required this.rowCount,
+    required this.recordRelativePath,
+    required this.recordSha256,
+    required this.rootName,
+    required this.recordName,
+  });
+  final int rowCount;
+  final String recordRelativePath;
+  final String recordSha256;
+  final String rootName;
+  final String recordName;
+}
 
   static String _portableRelativePath(String entityPath, String rootPath) =>
       p.relative(entityPath, from: rootPath).replaceAll('\\', '/');

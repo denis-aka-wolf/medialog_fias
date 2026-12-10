@@ -396,18 +396,26 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       importCompleted = true;
       final preparedDirectory = Directory(prepared.directoryPath);
       if (await preparedDirectory.exists()) {
-        await preparedDirectory.delete(recursive: true);
-        _logOperation('Временные данные импорта удалены.');
-      }
-      final savedSettings = await _settings.load();
-      if (savedSettings.deleteArchivesAfterImport) {
-        final archive = File(package.filePath);
-        if (await archive.exists()) {
-          await archive.delete();
-          _logOperation('ZIP-архив удалён согласно настройке хранения.');
+        try {
+          await preparedDirectory.delete(recursive: true);
+          _logOperation('Временные данные импорта удалены.');
+        } catch (cleanupError) {
+          _logOperation('Предупреждение: не удалось удалить staging: $cleanupError');
         }
-      } else {
-        _logOperation('ZIP-архив сохранён согласно настройке хранения.');
+      }
+      try {
+        final savedSettings = await _settings.load();
+        if (savedSettings.deleteArchivesAfterImport) {
+          final archive = File(package.filePath);
+          if (await archive.exists()) {
+            await archive.delete();
+            _logOperation('ZIP-архив удалён согласно настройке хранения.');
+          }
+        } else {
+          _logOperation('ZIP-архив сохранён согласно настройке хранения.');
+        }
+      } catch (cleanupError) {
+        _logOperation('Предупреждение: не удалось применить очистку ZIP: $cleanupError');
       }
       _logOperation('Новый классификатор установлен.');
       _logOperation('Версия: ${result.releaseVersion}.');

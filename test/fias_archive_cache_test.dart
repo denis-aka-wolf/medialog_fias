@@ -40,7 +40,7 @@ void main() {
         id: 'release-42',
         version: 'test',
         publishedAt: DateTime.utc(2026, 12, 9),
-        downloadUri: uri,
+        downloadUri: Uri.https('fias.nalog.ru', '/release.zip'),
         isDelta: false,
         sha256: digest,
       );
@@ -57,9 +57,9 @@ void main() {
   test(
     'превращает полностью скачанный .part в архив без сетевого запроса',
     () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'fias_complete_partial_',
-    );
+      final directory = await Directory.systemTemp.createTemp(
+        'fias_complete_partial_',
+      );
     try {
       final archive = Archive()
         ..addFile(ArchiveFile('payload.txt', 7, [1, 2, 3, 4, 5, 6, 7]));
@@ -95,7 +95,7 @@ void main() {
         id: 'release-77',
         version: 'test',
         publishedAt: DateTime.utc(2026, 12, 10),
-        downloadUri: Uri.https('fias.nalog.ru', '/release.zip'),
+        downloadUri: uri,
         isDelta: false,
       );
 
@@ -118,9 +118,9 @@ void main() {
         await FiasArchiveDownloader.findPartialDownloads(directory),
         isEmpty,
       );
-    } finally {
-      await directory.delete(recursive: true);
-    }
+      } finally {
+        await directory.delete(recursive: true);
+      }
     },
   );
 }

@@ -24,6 +24,7 @@ void main() {
     expect(find.text('Обзор'), findsOneWidget);
     expect(find.text('Отсутствующие связи'), findsOneWidget);
     expect(find.text('Резервные копии'), findsOneWidget);
+    expect(find.text('Подготовка ADR'), findsOneWidget);
     expect(find.text('Загрузка ГАР'), findsOneWidget);
   });
 

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import '../domain/fias_release.dart';
@@ -31,7 +33,9 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     this.maxRedirects = 5,
     this.progress,
     HttpClient Function()? httpClientFactory,
-  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new {
+    void Function(Uri)? uriValidator,
+  }) : _httpClientFactory = httpClientFactory ?? HttpClient.new,
+       _uriValidator = uriValidator ?? _validateUri {
     if (maxDownloadBytes <= 0) {
       throw ArgumentError.value(maxDownloadBytes, 'maxDownloadBytes');
     }
@@ -47,6 +51,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   final int maxRedirects;
   final FiasDownloadProgress? progress;
   final HttpClient Function() _httpClientFactory;
+  final void Function(Uri) _uriValidator;
 
   @override
   Future<FiasRelease?> findLatestRelease() => catalog.findLatestRelease();
@@ -84,6 +89,8 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           'Контрольная сумма SHA-256 архива не совпадает с опубликованной.',
         );
       }
+
+      await _verifyZip(partialFile);
 
       final finalFile = File(
         '${storageDirectory.path}${Platform.pathSeparator}${safeId}_${actualSha256.substring(0, 16)}.zip',
@@ -144,6 +151,11 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       final digest = (await sha256.bind(entity.openRead()).first)
           .toString()
           .toLowerCase();
+      try {
+        await _verifyZip(entity);
+      } on FiasArchiveDownloadException {
+        continue;
+      }
       if (expectedSha != null &&
           expectedSha.isNotEmpty &&
           digest != expectedSha) {
@@ -172,32 +184,41 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     var redirects = 0;
     var timedOut = false;
     var offset = await target.exists() ? await target.length() : 0;
-    String? savedValidator;
+    _DownloadMetadata? metadata;
 
     if (await metadataFile.exists()) {
       try {
-        final lines = (await metadataFile.readAsString()).split('\n');
-        if (lines.length >= 2 && lines[0] == initialUri.toString()) {
-          savedValidator = lines[1].isEmpty ? null : lines[1];
-          if (offset > 0 && savedValidator == null) {
-            offset = 0;
-            await target.delete();
-          }
-        } else {
+        metadata = _DownloadMetadata.decode(await metadataFile.readAsString());
+        if (metadata.uri != initialUri.toString()) {
+          metadata = null;
           offset = 0;
           if (await target.exists()) await target.delete();
           await metadataFile.delete();
         }
       } catch (_) {
+        metadata = null;
         offset = 0;
         if (await target.exists()) await target.delete();
+        await metadataFile.delete();
       }
     } else if (offset > 0) {
       await target.delete();
       offset = 0;
     }
 
+    if (offset > 0 && metadata?.validator == null) {
+      offset = 0;
+      await target.delete();
+    }
+
+    final knownTotal = metadata?.totalBytes;
+    if (offset > 0 && knownTotal != null && offset == knownTotal) {
+      progress?.call(offset, knownTotal);
+      return _DownloadResult(offset);
+    }
+
     var received = offset;
+    progress?.call(received, knownTotal);
     final deadline = Timer(timeout, () {
       timedOut = true;
       client.close(force: true);
@@ -205,7 +226,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
 
     try {
       while (true) {
-        _validateUri(uri);
+        _uriValidator(uri);
         final request = await client.getUrl(uri).timeout(timeout);
         request.followRedirects = false;
         request.headers.set(
@@ -217,10 +238,15 @@ class FiasArchiveDownloader implements FiasReleaseSource {
           'Medialog-FIAS-Loader/0.1',
         );
 
-        if (offset > 0) {
-          request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
-          if (savedValidator != null) {
-            request.headers.set(HttpHeaders.ifRangeHeader, savedValidator);
+        final requestedOffset = offset;
+        if (requestedOffset > 0) {
+          request.headers.set(
+            HttpHeaders.rangeHeader,
+            'bytes=' + requestedOffset.toString() + '-',
+          );
+          final validator = metadata?.validator;
+          if (validator != null) {
+            request.headers.set(HttpHeaders.ifRangeHeader, validator);
           }
         }
 
@@ -239,60 +265,106 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         }
 
         final append =
-            offset > 0 && response.statusCode == HttpStatus.partialContent;
+            requestedOffset > 0 &&
+            response.statusCode == HttpStatus.partialContent;
 
-        if (offset > 0 && response.statusCode == HttpStatus.ok) {
-          // Сервер проигнорировал Range. Начинаем этот ответ с нуля.
+        if (requestedOffset > 0 && response.statusCode == HttpStatus.ok) {
           offset = 0;
           received = 0;
-          savedValidator = null;
+          metadata = null;
           if (await target.exists()) await target.delete();
-        } else if (offset > 0 && !append) {
+        } else if (requestedOffset > 0 && !append) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Сервер не смог продолжить загрузку (HTTP ${response.statusCode}).',
+            'Сервер не смог продолжить загрузку (HTTP ' +
+            response.statusCode.toString() +
+            '). Частичный файл сохранён.',
           );
-        } else if (offset == 0 && response.statusCode != HttpStatus.ok) {
+        } else if (requestedOffset == 0 &&
+            response.statusCode != HttpStatus.ok) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Сервер архива вернул HTTP ${response.statusCode}.',
+            'Сервер архива вернул HTTP ' +
+            response.statusCode.toString() +
+            '.',
           );
         }
 
+        int? responseTotal;
+        int? expectedResponseBytes;
         if (append) {
-          final contentRange = response.headers.value('content-range');
-          final pattern = RegExp(
-            r'^bytes ' + offset.toString() + r'-[0-9]+/[0-9*]+$',
+          final range = _parseContentRange(
+            response.headers.value(HttpHeaders.contentRangeHeader),
           );
-          if (contentRange == null || !pattern.hasMatch(contentRange)) {
+          if (range == null ||
+              range.start != requestedOffset ||
+              range.end < range.start ||
+              (range.total != null && range.end >= range.total!)) {
             await response.drain<void>();
             throw const FiasArchiveDownloadException(
-              'Сервер вернул некорректный Content-Range; частичная загрузка сохранена.',
+              'Сервер вернул некорректный Content-Range; '
+              'частичная загрузка сохранена.',
             );
           }
+          responseTotal = range.total;
+          expectedResponseBytes = range.end - range.start + 1;
+          if (response.contentLength >= 0 &&
+              response.contentLength != expectedResponseBytes) {
+            await response.drain<void>();
+            throw const FiasArchiveDownloadException(
+              'Размер ответа не совпадает с Content-Range; '
+              'частичная загрузка сохранена.',
+            );
+          }
+        } else {
+          responseTotal = response.contentLength >= 0
+              ? response.contentLength
+              : null;
+          expectedResponseBytes = response.contentLength >= 0
+              ? response.contentLength
+              : null;
         }
 
         final responseEtag = response.headers.value(HttpHeaders.etagHeader);
         final lastModified = response.headers.value(
           HttpHeaders.lastModifiedHeader,
         );
-        if (responseEtag != null) {
-          savedValidator = responseEtag;
-        } else if (lastModified != null) {
-          savedValidator = lastModified;
+        final responseValidator = responseEtag != null &&
+                !responseEtag.startsWith('W/')
+            ? responseEtag
+            : lastModified;
+        if (append &&
+            metadata?.validator != null &&
+            responseValidator != null &&
+            metadata!.validator != responseValidator) {
+          await response.drain<void>();
+          offset = 0;
+          received = 0;
+          metadata = null;
+          if (await target.exists()) await target.delete();
+          if (await metadataFile.exists()) await metadataFile.delete();
+          progress?.call(0, null);
+          continue;
         }
 
-        await metadataFile.writeAsString(
-          '$initialUri\n${savedValidator ?? ''}\n',
-          flush: true,
+        final validator = responseValidator ?? metadata?.validator;
+        final totalBytes = responseTotal ??
+            (append ? metadata?.totalBytes : null);
+        await _writeMetadata(
+          metadataFile,
+          _DownloadMetadata(
+            uri: initialUri.toString(),
+            validator: validator,
+            totalBytes: totalBytes,
+          ),
         );
 
-        final contentLength = response.contentLength;
-        if (contentLength > maxDownloadBytes ||
-            offset + contentLength > maxDownloadBytes) {
+        if (totalBytes != null && totalBytes > maxDownloadBytes) {
           await response.drain<void>();
           throw FiasArchiveDownloadException(
-            'Размер архива превышает лимит $maxDownloadBytes байт.',
+            'Размер архива превышает лимит ' +
+            maxDownloadBytes.toString() +
+            ' байт.',
           );
         }
 
@@ -304,23 +376,24 @@ class FiasArchiveDownloader implements FiasReleaseSource {
             received += chunk.length;
             if (received > maxDownloadBytes) {
               throw FiasArchiveDownloadException(
-                'Загружаемый архив превысил лимит $maxDownloadBytes байт.',
+                'Загружаемый архив превысил лимит ' +
+                maxDownloadBytes.toString() +
+                ' байт.',
               );
             }
             sink.add(chunk);
-            progress?.call(
-              received,
-              contentLength >= 0 ? offset + contentLength : null,
-            );
+            progress?.call(received, totalBytes);
           }
           await sink.flush();
         } finally {
           await sink.close();
         }
 
-        if (contentLength >= 0 && received != offset + contentLength) {
+        if (expectedResponseBytes != null &&
+            received != offset + expectedResponseBytes) {
           throw const FiasArchiveDownloadException(
-            'Соединение прервано: частичный файл сохранён. Повторная попытка продолжит загрузку.',
+            'Соединение прервано: частичный файл сохранён. '
+            'Повторная попытка продолжит загрузку.',
           );
         }
         if (received == 0) {
@@ -339,11 +412,11 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         );
       }
       throw FiasArchiveDownloadException(
-        'Ошибка сети: $error. Частичный файл сохранён.',
+        'Ошибка сети: ' + error.toString() + '. Частичный файл сохранён.',
       );
     } on HttpException catch (error) {
       throw FiasArchiveDownloadException(
-        'Ошибка HTTP: $error. Частичный файл сохранён.',
+        'Ошибка HTTP: ' + error.toString() + '. Частичный файл сохранён.',
       );
     } on TimeoutException {
       throw const FiasArchiveDownloadException(
@@ -353,6 +426,83 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       deadline.cancel();
       client.close(force: true);
     }
+  }
+
+  static _ContentRange? _parseContentRange(String? value) {
+    if (value == null) return null;
+    final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$').firstMatch(value);
+    if (match == null) return null;
+    return _ContentRange(
+      start: int.parse(match.group(1)!),
+      end: int.parse(match.group(2)!),
+      total: match.group(3) == '*' ? null : int.parse(match.group(3)!),
+    );
+  }
+
+  static Future<void> _writeMetadata(
+    File file,
+    _DownloadMetadata metadata,
+  ) async {
+    final temporary = File(file.path + '.tmp');
+    await temporary.writeAsString(jsonEncode(metadata.toJson()), flush: true);
+    if (await file.exists()) await file.delete();
+    await temporary.rename(file.path);
+  }
+
+  static Future<void> _verifyZip(File file) async {
+    InputFileStream? input;
+    try {
+      input = InputFileStream(file.path);
+      final archive = ZipDecoder().decodeStream(input, verify: true);
+      if (archive.isEmpty || !archive.any((entry) => entry.isFile)) {
+        throw const FiasArchiveDownloadException(
+          'Загруженный файл не является непустым ZIP-архивом.',
+        );
+      }
+    } on FiasArchiveDownloadException {
+      rethrow;
+    } catch (error) {
+      throw FiasArchiveDownloadException(
+        'ZIP-архив повреждён или не прошёл проверку CRC: ' +
+        error.toString(),
+      );
+    } finally {
+      input?.closeSync();
+    }
+  }
+
+  static Future<Map<String, FiasPartialDownload>> findPartialDownloads(
+    Directory directory,
+  ) async {
+    final result = <String, FiasPartialDownload>{};
+    if (!await directory.exists()) return result;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File || !entity.path.endsWith('.zip.part')) continue;
+      final fileName = entity.uri.pathSegments.last;
+      final releaseId = fileName.substring(0, fileName.length - '.zip.part'.length);
+      try {
+        final bytes = await entity.length();
+        final metadataFile = File(entity.path + '.json');
+        final metadata = await metadataFile.exists()
+            ? _DownloadMetadata.decode(await metadataFile.readAsString())
+            : null;
+        result[releaseId] = FiasPartialDownload(
+          releaseId: releaseId,
+          filePath: entity.path,
+          receivedBytes: bytes,
+          totalBytes: metadata?.totalBytes,
+        );
+      } on FileSystemException {
+        // Файл мог исчезнуть во время сканирования.
+      } on FormatException {
+        result[releaseId] = FiasPartialDownload(
+          releaseId: releaseId,
+          filePath: entity.path,
+          receivedBytes: await entity.length(),
+        );
+      }
+    }
+    return result;
   }
 
   static bool _isRedirect(int statusCode) =>
@@ -374,6 +524,70 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       );
     }
   }
+}
+
+class FiasPartialDownload {
+  const FiasPartialDownload({
+    required this.releaseId,
+    required this.filePath,
+    required this.receivedBytes,
+    this.totalBytes,
+  });
+
+  final String releaseId;
+  final String filePath;
+  final int receivedBytes;
+  final int? totalBytes;
+
+  int? get remainingBytes => totalBytes == null
+      ? null
+      : (totalBytes! - receivedBytes).clamp(0, totalBytes!).toInt();
+}
+
+class _DownloadMetadata {
+  const _DownloadMetadata({
+    required this.uri,
+    required this.validator,
+    required this.totalBytes,
+  });
+
+  final String uri;
+  final String? validator;
+  final int? totalBytes;
+
+  Map<String, Object?> toJson() => {
+    'uri': uri,
+    'validator': validator,
+    'totalBytes': totalBytes,
+  };
+
+  factory _DownloadMetadata.decode(String source) {
+    final decoded = jsonDecode(source);
+    if (decoded is Map<String, dynamic>) {
+      return _DownloadMetadata(
+        uri: decoded['uri'] as String,
+        validator: decoded['validator'] as String?,
+        totalBytes: decoded['totalBytes'] as int?,
+      );
+    }
+    final lines = source.split('\n');
+    if (lines.length < 2 || lines.first.isEmpty) {
+      throw const FormatException('Некорректные метаданные загрузки.');
+    }
+    return _DownloadMetadata(
+      uri: lines[0],
+      validator: lines[1].isEmpty ? null : lines[1],
+      totalBytes: null,
+    );
+  }
+}
+
+class _ContentRange {
+  const _ContentRange({required this.start, required this.end, this.total});
+
+  final int start;
+  final int end;
+  final int? total;
 }
 
 class _DownloadResult {

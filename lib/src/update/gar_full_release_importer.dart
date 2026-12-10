@@ -400,21 +400,30 @@ class GarFullReleaseImporter {
     PreparedImport prepared,
     String runId,
   ) async {
-    final root = p.normalize(p.absolute(prepared.directoryPath));
     for (final xmlPath in prepared.recordFiles.keys.toList()..sort()) {
-      final absolute = p.normalize(p.absolute(p.join(root, xmlPath)));
-      if (!p.isWithin(root, absolute)) {
-        throw FormatException('Путь XML выходит за staging: ' + xmlPath);
+      // The ZIP processor records source metadata while the one XML member is
+      // extracted. The temporary XML is then deleted immediately.
+      var byteSize = prepared.sourceFileByteSizes[xmlPath];
+      var digest = prepared.sourceFileSha256[xmlPath];
+
+      // Compatibility for hand-built PreparedImport fixtures and older callers.
+      if (byteSize == null || digest == null) {
+        final root = p.normalize(p.absolute(prepared.directoryPath));
+        final absolute = p.normalize(p.absolute(p.join(root, xmlPath)));
+        if (!p.isWithin(root, absolute)) {
+          throw FormatException('Путь XML выходит за staging: ' + xmlPath);
+        }
+        final file = File(absolute);
+        if (await FileSystemEntity.type(absolute, followLinks: false) !=
+            FileSystemEntityType.file) {
+          throw FormatException(
+            'Нет метаданных исходного XML и сам файл отсутствует: ' + xmlPath,
+          );
+        }
+        byteSize = await file.length();
+        digest = (await sha256.bind(file.openRead()).first).toString();
       }
-      final file = File(absolute);
-      if (await FileSystemEntity.type(absolute, followLinks: false) !=
-          FileSystemEntityType.file) {
-        throw FormatException(
-          'Исходный XML отсутствует или небезопасен: ' + xmlPath,
-        );
-      }
-      final digest = (await sha256.bind(file.openRead()).first).toString();
-      final byteSize = await file.length();
+
       final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
       db.transaction(() {
         db.database.execute(

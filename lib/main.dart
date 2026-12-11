@@ -2009,11 +2009,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       _unmatchedTab(),
                       _backupsTab(),
                       _adrApplyPreflightTab(),
-                      const GarDownloadPage(),
+                      GarDownloadPage(settingsService: _settingsService),
                     ],
                   )
                 : _tabs.index == 5
-                ? const GarDownloadPage()
+                ? GarDownloadPage(settingsService: _settingsService)
                 : _welcome(),
           ),
         ],

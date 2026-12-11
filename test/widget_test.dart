@@ -1,11 +1,21 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/main.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 class _FakeAppSettingsService extends AppSettingsService {
+  _FakeAppSettingsService({Directory? dataDirectory})
+    : _dataDirectory = dataDirectory ?? Directory.systemTemp;
+
+  final Directory _dataDirectory;
+
   @override
   Future<bool> get hasSavedSettings async => false;
+
+  @override
+  Future<Directory> get dataDirectory async => _dataDirectory;
 
   @override
   Future<AppSettings> load() async => const AppSettings();
@@ -32,21 +42,51 @@ void main() {
   });
 
   testWidgets('открывает единый центр обновления ГАР', (tester) async {
-    await tester.pumpWidget(const MedialogFiasApp());
+    late final Directory dataDirectory;
+    await tester.runAsync(() async {
+      dataDirectory = await Directory.systemTemp.createTemp(
+        'medialog_fias_widget_test_',
+      );
+    });
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await dataDirectory.delete(recursive: true);
+      });
+    });
+
+    await tester.pumpWidget(
+      MedialogFiasApp(
+        settingsService: _FakeAppSettingsService(dataDirectory: dataDirectory),
+      ),
+    );
 
     await tester.tap(find.text('ГАР'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    for (
+      var i = 0;
+      i < 100 && find.text('Установленный классификатор').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    Future<void> expectVisibleText(String value) async {
+      final finder = find.text(value);
+      await tester.scrollUntilVisible(finder, 300);
+      expect(finder, findsOneWidget);
+    }
 
     expect(find.text('ГАР · Центр обновления'), findsOneWidget);
     expect(find.text('Установленный классификатор'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Этапы обновления'), findsOneWidget);
-    expect(find.text('История выпусков ФНС'), findsOneWidget);
-    expect(find.text('Автоматическое обновление'), findsOneWidget);
-    expect(find.text('Локальное хранилище'), findsOneWidget);
-    expect(find.text('Локальные данные'), findsNothing);
-    expect(find.text('Обновления'), findsNothing);
+    await expectVisibleText('История выпусков ФНС');
+    await expectVisibleText('Автоматическое обновление');
+    await expectVisibleText('Локальное хранилище');
+    expect(find.text('Локальные данные', skipOffstage: false), findsNothing);
+    expect(find.text('Обновления', skipOffstage: false), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

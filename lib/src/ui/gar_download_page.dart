@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,14 +8,16 @@ import 'package:path/path.dart' as p;
 
 /// Экран локального хранилища и загрузки дельта-выпусков ГАР.
 class GarDownloadPage extends StatefulWidget {
-  const GarDownloadPage({super.key});
+  const GarDownloadPage({super.key, this.settingsService});
+
+  final AppSettingsService? settingsService;
 
   @override
   State<GarDownloadPage> createState() => _GarDownloadPageState();
 }
 
 class _GarDownloadPageState extends State<GarDownloadPage> {
-  final _settings = AppSettingsService();
+  late final AppSettingsService _settings;
   final _catalog = FiasReleaseCatalogClient();
 
   List<_StorageArea> _storageAreas = const [];
@@ -59,8 +62,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   bool _fullDownloading = false;
   bool _processing = false;
   bool _scanning = false;
+  bool _storageInitializing = true;
 
   bool get _busy =>
+      _storageInitializing ||
       _checking ||
       _downloading ||
       _fullDownloading ||
@@ -125,6 +130,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   @override
   void initState() {
     super.initState();
+    _settings = widget.settingsService ?? AppSettingsService();
     _initializeStorage();
     _loadScheduleSettings();
   }
@@ -137,16 +143,22 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   Future<void> _initializeStorage() async {
     try {
       final root = await _settings.dataDirectory;
-      await root.create(recursive: true);
       if (!mounted) return;
       setState(() => _rootDirectory = root.path);
+      await root.create(recursive: true);
+      if (!mounted) return;
       await _loadOperationLog(root);
       await _loadCurrentVersion(root);
       await _refreshStorage();
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Не удалось определить хранилище: $error');
+        setState(() {
+          _rootDirectory = null;
+          _error = 'Не удалось определить хранилище: $error';
+        });
       }
+    } finally {
+      if (mounted) setState(() => _storageInitializing = false);
     }
   }
 
@@ -946,6 +958,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             ? 'Последний выпуск в каталоге не найден.'
             : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено выпусков: ${deltas.length}.';
       });
+      for (final release in deltas) {
+        unawaited(_loadRemoteSizes(release));
+      }
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
       await _scanLocalFullArchives(Directory(_rootDirectory!));
     } catch (error) {
@@ -1217,89 +1232,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
-  Widget _storageTab() {
-    final managed = _storageAreas.where((area) => !area.isSource).toList();
-    final totalBytes = managed.fold<int>(
-      0,
-      (sum, area) => sum + area.totalBytes,
-    );
-    final totalFiles = managed.fold<int>(
-      0,
-      (sum, area) => sum + area.files.length,
-    );
-
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Локальное хранилище',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                SelectableText(_rootDirectory ?? 'Определение каталога...'),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _metric('Занято', _formatBytes(totalBytes)),
-                    ),
-                    Expanded(child: _metric('Файлов', totalFiles.toString())),
-                    Expanded(
-                      child: _metric('Разделов', managed.length.toString()),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: _scanning ? null : _refreshStorage,
-                    icon: _scanning
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                    label: const Text('Обновить сведения'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final area in _storageAreas) _storageAreaCard(area),
-        const SizedBox(height: 12),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Размеры вычисляются по фактическим файлам на диске. '
-              'Сканирование ничего не удаляет и не изменяет. Пустые разделы '
-              'тоже отображаются, чтобы было понятно, куда сохраняются данные.',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _metric(String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.labelMedium),
-      const SizedBox(height: 4),
-      Text(value, style: Theme.of(context).textTheme.titleLarge),
-    ],
-  );
-
   Widget _storageAreaCard(_StorageArea area) {
     final latest = area.files.isEmpty ? null : area.files.first.modified;
     return Card(
@@ -1364,23 +1296,30 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
   }
 
-
   Widget _deltaReleaseTile(FiasRelease release) {
     final local = _localDeltaArchives[release.id];
     final fullLocal = _localFullArchives[release.id];
     final newestLocalFullId = _newestLocalFullReleaseId;
     final currentId = BigInt.tryParse(_currentReleaseId ?? '');
     final releaseId = BigInt.tryParse(release.id);
-    final installedAtOrAfter = currentId != null && releaseId != null && releaseId <= currentId;
-    final newerFullAlreadyPresent = newestLocalFullId != null && releaseId != null && BigInt.parse(newestLocalFullId) > releaseId;
-    final anotherFullAlreadyPresent = _pendingLocalFullReleaseId != null && fullLocal == null;
-    final newerThanInstalled = currentId == null || releaseId == null || releaseId > currentId;
+    final installedAtOrAfter =
+        currentId != null && releaseId != null && releaseId <= currentId;
+    final newerFullAlreadyPresent =
+        newestLocalFullId != null &&
+        releaseId != null &&
+        BigInt.parse(newestLocalFullId) > releaseId;
+    final anotherFullAlreadyPresent =
+        _pendingLocalFullReleaseId != null && fullLocal == null;
+    final newerThanInstalled =
+        currentId == null || releaseId == null || releaseId > currentId;
     final partialDelta = _partialDeltaDownloads[release.id];
     final partialFull = _partialFullDownloads[release.id];
     final downloaded = local != null && local.bytes > 0;
     final fullDownloaded = fullLocal != null && fullLocal.bytes > 0;
     final active = _activeReleaseId == release.id && _busy;
-    final package = _deltaPackage?.filePath == local?.file.path ? _deltaPackage : null;
+    final package = _deltaPackage?.filePath == local?.file.path
+        ? _deltaPackage
+        : null;
     final fullPackage = _fullPackages[release.id];
     final deltaSize = _remoteDeltaSizes[release.id];
     final fullSize = _remoteFullSizes[release.id];
@@ -1422,19 +1361,32 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               children: [
                 Icon(
                   installedAtOrAfter ? Icons.verified : Icons.system_update_alt,
-                  color: installedAtOrAfter ? Theme.of(context).colorScheme.primary : null,
+                  color: installedAtOrAfter
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(release.version, style: Theme.of(context).textTheme.titleMedium),
-                      Text('VersionId ' + release.id + ' · ' + date, style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        release.version,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        'VersionId ${release.id} · $date',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),
-                if (active) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                if (active)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 if (installedAtOrAfter) const Chip(label: Text('Установлен')),
               ],
             ),
@@ -1446,18 +1398,38 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ПОЛНЫЙ АРХИВ', style: Theme.of(context).textTheme.labelSmall),
+                        Text(
+                          'ПОЛНЫЙ АРХИВ',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                         const SizedBox(height: 5),
-                        Text(fullStatus, style: TextStyle(fontWeight: FontWeight.w600, color: fullDownloaded || installedAtOrAfter ? Theme.of(context).colorScheme.primary : null)),
-                        if (fullDownloaded) Text(_formatBytes(fullLocal!.bytes), style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          fullStatus,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: fullDownloaded || installedAtOrAfter
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                          ),
+                        ),
+                        if (fullDownloaded)
+                          Text(
+                            _formatBytes(fullLocal.bytes),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         if (partialFull != null && !fullDownloaded)
-                          Text(_formatBytes(partialFull.receivedBytes) + ' получено' + (partialFull.totalBytes == null ? '' : ' из ' + _formatBytes(partialFull.totalBytes!)), style: Theme.of(context).textTheme.bodySmall),
+                          Text(
+                            '${_formatBytes(partialFull.receivedBytes)} получено${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                       ],
                     ),
                   ),
@@ -1467,18 +1439,38 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ДЕЛЬТА', style: Theme.of(context).textTheme.labelSmall),
+                        Text(
+                          'ДЕЛЬТА',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                         const SizedBox(height: 5),
-                        Text(deltaStatus, style: TextStyle(fontWeight: FontWeight.w600, color: downloaded || installedAtOrAfter ? Theme.of(context).colorScheme.primary : null)),
-                        if (downloaded) Text(_formatBytes(local!.bytes), style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          deltaStatus,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: downloaded || installedAtOrAfter
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
+                          ),
+                        ),
+                        if (downloaded)
+                          Text(
+                            _formatBytes(local.bytes),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         if (partialDelta != null && !downloaded)
-                          Text(_formatBytes(partialDelta.receivedBytes) + ' получено' + (partialDelta.totalBytes == null ? '' : ' из ' + _formatBytes(partialDelta.totalBytes!)), style: Theme.of(context).textTheme.bodySmall),
+                          Text(
+                            '${_formatBytes(partialDelta.receivedBytes)} получено${partialDelta.totalBytes == null ? '' : ' из ${_formatBytes(partialDelta.totalBytes!)}'}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                       ],
                     ),
                   ),
@@ -1489,83 +1481,159 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               const SizedBox(height: 10),
               Text(_operationStatus ?? _installPhase ?? 'Выполняется операция'),
               LinearProgressIndicator(
-                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+                value: _total != null && _total! > 0
+                    ? (_received / _total!).clamp(0.0, 1.0).toDouble()
+                    : null,
               ),
               if (_total != null && _total! > 0)
-                Text(_formatBytes(_received) + ' из ' + _formatBytes(_total!), style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
             if (fullDownloaded) ...[
               const SizedBox(height: 8),
-              Text('Полный архив: ' + p.basename(fullLocal!.file.path), style: Theme.of(context).textTheme.bodySmall),
-              if (fullPackage != null) SelectableText('SHA-256: ' + fullPackage.sha256, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Полный архив: ${p.basename(fullLocal.file.path)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (fullPackage != null)
+                SelectableText(
+                  'SHA-256: ${fullPackage.sha256}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
             if (downloaded) ...[
               const SizedBox(height: 8),
-              Text('Дельта: ' + p.basename(local!.file.path), style: Theme.of(context).textTheme.bodySmall),
-              if (package != null) SelectableText('SHA-256: ' + package.sha256, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Дельта: ${p.basename(local.file.path)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (package != null)
+                SelectableText(
+                  'SHA-256: ${package.sha256}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
-            if (prepared != null && prepared.release.id == release.id && validation != null) ...[
+            if (prepared != null &&
+                prepared.release.id == release.id &&
+                validation != null) ...[
               const Divider(height: 20),
-              Text('Проверка дельты: ' + (validation.isValid ? 'пройдена' : 'есть ошибки')),
-              Text('XML-файлов: ' + prepared.rowCounts.length.toString()),
+              Text(
+                'Проверка дельты: ${validation.isValid ? 'пройдена' : 'есть ошибки'}',
+              ),
+              Text('XML-файлов: ${prepared.rowCounts.length}'),
               for (final entry in prepared.rowCounts.entries)
-                Text(entry.key + ': ' + entry.value.toString(), style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  '${entry.key}: ${entry.value}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               for (final error in validation.errors)
-                Text('Ошибка: ' + error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(
+                  'Ошибка: $error',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               for (final warning in validation.warnings)
-                Text('Предупреждение: ' + warning, style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  'Предупреждение: $warning',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (release.fullDownloadUri != null && !fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent && !anotherFullAlreadyPresent)
+                if (release.fullDownloadUri != null &&
+                    !fullDownloaded &&
+                    newerThanInstalled &&
+                    !newerFullAlreadyPresent &&
+                    !anotherFullAlreadyPresent)
                   FilledButton.tonalIcon(
                     onPressed: _busy ? null : () => _downloadFull(release),
                     icon: const Icon(Icons.download),
-                    label: Text(partialFull == null ? 'Скачать полный архив' : partialFull.canResume ? 'Продолжить полный архив' : 'Скачать полный архив заново'),
+                    label: Text(
+                      partialFull == null
+                          ? 'Скачать полный архив'
+                          : partialFull.canResume
+                          ? 'Продолжить полный архив'
+                          : 'Скачать полный архив заново',
+                    ),
                   ),
-                if (fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent)
+                if (fullDownloaded &&
+                    newerThanInstalled &&
+                    !newerFullAlreadyPresent)
                   FilledButton.icon(
-                    onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release),
+                    onPressed: _busy
+                        ? null
+                        : () =>
+                              _installLatestRelease(requestedRelease: release),
                     icon: const Icon(Icons.install_desktop),
                     label: const Text('Установить выпуск'),
                   ),
-                if (release.deltaDownloadUri != null && !downloaded && _currentReleaseId != null && release.id == _nextDeltaReleaseId)
+                if (release.deltaDownloadUri != null &&
+                    !downloaded &&
+                    _currentReleaseId != null &&
+                    release.id == _nextDeltaReleaseId)
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _downloadDelta(release),
                     icon: const Icon(Icons.download_outlined),
-                    label: Text(partialDelta == null ? 'Скачать дельту' : partialDelta.canResume ? 'Продолжить дельту' : 'Скачать дельту заново'),
+                    label: Text(
+                      partialDelta == null
+                          ? 'Скачать дельту'
+                          : partialDelta.canResume
+                          ? 'Продолжить дельту'
+                          : 'Скачать дельту заново',
+                    ),
                   ),
                 if (fullDownloaded && !installedAtOrAfter)
                   TextButton.icon(
-                    onPressed: _busy ? null : () => _deleteDeltaArchive(fullLocal!),
+                    onPressed: _busy
+                        ? null
+                        : () => _deleteDeltaArchive(fullLocal),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Удалить полный ZIP'),
                   ),
                 if (downloaded)
                   TextButton.icon(
-                    onPressed: _busy ? null : () => _deleteDeltaArchive(local!),
+                    onPressed: _busy ? null : () => _deleteDeltaArchive(local),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Удалить дельту'),
                   ),
               ],
             ),
             if (release.fullDownloadUri != null)
-              Text('Размер полного архива на сервере: ' + (fullSize == null ? 'не определён' : _formatBytes(fullSize)), style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Размер полного архива на сервере: ${fullSize == null ? 'не определён' : _formatBytes(fullSize)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (release.deltaDownloadUri != null)
-              Text('Размер дельты на сервере: ' + (deltaSize == null ? 'не определён' : _formatBytes(deltaSize)), style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Размер дельты на сервере: ${deltaSize == null ? 'не определён' : _formatBytes(deltaSize)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (newerFullAlreadyPresent)
-              Text('Уже сохранён более новый полный выпуск: VersionId ' + newestLocalFullId!, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Уже сохранён более новый полный выпуск: VersionId $newestLocalFullId',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (anotherFullAlreadyPresent)
-              Text('Сначала установите сохранённый полный выпуск VersionId ' + _pendingLocalFullReleaseId! + '.', style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Сначала установите сохранённый полный выпуск VersionId ${_pendingLocalFullReleaseId!}.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (downloaded)
-              Text('Дельта загружена и прошла структурную проверку. Применение дельта-обновлений к SQLite пока не реализовано.', style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Дельта загружена и прошла структурную проверку. Применение дельта-обновлений к SQLite пока не реализовано.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (_error != null && _activeReleaseId == release.id)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                child: SelectableText(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
           ],
         ),
@@ -1583,24 +1651,47 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             children: [
               const Icon(Icons.storage_outlined),
               const SizedBox(width: 10),
-              Expanded(child: Text('Установленный классификатор', style: Theme.of(context).textTheme.titleMedium)),
-              if (_currentReleaseId != null) const Chip(avatar: Icon(Icons.check_circle, size: 16), label: Text('Активен')),
+              Expanded(
+                child: Text(
+                  'Установленный классификатор',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (_currentReleaseId != null)
+                const Chip(
+                  avatar: Icon(Icons.check_circle, size: 16),
+                  label: Text('Активен'),
+                ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(_currentReleaseVersion ?? 'Полная версия ГАР ещё не установлена', style: Theme.of(context).textTheme.titleLarge),
-          if (_currentReleaseId != null) Text('VersionId ' + _currentReleaseId!),
+          Text(
+            _currentReleaseVersion ?? 'Полная версия ГАР ещё не установлена',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (_currentReleaseId != null)
+            Text('VersionId ${_currentReleaseId!}'),
           if (_currentReleasePublishedAt != null)
-            Text('Дата выпуска: ' + _formatDate(DateTime.parse(_currentReleasePublishedAt!))),
+            Text(
+              'Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}',
+            ),
           if (_currentReleaseId == null)
             const Padding(
               padding: EdgeInsets.only(top: 8),
-              child: Text('Первоначально необходимо скачать и установить полный выпуск. До этого дельта-обновления недоступны.'),
+              child: Text(
+                'Первоначально необходимо скачать и установить полный выпуск. До этого дельта-обновления недоступны.',
+              ),
             ),
           if (_latestRelease != null) ...[
             const Divider(height: 22),
-            Text('Последний выпуск ФНС: ' + _latestRelease!.version + ' · VersionId ' + _latestRelease!.id),
-            Text(_hasNewerRelease ? 'Доступна более новая версия.' : 'Установлена актуальная версия.'),
+            Text(
+              'Последний выпуск ФНС: ${_latestRelease!.version} · VersionId ${_latestRelease!.id}',
+            ),
+            Text(
+              _hasNewerRelease
+                  ? 'Доступна более новая версия.'
+                  : 'Установлена актуальная версия.',
+            ),
           ],
           const SizedBox(height: 12),
           Wrap(
@@ -1608,9 +1699,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             runSpacing: 8,
             children: [
               FilledButton.icon(
-                onPressed: _busy ? null : _checkCatalog,
+                onPressed: _busy || _rootDirectory == null
+                    ? null
+                    : _checkCatalog,
                 icon: _checking
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.cloud_sync_outlined),
                 label: const Text('Проверить обновления'),
               ),
@@ -1628,7 +1725,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           ],
           if (_error != null && !_installing && _activeReleaseId == null) ...[
             const SizedBox(height: 8),
-            SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            SelectableText(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
         ],
       ),
@@ -1770,7 +1870,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     ),
   );
 
-
   Widget _installPipelineCard() {
     final phase = _installPhase ?? '';
     final success = phase == 'Установка завершена успешно';
@@ -1796,12 +1895,30 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     if (success) active = 7;
     if (failure) {
       for (final line in _operationLog.skip(1)) {
-        if (line.contains('Создание новой локальной базы')) { active = 6; break; }
-        if (line.contains('Логическая проверка')) { active = 5; break; }
-        if (line.contains('Структурная проверка')) { active = 4; break; }
-        if (line.contains('Чтение XML')) { active = 3; break; }
-        if (line.contains('Загрузка')) { active = 2; break; }
-        if (line.contains('Повторная проверка каталога')) { active = 1; break; }
+        if (line.contains('Создание новой локальной базы')) {
+          active = 6;
+          break;
+        }
+        if (line.contains('Логическая проверка')) {
+          active = 5;
+          break;
+        }
+        if (line.contains('Структурная проверка')) {
+          active = 4;
+          break;
+        }
+        if (line.contains('Чтение XML')) {
+          active = 3;
+          break;
+        }
+        if (line.contains('Загрузка')) {
+          active = 2;
+          break;
+        }
+        if (line.contains('Повторная проверка каталога')) {
+          active = 1;
+          break;
+        }
       }
     }
     return Card(
@@ -1812,11 +1929,33 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Этапы обновления', style: Theme.of(context).textTheme.titleMedium)),
-                if (_installing) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                if (success) const Chip(avatar: Icon(Icons.check_circle, size: 16), label: Text('Успешно')),
-                if (failure) const Chip(avatar: Icon(Icons.error_outline, size: 16), label: Text('Ошибка')),
-                if (paused) const Chip(avatar: Icon(Icons.pause, size: 16), label: Text('Пауза')),
+                Expanded(
+                  child: Text(
+                    'Этапы обновления',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                if (_installing)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                if (success)
+                  const Chip(
+                    avatar: Icon(Icons.check_circle, size: 16),
+                    label: Text('Успешно'),
+                  ),
+                if (failure)
+                  const Chip(
+                    avatar: Icon(Icons.error_outline, size: 16),
+                    label: Text('Ошибка'),
+                  ),
+                if (paused)
+                  const Chip(
+                    avatar: Icon(Icons.pause, size: 16),
+                    label: Text('Пауза'),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -1828,56 +1967,96 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     SizedBox(
                       width: 26,
                       child: Icon(
-                        success || i < active ? Icons.check_circle
-                            : failure && i == active ? Icons.error
-                            : _installing && i == active ? Icons.sync
+                        success || i < active
+                            ? Icons.check_circle
+                            : failure && i == active
+                            ? Icons.error
+                            : _installing && i == active
+                            ? Icons.sync
                             : Icons.radio_button_unchecked,
                         size: 18,
                       ),
                     ),
-                    Expanded(child: Text(stages[i], style: TextStyle(fontWeight: _installing && i == active ? FontWeight.w600 : FontWeight.normal))),
-                    if (success || i < active) const Text('Готово', style: TextStyle(fontSize: 11)),
-                    if (_installing && i == active) const Text('Сейчас', style: TextStyle(fontSize: 11)),
+                    Expanded(
+                      child: Text(
+                        stages[i],
+                        style: TextStyle(
+                          fontWeight: _installing && i == active
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                    if (success || i < active)
+                      const Text('Готово', style: TextStyle(fontSize: 11)),
+                    if (_installing && i == active)
+                      const Text('Сейчас', style: TextStyle(fontSize: 11)),
                   ],
                 ),
               ),
-            if (!_installing && (_fullDownloading || _downloading || _processing)) ...[
+            if (!_installing &&
+                (_fullDownloading || _downloading || _processing)) ...[
               const Divider(height: 20),
-              Text(_operationStatus ?? 'Выполняется загрузка и проверка пакета'),
+              Text(
+                _operationStatus ?? 'Выполняется загрузка и проверка пакета',
+              ),
               LinearProgressIndicator(
-                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+                value: _total != null && _total! > 0
+                    ? (_received / _total!).clamp(0.0, 1.0).toDouble()
+                    : null,
               ),
               if (_total != null && _total! > 0)
-                Text(_formatBytes(_received) + ' из ' + _formatBytes(_total!), style: Theme.of(context).textTheme.bodySmall),
-              if (_processing) const Text('Архив получен. Выполняется распаковка и проверка содержимого.'),
+                Text(
+                  '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              if (_processing)
+                const Text(
+                  'Архив получен. Выполняется распаковка и проверка содержимого.',
+                ),
             ],
             if (_installing) ...[
               const SizedBox(height: 10),
               LinearProgressIndicator(
-                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+                value: _total != null && _total! > 0
+                    ? (_received / _total!).clamp(0.0, 1.0).toDouble()
+                    : null,
               ),
               const SizedBox(height: 5),
               Text(
-                (_installPhase ?? 'Выполняется') + ' · ' + _formatBytes(_received) +
-                (_total == null ? '' : ' из ' + _formatBytes(_total!)),
+                '${_installPhase ?? 'Выполняется'} · ${_formatBytes(_received)}${_total == null ? '' : ' из ${_formatBytes(_total!)}'}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              if (_processingProgress != null) _processingProgressCard(_processingProgress!),
+              if (_processingProgress != null)
+                _processingProgressCard(_processingProgress!),
               if (_downloadControl != null)
                 Wrap(
                   spacing: 8,
                   children: [
-                    OutlinedButton.icon(onPressed: _downloadPaused ? null : _pauseInstallDownload, icon: const Icon(Icons.pause), label: const Text('Пауза')),
-                    TextButton.icon(onPressed: _cancelInstallDownload, icon: const Icon(Icons.cancel_outlined), label: const Text('Отменить')),
+                    OutlinedButton.icon(
+                      onPressed: _downloadPaused ? null : _pauseInstallDownload,
+                      icon: const Icon(Icons.pause),
+                      label: const Text('Пауза'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _cancelInstallDownload,
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Отменить'),
+                    ),
                   ],
                 ),
             ],
             if (_error != null) ...[
               const SizedBox(height: 8),
-              SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              SelectableText(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             if (_operationLog.isEmpty && !_installing)
-              const Text('Здесь будет показана последовательность действий при установке выпуска.'),
+              const Text(
+                'Здесь будет показана последовательность действий при установке выпуска.',
+              ),
           ],
         ),
       ),
@@ -1892,7 +2071,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       child: ExpansionTile(
         leading: const Icon(Icons.folder_open_outlined),
         title: const Text('Локальное хранилище'),
-        subtitle: Text(_formatBytes(bytes) + ' · ' + files.toString() + ' файлов'),
+        subtitle: Text('${_formatBytes(bytes)} · $files файлов'),
         trailing: IconButton(
           tooltip: 'Обновить сведения',
           onPressed: _scanning ? null : _refreshStorage,
@@ -1901,10 +2080,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Column(children: [
-              if (_rootDirectory != null) SelectableText(_rootDirectory!),
-              for (final area in _storageAreas) _storageAreaCard(area),
-            ]),
+            child: Column(
+              children: [
+                if (_rootDirectory != null) SelectableText(_rootDirectory!),
+                for (final area in _storageAreas) _storageAreaCard(area),
+              ],
+            ),
           ),
         ],
       ),
@@ -1916,10 +2097,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       initiallyExpanded: _installing || _operationLog.isNotEmpty,
       leading: const Icon(Icons.receipt_long_outlined),
       title: const Text('Подробный журнал'),
-      subtitle: Text(_operationLog.isEmpty ? 'Операции ещё не выполнялись' : _operationLog.length.toString() + ' записей'),
+      subtitle: Text(
+        _operationLog.isEmpty
+            ? 'Операции ещё не выполнялись'
+            : '${_operationLog.length} записей',
+      ),
       children: [
         if (_operationLog.isEmpty)
-          const Padding(padding: EdgeInsets.all(16), child: Text('Журнал будет заполняться по мере выполнения этапов.'))
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Журнал будет заполняться по мере выполнения этапов.'),
+          )
         else
           Container(
             width: double.infinity,
@@ -1931,7 +2119,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               itemCount: _operationLog.length,
               itemBuilder: (context, index) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: SelectableText(_operationLog[index], style: Theme.of(context).textTheme.bodySmall),
+                child: SelectableText(
+                  _operationLog[index],
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ),
           ),
@@ -1943,6 +2134,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
       children: [
+        if (_storageInitializing) const LinearProgressIndicator(),
         _localClassifierCard(),
         _installPipelineCard(),
         _scheduleCard(),
@@ -1954,30 +2146,53 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text('История выпусков ФНС', style: Theme.of(context).textTheme.titleMedium)),
-                    if (_checking) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                    if (!_checking && _deltaReleases.isNotEmpty) Text(_deltaReleases.length.toString() + ' версий'),
+                    Expanded(
+                      child: Text(
+                        'История выпусков ФНС',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (_checking)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    if (!_checking && _deltaReleases.isNotEmpty)
+                      Text('${_deltaReleases.length} версий'),
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text('Напротив каждой версии видны состояния полного архива и дельты. Скачивание, установка и проверка отображаются отдельно.'),
+                const Text(
+                  'Напротив каждой версии видны состояния полного архива и дельты. Скачивание, установка и проверка отображаются отдельно.',
+                ),
                 const SizedBox(height: 12),
                 if (_deltaReleases.isEmpty && !_checking)
-                  const Text('Пока нет списка выпусков. Нажмите «Проверить обновления».')
+                  const Text(
+                    'Пока нет списка выпусков. Нажмите «Проверить обновления».',
+                  )
                 else
-                  for (final release in _deltaReleases) _deltaReleaseTile(release),
+                  for (final release in _deltaReleases)
+                    _deltaReleaseTile(release),
                 if (_localArchivesOutsideCatalog.isNotEmpty) ...[
                   const Divider(height: 24),
-                  Text('Локальные дельта-архивы вне каталога', style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Локальные дельта-архивы вне каталога',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   for (final archive in _localArchivesOutsideCatalog)
                     ListTile(
                       dense: true,
                       leading: const Icon(Icons.inventory_2_outlined),
-                      title: Text('VersionId ' + archive.releaseId),
-                      subtitle: Text(p.basename(archive.file.path) + ' · ' + _formatBytes(archive.bytes)),
+                      title: Text('VersionId ${archive.releaseId}'),
+                      subtitle: Text(
+                        '${p.basename(archive.file.path)} · ${_formatBytes(archive.bytes)}',
+                      ),
                       trailing: IconButton(
                         tooltip: 'Удалить архив',
-                        onPressed: _busy ? null : () => _deleteDeltaArchive(archive),
+                        onPressed: _busy
+                            ? null
+                            : () => _deleteDeltaArchive(archive),
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ),
@@ -1991,7 +2206,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         const Card(
           child: Padding(
             padding: EdgeInsets.all(14),
-            child: Text('Полный выпуск устанавливается в локальную SQLite с сохранением предыдущей версии в резервной копии. Таблицы ADR/FIAC SQL Server не изменяются. Дельты можно скачать и проверить, но применение дельта-обновлений к SQLite пока не реализовано.'),
+            child: Text(
+              'Полный выпуск устанавливается в локальную SQLite с сохранением предыдущей версии в резервной копии. Таблицы ADR/FIAC SQL Server не изменяются. Дельты можно скачать и проверить, но применение дельта-обновлений к SQLite пока не реализовано.',
+            ),
           ),
         ),
       ],
@@ -2005,14 +2222,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       actions: [
         IconButton(
           tooltip: 'Проверить каталог ФНС',
-          onPressed: _busy ? null : _checkCatalog,
+          onPressed: _busy || _rootDirectory == null ? null : _checkCatalog,
           icon: const Icon(Icons.refresh),
         ),
       ],
     ),
-    body: _rootDirectory == null
-        ? const Center(child: CircularProgressIndicator())
-        : _updatesTab(),
+    body: _updatesTab(),
   );
 }
 

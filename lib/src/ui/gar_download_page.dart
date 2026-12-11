@@ -75,15 +75,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   }
 
   String? get _newestCatalogFullReleaseId {
-    final candidates = _deltaReleases
-        .where((release) => release.fullDownloadUri != null)
-        .toList()
-      ..sort((a, b) {
-        final left = BigInt.tryParse(a.id);
-        final right = BigInt.tryParse(b.id);
-        if (left != null && right != null) return right.compareTo(left);
-        return b.publishedAt.compareTo(a.publishedAt);
-      });
+    final candidates =
+        _deltaReleases
+            .where((release) => release.fullDownloadUri != null)
+            .toList()
+          ..sort((a, b) {
+            final left = BigInt.tryParse(a.id);
+            final right = BigInt.tryParse(b.id);
+            if (left != null && right != null) return right.compareTo(left);
+            return b.publishedAt.compareTo(a.publishedAt);
+          });
     return candidates.isEmpty ? null : candidates.first.id;
   }
 
@@ -97,11 +98,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
     final installed = BigInt.tryParse(_currentReleaseId!);
     if (installed == null) return null;
-    final candidates = _deltaReleases.where((release) {
-      final id = BigInt.tryParse(release.id);
-      return id != null && id > installed;
-    }).toList()
-      ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    final candidates =
+        _deltaReleases.where((release) {
+            final id = BigInt.tryParse(release.id);
+            return id != null && id > installed;
+          }).toList()
+          ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
     if (candidates.isEmpty || candidates.first.deltaDownloadUri == null) {
       return null;
     }
@@ -245,13 +247,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
 
     if (_localFullArchives[fullRelease.id] == null) {
-      setState(() => _error =
-          'Сначала скачайте полный архив этого выпуска. Установка без локального архива недоступна.');
+      setState(
+        () => _error = 'Сначала скачайте полный архив этого выпуска. Установка без локального архива недоступна.',
+      );
       return;
     }
     if (fullRelease.id != _actionableFullReleaseId) {
-      setState(() => _error =
-          'Сейчас можно установить только следующий полный выпуск по последовательности обновления.');
+      setState(
+        () => _error = 'Сейчас можно установить только следующий полный выпуск по последовательности обновления.',
+      );
       return;
     }
 
@@ -829,21 +833,24 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       return;
     }
     if (_pendingLocalFullReleaseId != null) {
-      setState(() => _error =
-          'Сначала установите уже скачанный полный выпуск. До этого дельты недоступны.');
+      setState(
+        () => _error = 'Сначала установите уже скачанный полный выпуск. До этого дельты недоступны.',
+      );
       return;
     }
     if (_localDeltaArchives.containsKey(release.id)) {
-      setState(() => _error =
-          'Дельта этого выпуска уже скачана. Следующий выпуск нельзя загружать, пока текущая дельта не будет применена.');
+      setState(
+        () => _error = 'Дельта этого выпуска уже скачана. Следующий выпуск нельзя загружать, пока текущая дельта не будет применена.',
+      );
       return;
     }
     final history = await _catalog.findReleaseHistory();
-    final following = history.where((item) {
-      final id = BigInt.tryParse(item.id);
-      return id != null && id > installedId;
-    }).toList()
-      ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    final following =
+        history.where((item) {
+            final id = BigInt.tryParse(item.id);
+            return id != null && id > installedId;
+          }).toList()
+          ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
     final nextRelease = following.isEmpty ? null : following.first;
     if (nextRelease == null) {
       setState(
@@ -953,13 +960,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final root = _rootDirectory;
     if (root == null || release.fullDownloadUri == null) return;
     if (_currentReleaseId != null) {
-      setState(() => _error =
-          'Полная выгрузка нужна только для первичной установки. Для обновления установленного ГАР используйте последовательность дельт.');
+      setState(
+        () => _error = 'Полная выгрузка нужна только для первичной установки. Для обновления установленного ГАР используйте последовательность дельт.',
+      );
       return;
     }
     if (release.id != _actionableFullReleaseId) {
-      setState(() => _error =
-          'Скачивать можно только самый новый полный выпуск каталога ФНС.');
+      setState(
+        () => _error =
+            'Скачивать можно только самый новый полный выпуск каталога ФНС.',
+      );
       return;
     }
     if (_localFullArchives.containsKey(release.id)) return;
@@ -996,7 +1006,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _error = null;
     });
     try {
-      final package = await _downloader(
+      await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
       ).download(release.forFullDownload());
@@ -1369,24 +1379,31 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final delta = _localDeltaArchives[release.id];
     final installed = release.id == _currentReleaseId;
     final isFullActionRow = release.id == _actionableFullReleaseId;
-    final canDownloadFull = _currentReleaseId == null &&
-        isFullActionRow && full == null &&
+    final canDownloadFull =
+        _currentReleaseId == null &&
+        isFullActionRow &&
+        full == null &&
         release.fullDownloadUri != null;
     final canInstallFull = isFullActionRow && full != null;
-    final canDownloadDelta = _currentReleaseId != null &&
+    final canDownloadDelta =
+        _currentReleaseId != null &&
         _pendingLocalFullReleaseId == null &&
         release.id == _nextDeltaReleaseId &&
-        delta == null && release.deltaDownloadUri != null;
+        delta == null &&
+        release.deltaDownloadUri != null;
     final isActive = _activeReleaseId == release.id && _busy;
     final textStyle = Theme.of(context).textTheme.bodySmall;
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: installed
-            ? Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: .35)
+            ? Theme.of(context).colorScheme.secondaryContainer
+                  .withValues(alpha: .35)
             : null,
         border: Border(
-          top: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .5)),
+          top: BorderSide(
+            color: Theme.of(context).dividerColor.withValues(alpha: .5),
+          ),
         ),
       ),
       child: Padding(
@@ -1397,21 +1414,30 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             Expanded(
               flex: 6,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(release.version,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(
+                      release.version,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 4),
-                    Text('Опубликован: ${_formatDate(release.publishedAt)}',
-                        style: textStyle),
+                    Text(
+                      'Опубликован: ${_formatDate(release.publishedAt)}',
+                      style: textStyle,
+                    ),
                     Text('VersionId: ${release.id}', style: textStyle),
                     if (installed)
                       const Padding(
                         padding: EdgeInsets.only(top: 4),
-                        child: Text('Установленный выпуск',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        child: Text(
+                          'Установленный выпуск',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
                   ],
                 ),
@@ -1446,15 +1472,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                       installed
                           ? 'Установлен'
                           : isFullActionRow && full != null
-                              ? 'Ожидает установки'
-                              : release.id == _nextDeltaReleaseId
-                                  ? 'Следующая дельта'
-                                  : 'История',
+                          ? 'Ожидает установки'
+                          : release.id == _nextDeltaReleaseId
+                          ? 'Следующая дельта'
+                          : 'История',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     if (isActive)
-                      Text(_installPhase ?? _operationStatus ?? 'Выполняется',
-                          style: textStyle),
+                      Text(
+                        _installPhase ?? _operationStatus ?? 'Выполняется',
+                        style: textStyle,
+                      ),
                   ],
                 ),
               ),
@@ -1477,7 +1505,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                       FilledButton.tonalIcon(
                         onPressed: _busy
                             ? null
-                            : () => _installLatestRelease(requestedRelease: release),
+                            : () => _installLatestRelease(
+                                requestedRelease: release,
+                              ),
                         icon: const Icon(Icons.install_desktop, size: 16),
                         label: const Text('Установить'),
                       ),
@@ -1486,6 +1516,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                         onPressed: _busy ? null : () => _downloadDelta(release),
                         icon: const Icon(Icons.download, size: 16),
                         label: const Text('Скачать дельту'),
+                      ),
+                    if (delta != null)
+                      TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _deleteDeltaArchive(delta),
+                        icon: const Icon(Icons.delete_outline, size: 16),
+                        label: const Text('Удалить дельту'),
                       ),
                     if (release.id == _nextDeltaReleaseId && delta != null)
                       const Tooltip(
@@ -1513,8 +1551,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           flex: flex,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(value,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         );
 
@@ -1528,11 +1568,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('Выпуски ФНС',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      child: Text(
+                        'Выпуски ФНС',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                    Text('${_deltaReleases.length} выпусков',
-                        style: Theme.of(context).textTheme.bodySmall),
+                    Text(
+                      '${_deltaReleases.length} выпусков',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                     const SizedBox(width: 8),
                     FilledButton.tonalIcon(
                       onPressed: _busy || _rootDirectory == null
@@ -1560,16 +1604,21 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     children: [
                       Container(
                         color: Theme.of(context)
-                            .colorScheme.surfaceContainerHighest,
+                            .colorScheme
+                            .surfaceContainerHighest,
                         padding: const EdgeInsets.symmetric(
-                            vertical: 10, horizontal: 8),
-                        child: Row(children: [
-                          heading('Выпуск', 6),
-                          heading('Полный архив', 3),
-                          heading('Дельта', 3),
-                          heading('Состояние', 2),
-                          heading('Действия', 5),
-                        ]),
+                          vertical: 10,
+                          horizontal: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            heading('Выпуск', 6),
+                            heading('Полный архив', 3),
+                            heading('Дельта', 3),
+                            heading('Состояние', 2),
+                            heading('Действия', 5),
+                          ],
+                        ),
                       ),
                       if (_checking && _deltaReleases.isEmpty)
                         const Padding(
@@ -1605,6 +1654,44 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
   }
 
+  Widget _classifierSummary() {
+    final currentReleaseId = _currentReleaseId;
+    final latestRelease = _latestRelease;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Состояние классификатора',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                Chip(
+                  label: Text(
+                    currentReleaseId == null ? 'Не установлен' : 'Установлен',
+                  ),
+                ),
+              ],
+            ),
+            if (currentReleaseId != null)
+              Text('Установленный выпуск: VersionId $currentReleaseId'),
+            if (latestRelease != null)
+              Text('Последний выпуск ФНС: ${latestRelease.version}'),
+            if (_message != null) ...[
+              const SizedBox(height: 8),
+              Text(_message!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _updatesDashboard() {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -1618,6 +1705,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           const SizedBox(height: 12),
           if (_storageInitializing || _scanning)
             const LinearProgressIndicator(),
+          _classifierSummary(),
+          const SizedBox(height: 12),
           _releaseListPanel(),
           const SizedBox(height: 12),
           _operationPanel(),

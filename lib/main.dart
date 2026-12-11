@@ -1969,7 +1969,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           const SizedBox(width: 12),
         ],
         bottom: TabBar(
-          isScrollable: true,
           controller: _tabs,
           tabs: const [
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),

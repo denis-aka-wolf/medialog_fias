@@ -1344,111 +1344,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     ),
   );
 
-  Widget _classifierSummary() {
-    final currentVersion = _currentReleaseVersion ?? 'Не установлен';
-    final latestVersion = _latestRelease?.version ?? 'Не проверено';
-    final upToDate = !_hasNewerRelease && _currentReleaseId != null;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Состояние классификатора',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                if (_currentReleaseId != null)
-                  Chip(
-                    avatar: Icon(
-                      upToDate ? Icons.check_circle : Icons.system_update,
-                      size: 16,
-                    ),
-                    label: Text(upToDate ? 'Актуален' : 'Есть обновление'),
-                  )
-                else
-                  const Chip(label: Text('Не установлен')),
-              ],
-            ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 480;
-                final details = [
-                  _summaryValue('Установленная версия', currentVersion),
-                  _summaryValue('Последний выпуск ФНС', latestVersion),
-                  _summaryValue(
-                    'Последняя проверка',
-                    _lastCheckedAt == null
-                        ? 'Ещё не выполнялась'
-                        : _formatDate(_lastCheckedAt!),
-                  ),
-                ];
-                return compact
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: details,
-                      )
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: details
-                            .map((item) => Expanded(child: item))
-                            .toList(),
-                      );
-              },
-            ),
-            if (_currentReleaseId == null) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Для начала работы необходимо скачать и установить полный выпуск ГАР.',
-              ),
-            ],
-            if (_message != null || _error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error ?? _message!,
-                style: TextStyle(
-                  color: _error != null
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (_latestRelease != null && _hasNewerRelease)
-                  FilledButton.tonalIcon(
-                    onPressed: _busy ? null : () => _installLatestRelease(),
-                    icon: const Icon(Icons.system_update_alt),
-                    label: const Text('Скачать и установить'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _summaryValue(String label, String value) => Padding(
-    padding: const EdgeInsets.only(right: 12, bottom: 6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
-        const SizedBox(height: 3),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-      ],
-    ),
-  );
-
   Widget _archiveCell({
     required _LocalDeltaArchive? archive,
     required bool partial,
@@ -1804,8 +1699,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           const SizedBox(height: 12),
           if (_storageInitializing || _scanning)
             const LinearProgressIndicator(),
-          _classifierSummary(),
-          const SizedBox(height: 12),
           _releaseListPanel(),
           const SizedBox(height: 12),
           _operationPanel(),

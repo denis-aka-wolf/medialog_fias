@@ -761,6 +761,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _checking = true;
       _activeReleaseId = null;
       _operationStatus = 'Получение списка выпусков ФНС';
+      _installPhase = null;
+      _processingProgress = null;
       _error = null;
       _message = 'Получение списка выпусков ФНС...';
       _deltaPackage = null;
@@ -805,7 +807,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     } finally {
       if (mounted) setState(() {
         _checking = false;
-        _operationStatus = _error == null ? 'Каталог ФНС проверен' : 'Проверка каталога завершилась ошибкой';
+        _operationStatus = _error == null ? null : 'Проверка каталога завершилась ошибкой';
       });
     }
   }
@@ -1317,7 +1319,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   Widget _updatesDashboard() {
     return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 1050;
+      final wide = constraints.maxWidth >= 900;
       final releaseArea = wide
           ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(flex: 6, child: _releaseListPanel()),

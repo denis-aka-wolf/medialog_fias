@@ -27,9 +27,11 @@ void main() {
       );
       await file.writeAsBytes(bytes);
 
+      final phases = <String>[];
       final downloader = FiasArchiveDownloader(
         catalog: _Catalog(),
         storageDirectory: directory,
+        status: phases.add,
         httpClientFactory: () {
           throw StateError(
             'Сетевой клиент не должен создаваться для cache hit.',
@@ -50,6 +52,49 @@ void main() {
       expect(package.filePath, file.path);
       expect(package.byteLength, bytes.length);
       expect(package.sha256, digest);
+      expect(package.verifiedModifiedAt, isNotNull);
+      expect(
+        phases,
+        containsAll([
+          'Проверка SHA-256 ранее скачанного архива',
+          'Проверка целостности ZIP и CRC',
+        ]),
+      );
+      expect(
+        await FiasArchiveDownloader.verificationMetadataFile(file).exists(),
+        isTrue,
+      );
+
+      phases.clear();
+      final reusedPackage = await downloader.download(release);
+
+      expect(reusedPackage.sha256, digest);
+      expect(
+        phases,
+        contains(
+          'Проверка архива ранее завершена; используется локальная копия',
+        ),
+      );
+      expect(
+        phases,
+        isNot(contains('Проверка SHA-256 ранее скачанного архива')),
+      );
+      expect(phases, isNot(contains('Проверка целостности ZIP и CRC')));
+
+      final changedArchive = Archive()
+        ..addFile(ArchiveFile('cached.txt', 6, [6, 5, 4, 3, 2, 1]));
+      await file.writeAsBytes(ZipEncoder().encode(changedArchive));
+      await file.setLastModified(
+        DateTime.now().add(const Duration(seconds: 5)),
+      );
+      phases.clear();
+
+      await expectLater(
+        downloader.download(release),
+        throwsA(isA<StateError>()),
+      );
+      expect(phases, contains('Проверка SHA-256 ранее скачанного архива'));
+      expect(phases, contains('Проверка целостности ZIP и CRC'));
     } finally {
       await directory.delete(recursive: true);
     }

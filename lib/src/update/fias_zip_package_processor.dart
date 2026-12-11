@@ -110,43 +110,47 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Для архива не задана корректная контрольная сумма SHA-256.',
       );
     }
-    _report(
-      const FiasPackageProgress(
-        stage: 'Проверка контрольной суммы ZIP',
-        message: 'Чтение архива и вычисление SHA-256.',
-        bytesProcessed: 0,
-      ),
-    );
-    var hashedBytes = 0;
-    var lastHashReport = DateTime.fromMillisecondsSinceEpoch(0);
-    final actualSha256 =
-        (await sha256
-                .bind(
-                  archiveFile.openRead().map((chunk) {
-                    hashedBytes += chunk.length;
-                    final now = DateTime.now();
-                    if (now.difference(lastHashReport).inMilliseconds >= 500 ||
-                        hashedBytes >= actualLength) {
-                      lastHashReport = now;
-                      _report(
-                        FiasPackageProgress(
-                          stage: 'Проверка контрольной суммы ZIP',
-                          bytesProcessed: hashedBytes,
-                          bytesTotal: actualLength,
-                          message:
-                              'Проверено $hashedBytes из $actualLength байт.',
-                        ),
-                      );
-                    }
-                    return chunk;
-                  }),
-                )
-                .first)
-            .toString();
-    if (actualSha256 != expectedSha256) {
-      throw const FiasPackageProcessingException(
-        'Контрольная сумма ZIP-архива изменилась после загрузки.',
+    final currentModifiedAt = (await archiveFile.stat()).modified;
+    if (package.verifiedModifiedAt != currentModifiedAt) {
+      _report(
+        const FiasPackageProgress(
+          stage: 'Проверка контрольной суммы ZIP',
+          message: 'Чтение архива и вычисление SHA-256.',
+          bytesProcessed: 0,
+        ),
       );
+      var hashedBytes = 0;
+      var lastHashReport = DateTime.fromMillisecondsSinceEpoch(0);
+      final actualSha256 =
+          (await sha256
+                  .bind(
+                    archiveFile.openRead().map((chunk) {
+                      hashedBytes += chunk.length;
+                      final now = DateTime.now();
+                      if (now.difference(lastHashReport).inMilliseconds >=
+                              500 ||
+                          hashedBytes >= actualLength) {
+                        lastHashReport = now;
+                        _report(
+                          FiasPackageProgress(
+                            stage: 'Проверка контрольной суммы ZIP',
+                            bytesProcessed: hashedBytes,
+                            bytesTotal: actualLength,
+                            message:
+                                'Проверено $hashedBytes из $actualLength байт.',
+                          ),
+                        );
+                      }
+                      return chunk;
+                    }),
+                  )
+                  .first)
+              .toString();
+      if (actualSha256 != expectedSha256) {
+        throw const FiasPackageProcessingException(
+          'Контрольная сумма ZIP-архива изменилась после загрузки.',
+        );
+      }
     }
 
     await stagingDirectory.create(recursive: true);

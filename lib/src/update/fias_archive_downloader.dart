@@ -106,7 +106,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     await storageDirectory.create(recursive: true);
 
     final cachedPackage = await _findCachedPackage(release);
-    if (cachedPackage != null) return cachedPackage;
+    if (cachedPackage != null) {
+      status?.call(
+        'Проверка архива ранее завершена; используется локальная копия',
+      );
+      return cachedPackage;
+    }
 
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     final partialFile = File(
@@ -167,10 +172,16 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         if (existingDigest.toString().toLowerCase() == actualSha256) {
           await partialFile.delete();
           if (await metadataFile.exists()) await metadataFile.delete();
+          final verifiedModifiedAt = await _storeVerificationMetadata(
+            finalFile,
+            release.id,
+            actualSha256,
+          );
           return DownloadedPackage(
             filePath: finalFile.path,
             byteLength: await finalFile.length(),
             sha256: actualSha256,
+            verifiedModifiedAt: verifiedModifiedAt,
           );
         }
         throw const FiasArchiveDownloadException(
@@ -180,10 +191,16 @@ class FiasArchiveDownloader implements FiasReleaseSource {
 
       final committedFile = await partialFile.rename(finalFile.path);
       if (await metadataFile.exists()) await metadataFile.delete();
+      final verifiedModifiedAt = await _storeVerificationMetadata(
+        committedFile,
+        release.id,
+        actualSha256,
+      );
       return DownloadedPackage(
         filePath: committedFile.path,
         byteLength: result.byteLength,
         sha256: actualSha256,
+        verifiedModifiedAt: verifiedModifiedAt,
       );
     } on FiasDownloadPausedException {
       rethrow;
@@ -262,11 +279,17 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       await partialFile.rename(finalFile.path);
     }
     if (await metadataFile.exists()) await metadataFile.delete();
+    final verifiedModifiedAt = await _storeVerificationMetadata(
+      finalFile,
+      release.id,
+      digest,
+    );
 
     return DownloadedPackage(
       filePath: finalFile.path,
       byteLength: length,
       sha256: digest,
+      verifiedModifiedAt: verifiedModifiedAt,
     );
   }
 
@@ -287,13 +310,17 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         continue;
       }
 
-      status?.call('Проверка SHA-256 ранее скачанного архива');
-      final digest = (await _hashFile(entity)).toLowerCase();
-      try {
-        status?.call('Проверка целостности ZIP и CRC');
-        await _verifyZip(entity);
-      } on FiasArchiveDownloadException {
-        continue;
+      final stat = await entity.stat();
+      var digest = await _readVerificationMetadata(entity, release.id, stat);
+      if (digest == null) {
+        status?.call('Проверка SHA-256 ранее скачанного архива');
+        digest = (await _hashFile(entity)).toLowerCase();
+        try {
+          status?.call('Проверка целостности ZIP и CRC');
+          await _verifyZip(entity);
+        } on FiasArchiveDownloadException {
+          continue;
+        }
       }
       if (expectedSha != null &&
           expectedSha.isNotEmpty &&
@@ -304,10 +331,27 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       final expectedName = '$prefix${digest.substring(0, 16)}.zip';
       if (name != expectedName) continue;
 
+      final currentStat = await entity.stat();
+      if (stat.size != currentStat.size ||
+          stat.modified != currentStat.modified) {
+        throw const FiasArchiveDownloadException(
+          'Архив изменился во время проверки целостности.',
+        );
+      }
+      if (await _readVerificationMetadata(entity, release.id, currentStat) ==
+          null) {
+        await _writeVerificationMetadata(
+          entity,
+          release.id,
+          digest,
+          currentStat,
+        );
+      }
       return DownloadedPackage(
         filePath: entity.path,
-        byteLength: await entity.length(),
+        byteLength: currentStat.size,
         sha256: digest,
+        verifiedModifiedAt: currentStat.modified,
       );
     }
     return null;
@@ -633,6 +677,74 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     );
     final digest = await sha256.bind(stream).first;
     return digest.toString();
+  }
+
+  Future<String?> _readVerificationMetadata(
+    File archive,
+    String releaseId,
+    FileStat stat,
+  ) async {
+    final metadataFile = verificationMetadataFile(archive);
+    if (!await metadataFile.exists()) return null;
+    try {
+      final decoded = jsonDecode(await metadataFile.readAsString());
+      if (decoded is! Map<String, dynamic> ||
+          decoded['version'] != 1 ||
+          decoded['releaseId'] != releaseId ||
+          decoded['byteLength'] != stat.size ||
+          decoded['modifiedAtMicros'] != stat.modified.microsecondsSinceEpoch) {
+        return null;
+      }
+      final digest = decoded['sha256'];
+      if (digest is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest)) {
+        return null;
+      }
+      return digest;
+    } on FormatException {
+      return null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<DateTime> _storeVerificationMetadata(
+    File archive,
+    String releaseId,
+    String digest,
+  ) async {
+    final stat = await archive.stat();
+    await _writeVerificationMetadata(archive, releaseId, digest, stat);
+    return stat.modified;
+  }
+
+  Future<void> _writeVerificationMetadata(
+    File archive,
+    String releaseId,
+    String digest,
+    FileStat stat,
+  ) async {
+    final metadataFile = verificationMetadataFile(archive);
+    final temporaryFile = File('${metadataFile.path}.tmp');
+    await temporaryFile.writeAsString(
+      jsonEncode({
+        'version': 1,
+        'releaseId': releaseId,
+        'byteLength': stat.size,
+        'modifiedAtMicros': stat.modified.microsecondsSinceEpoch,
+        'sha256': digest,
+      }),
+      flush: true,
+    );
+    if (await metadataFile.exists()) await metadataFile.delete();
+    await temporaryFile.rename(metadataFile.path);
+  }
+
+  static File verificationMetadataFile(File archive) =>
+      File('${archive.path}.verified.json');
+
+  static Future<void> deleteVerificationMetadata(File archive) async {
+    final metadataFile = verificationMetadataFile(archive);
+    if (await metadataFile.exists()) await metadataFile.delete();
   }
 
   static Future<void> _verifyZip(File file) async {

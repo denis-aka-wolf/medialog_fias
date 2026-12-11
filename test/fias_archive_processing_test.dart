@@ -116,6 +116,46 @@ void main() {
       });
     });
 
+    test('повторно использует проверку только для неизменённого ZIP', () async {
+      final package = await _writeZip(archiveDirectory, 'verified.zip', {
+        'AS_ADDR_OBJ.xml':
+            '<ADDRESSOBJECTS><OBJECT AOID="000123"/></ADDRESSOBJECTS>',
+      });
+      final archiveFile = File(package.filePath);
+      final verifiedPackage = DownloadedPackage(
+        filePath: package.filePath,
+        byteLength: package.byteLength,
+        sha256: package.sha256,
+        verifiedModifiedAt: (await archiveFile.stat()).modified,
+      );
+      final progressEvents = <FiasPackageProgress>[];
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        onProgress: progressEvents.add,
+      );
+
+      await processor.prepare(release, verifiedPackage);
+
+      expect(
+        progressEvents.map((event) => event.stage),
+        isNot(contains('Проверка контрольной суммы ZIP')),
+      );
+
+      progressEvents.clear();
+      final staleVerification = DownloadedPackage(
+        filePath: package.filePath,
+        byteLength: package.byteLength,
+        sha256: package.sha256,
+        verifiedModifiedAt: DateTime.utc(2000),
+      );
+      await processor.prepare(release, staleVerification);
+
+      expect(
+        progressEvents.map((event) => event.stage),
+        contains('Проверка контрольной суммы ZIP'),
+      );
+    });
+
     test('отклоняет полный пакет без обеих поддерживаемых иерархий', () async {
       final package = await _writeZip(
         archiveDirectory,

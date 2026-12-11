@@ -435,6 +435,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         dataDirectory: root,
       );
       importCompleted = true;
+      _setInstallPhase('Очистка после установки');
       final preparedDirectory = Directory(prepared.directoryPath);
       if (await preparedDirectory.exists()) {
         try {
@@ -450,6 +451,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         final savedSettings = await _settings.load();
         if (savedSettings.deleteArchivesAfterImport) {
           final archive = File(package.filePath);
+          await FiasArchiveDownloader.deleteVerificationMetadata(archive);
           if (await archive.exists()) {
             await archive.delete();
             _logOperation('ZIP-архив удалён согласно настройке хранения.');
@@ -950,6 +952,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     if (confirmed != true || !mounted) return;
 
     try {
+      await FiasArchiveDownloader.deleteVerificationMetadata(archive.file);
       await archive.file.delete();
       _logOperation('Удалён архив дельты выпуска ${archive.releaseId}');
       if (!mounted) return;
@@ -1126,21 +1129,42 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     const stages = <String>[
       'Подготовка и блокировка хранилища',
       'Проверка каталога ФНС',
-      'Загрузка полного архива и SHA-256',
-      'Распаковка XML-файлов',
+      'Загрузка полного архива',
+      'Проверка скачанного архива (SHA-256 и ZIP)',
+      'Потоковая обработка XML из ZIP',
       'Структурная проверка XML',
       'Проверка идентификаторов и связей',
       'Создание SQLite и резервной копии',
+      'Очистка после установки',
       'Завершение установки',
     ];
     var activeStage = 0;
-    if (phase.contains('Повторная проверка')) activeStage = 1;
-    if (phase.contains('Загрузка')) activeStage = 2;
-    if (phase.contains('Чтение XML')) activeStage = 3;
-    if (phase.contains('Структурная проверка')) activeStage = 4;
-    if (phase.contains('Логическая проверка')) activeStage = 5;
-    if (phase.contains('Создание новой локальной базы')) activeStage = 6;
-    if (success) activeStage = stages.length - 1;
+    if (success) {
+      activeStage = stages.length - 1;
+    } else if (phase.contains('Очистка после установки')) {
+      activeStage = 8;
+    } else if (phase.contains('Создание новой локальной базы')) {
+      activeStage = 7;
+    } else if (phase.contains('Логическая проверка') ||
+        phase.contains('идентификаторов')) {
+      activeStage = 6;
+    } else if (phase.contains('Структурная проверка')) {
+      activeStage = 5;
+    } else if (phase.contains('архива ранее завершена') ||
+        phase.contains('SHA-256') ||
+        phase.contains('целостности ZIP') ||
+        phase.contains('контрольной суммы ZIP')) {
+      activeStage = 3;
+    } else if (phase.contains('Чтение') ||
+        phase.contains('ZIP') ||
+        phase.contains('XML') ||
+        phase.contains('version.txt')) {
+      activeStage = 4;
+    } else if (phase.contains('Загрузка')) {
+      activeStage = 2;
+    } else if (phase.contains('Повторная проверка')) {
+      activeStage = 1;
+    }
     final hasProgress =
         active ||
         _operationStatus != null ||

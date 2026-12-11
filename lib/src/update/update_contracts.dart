@@ -8,11 +8,17 @@ class DownloadedPackage {
     required this.filePath,
     required this.byteLength,
     required this.sha256,
+    this.verifiedModifiedAt,
   });
 
   final String filePath;
   final int byteLength;
   final String sha256;
+
+  /// Archive modification time when the downloader last verified its content.
+  ///
+  /// Processors can reuse that verification while the file remains unchanged.
+  final DateTime? verifiedModifiedAt;
 }
 
 /// Parsed and normalized data placed in staging, not yet applied to Medialog.

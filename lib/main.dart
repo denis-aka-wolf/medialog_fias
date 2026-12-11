@@ -93,15 +93,18 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _settingsService = widget.settingsService ?? AppSettingsService();
-    _tabs = TabController(length: 5, vsync: this);
+    _tabs = TabController(length: 6, vsync: this);
     _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);
   }
 
   void _handleTabChanged() {
-    if (_busy || _diagnosticsLoading || _database?.isConnected != true) {
+    if (_tabs.indexIsChanging) return;
+    if (_database?.isConnected != true) {
+      if (mounted) setState(() {});
       return;
     }
+    if (_busy || _diagnosticsLoading) return;
     if (_tabs.index == 1 && !_duplicatesLoaded) {
       _loadDuplicates(reset: true);
     } else if (_tabs.index == 2 && !_unmatchedLoaded) {
@@ -1936,7 +1939,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             const SizedBox(width: 12),
             const Flexible(
               child: Text(
-                'Medialog ФИАС · Диагностика базы',
+                'Medialog ФИАС',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 softWrap: false,
@@ -1945,17 +1948,6 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           ],
         ),
         actions: [
-          TextButton.icon(
-            onPressed: _busy
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const GarDownloadPage(),
-                    ),
-                  ),
-            icon: const Icon(Icons.cloud_download),
-            label: const Text('Загрузка ГАР'),
-          ),
           if (connected)
             Chip(
               label: Text(
@@ -1977,6 +1969,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
           const SizedBox(width: 12),
         ],
         bottom: TabBar(
+          isScrollable: true,
           controller: _tabs,
           tabs: const [
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),
@@ -1984,6 +1977,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
             Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
             Tab(icon: Icon(Icons.fact_check_outlined), text: 'Подготовка ADR'),
+            Tab(icon: Icon(Icons.cloud_download_outlined), text: 'ГАР'),
           ],
         ),
       ),
@@ -2016,8 +2010,11 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       _unmatchedTab(),
                       _backupsTab(),
                       _adrApplyPreflightTab(),
+                      const GarDownloadPage(),
                     ],
                   )
+                : _tabs.index == 5
+                ? const GarDownloadPage()
                 : _welcome(),
           ),
         ],

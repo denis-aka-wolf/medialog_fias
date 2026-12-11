@@ -478,7 +478,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (mounted) {
         setState(() {
           _installPhase = 'Установка завершена успешно';
-          _latestRelease = latest;        });
+          _latestRelease = latest;
+        });
       }
     } on FiasDownloadPausedException {
       _logOperation('Загрузка приостановлена. Частичный архив сохранён.');
@@ -866,8 +867,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _processing = false;
       _error = null;
       _activeReleaseId = release.id;
-      _operationStatus = 'Загрузка дельты ${release.version}';      _received = 0;
-      _total = null;    });
+      _operationStatus = 'Загрузка дельты ${release.version}';
+      _received = 0;
+      _total = null;
+    });
 
     try {
       final downloads = Directory(p.join(root, 'downloads'));
@@ -879,12 +882,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       await _scanLocalDeltaArchives(Directory(root));
 
       if (!mounted) return;
-      setState(() {        _downloading = false;
+      setState(() {
+        _downloading = false;
         _processing = true;
         _received = 0;
         _total = null;
         _operationStatus =
-            'Дельта скачана. Распаковка XML-файлов и подготовка записей';      });
+            'Дельта скачана. Распаковка XML-файлов и подготовка записей';
+      });
 
       final staging = Directory(p.join(root, 'delta_staging'));
       final processor = FiasZipPackageProcessor(stagingDirectory: staging);
@@ -894,7 +899,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() {
         _operationStatus = validation.isValid
             ? 'Распаковка и структурная проверка завершены'
-            : 'Проверка завершена с ошибками';      });
+            : 'Проверка завершена с ошибками';
+      });
       await _refreshStorage();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());

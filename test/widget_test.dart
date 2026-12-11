@@ -26,6 +26,9 @@ void main() {
     expect(find.text('Резервные копии'), findsOneWidget);
     expect(find.text('Подготовка ADR'), findsOneWidget);
     expect(find.text('ГАР'), findsOneWidget);
+    final mainTabs = tester.widget<TabBar>(find.byType(TabBar).first);
+    expect(mainTabs.isScrollable, isFalse);
+    expect(mainTabs.tabs, hasLength(6));
   });
 
   testWidgets('открывает единый центр обновления ГАР', (tester) async {

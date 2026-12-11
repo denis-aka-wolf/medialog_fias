@@ -1401,27 +1401,25 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final full = _localFullArchives[release.id];
     final delta = _localDeltaArchives[release.id];
     final installed = release.id == _currentReleaseId;
-    final current = BigInt.tryParse(_currentReleaseId ?? '');
-    final releaseNumber = BigInt.tryParse(release.id);
-    final newer =
-        current == null || (releaseNumber != null && releaseNumber > current);
-    final canDownloadDelta =
+    final isFullActionRow = release.id == _actionableFullReleaseId;
+    final canDownloadFull = _currentReleaseId == null &&
+        isFullActionRow && full == null &&
+        release.fullDownloadUri != null;
+    final canInstallFull = isFullActionRow && full != null;
+    final canDownloadDelta = _currentReleaseId != null &&
+        _pendingLocalFullReleaseId == null &&
         release.id == _nextDeltaReleaseId &&
-        release.deltaDownloadUri != null &&
-        _currentReleaseId != null;
+        delta == null && release.deltaDownloadUri != null;
     final isActive = _activeReleaseId == release.id && _busy;
     final textStyle = Theme.of(context).textTheme.bodySmall;
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: installed
-            ? Theme.of(context).colorScheme.secondaryContainer
-                  .withValues(alpha: .35)
+            ? Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: .35)
             : null,
         border: Border(
-          top: BorderSide(
-            color: Theme.of(context).dividerColor.withValues(alpha: .5),
-          ),
+          top: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .5)),
         ),
       ),
       child: Padding(
@@ -1429,40 +1427,31 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            SizedBox(
-              width: 300,
+            Expanded(
+              flex: 6,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      release.version,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                    Text(release.version,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
-                    Text(
-                      'Опубликован: ${_formatDate(release.publishedAt)}',
-                      style: textStyle,
-                    ),
+                    Text('Опубликован: ${_formatDate(release.publishedAt)}',
+                        style: textStyle),
                     Text('VersionId: ${release.id}', style: textStyle),
                     if (installed)
                       const Padding(
                         padding: EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Установленный выпуск',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                        child: Text('Установленный выпуск',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
                   ],
                 ),
               ),
             ),
-            SizedBox(
-              width: 190,
+            Expanded(
+              flex: 3,
               child: _archiveCell(
                 archive: full,
                 partial: _partialFullDownloads.containsKey(release.id),
@@ -1470,8 +1459,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 remoteSize: _remoteFullSizes[release.id],
               ),
             ),
-            SizedBox(
-              width: 190,
+            Expanded(
+              flex: 3,
               child: _archiveCell(
                 archive: delta,
                 partial: _partialDeltaDownloads.containsKey(release.id),
@@ -1479,8 +1468,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 remoteSize: _remoteDeltaSizes[release.id],
               ),
             ),
-            SizedBox(
-              width: 120,
+            Expanded(
+              flex: 2,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Column(
@@ -1489,68 +1478,52 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     Text(
                       installed
                           ? 'Установлен'
-                          : newer
-                          ? 'Доступен'
-                          : 'Предыдущий',
+                          : isFullActionRow && full != null
+                              ? 'Ожидает установки'
+                              : release.id == _nextDeltaReleaseId
+                                  ? 'Следующая дельта'
+                                  : 'История',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     if (isActive)
-                      Text(
-                        _installPhase ?? _operationStatus ?? 'Выполняется',
-                        style: textStyle,
-                      ),
+                      Text(_installPhase ?? _operationStatus ?? 'Выполняется',
+                          style: textStyle),
                   ],
                 ),
               ),
             ),
-            SizedBox(
-              width: 390,
+            Expanded(
+              flex: 5,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 child: Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    if (release.fullDownloadUri != null && full == null)
+                    if (canDownloadFull)
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _downloadFull(release),
                         icon: const Icon(Icons.download, size: 16),
-                        label: const Text('Полный архив'),
+                        label: const Text('Скачать полный архив'),
                       ),
-                    if (release.deltaDownloadUri != null && delta == null)
-                      OutlinedButton.icon(
-                        onPressed: _busy || !canDownloadDelta
-                            ? null
-                            : () => _downloadDelta(release),
-                        icon: const Icon(Icons.download, size: 16),
-                        label: const Text('Дельту'),
-                      ),
-                    if (delta != null)
-                      TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _deleteDeltaArchive(delta),
-                        icon: const Icon(Icons.delete_outline, size: 16),
-                        label: const Text('Удалить дельту'),
-                      ),
-                    if (newer && release.fullDownloadUri != null)
+                    if (canInstallFull)
                       FilledButton.tonalIcon(
                         onPressed: _busy
                             ? null
-                            : () => _installLatestRelease(
-                                requestedRelease: release,
-                              ),
-                        icon: const Icon(Icons.system_update_alt, size: 16),
+                            : () => _installLatestRelease(requestedRelease: release),
+                        icon: const Icon(Icons.install_desktop, size: 16),
                         label: const Text('Установить'),
                       ),
-                    if (release.deltaDownloadUri != null &&
-                        delta == null &&
-                        !canDownloadDelta)
-                      Tooltip(
-                        message: _currentReleaseId == null
-                            ? 'Сначала установите полный выпуск'
-                            : 'Дельты необходимо загружать последовательно, начиная со следующего выпуска после установленного',
-                        child: const Icon(Icons.info_outline, size: 18),
+                    if (canDownloadDelta)
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _downloadDelta(release),
+                        icon: const Icon(Icons.download, size: 16),
+                        label: const Text('Скачать дельту'),
+                      ),
+                    if (release.id == _nextDeltaReleaseId && delta != null)
+                      const Tooltip(
+                        message: 'Дельта скачана и проверена. Её применение к SQLite пока не реализовано.',
+                        child: Chip(label: Text('Ожидает применения')),
                       ),
                   ],
                 ),
@@ -1563,126 +1536,105 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   }
 
   Widget _releaseListPanel() {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Выпуски ФНС',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  '${_deltaReleases.length} выпусков',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonalIcon(
-                  onPressed: _busy || _rootDirectory == null
-                      ? null
-                      : _checkCatalog,
-                  icon: _checking
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh, size: 18),
-                  label: const Text('Проверить обновления'),
-                ),
-              ],
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tableWidth = constraints.maxWidth < 1120
+            ? 1120.0
+            : constraints.maxWidth;
+
+        Widget heading(String value, int flex) => Expanded(
+          flex: flex,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(value,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
-          const Divider(height: 1),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: 1206,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 10,
+        );
+
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Выпуски ФНС',
+                          style: Theme.of(context).textTheme.titleMedium),
                     ),
-                    child: const Row(
-                      children: [
-                        SizedBox(
-                          width: 300,
-                          child: Text(
-                            'Выпуск',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 190,
-                          child: Text(
-                            'Полный архив',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 190,
-                          child: Text(
-                            'Дельта',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 120,
-                          child: Text(
-                            'Состояние',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 390,
-                          child: Text(
-                            'Действия',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
+                    Text('${_deltaReleases.length} выпусков',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _busy || _rootDirectory == null
+                          ? null
+                          : _checkCatalog,
+                      icon: _checking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh, size: 18),
+                      label: const Text('Проверить обновления'),
                     ),
-                  ),
-                  if (_checking && _deltaReleases.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (_deltaReleases.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text(
-                        'Список выпусков ещё не загружен. Нажмите «Проверить обновления».',
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: tableWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        color: Theme.of(context)
+                            .colorScheme.surfaceContainerHighest,
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 10, horizontal: 8),
+                        child: Row(children: [
+                          heading('Выпуск', 6),
+                          heading('Полный архив', 3),
+                          heading('Дельта', 3),
+                          heading('Состояние', 2),
+                          heading('Действия', 5),
+                        ]),
                       ),
-                    )
-                  else
-                    for (final release in _deltaReleases) _releaseRow(release),
-                ],
+                      if (_checking && _deltaReleases.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_deltaReleases.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text(
+                            'Список выпусков ещё не загружен. Нажмите «Проверить обновления».',
+                          ),
+                        )
+                      else
+                        for (final release in _deltaReleases)
+                          _releaseRow(release),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              if (_localArchivesOutsideCatalog.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(
+                    'Локальные архивы вне текущего каталога ФНС: ${_localArchivesOutsideCatalog.length}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
           ),
-          if (_localArchivesOutsideCatalog.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(
-                'Локальные архивы вне текущего каталога ФНС: ${_localArchivesOutsideCatalog.length}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 

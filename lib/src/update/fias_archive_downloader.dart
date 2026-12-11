@@ -102,10 +102,12 @@ class FiasArchiveDownloader implements FiasReleaseSource {
 
   @override
   Future<DownloadedPackage> download(FiasRelease release) async {
+    _throwIfCancelled();
     _uriValidator(release.downloadUri);
     await storageDirectory.create(recursive: true);
 
     final cachedPackage = await _findCachedPackage(release);
+    _throwIfCancelled();
     if (cachedPackage != null) {
       status?.call(
         'Проверка архива ранее завершена; используется локальная копия',
@@ -129,6 +131,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
         metadataFile: metadataFile,
         safeId: safeId,
       );
+      _throwIfCancelled();
       if (completedPartial != null) return completedPartial;
 
       // Cache/partial verification may have changed the visible phase. Reset
@@ -158,6 +161,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       try {
         status?.call('Проверка целостности ZIP и CRC');
         await _verifyZip(partialFile);
+        _throwIfCancelled();
       } on FiasArchiveDownloadException {
         await partialFile.delete();
         if (await metadataFile.exists()) await metadataFile.delete();
@@ -246,6 +250,7 @@ class FiasArchiveDownloader implements FiasReleaseSource {
     try {
       status?.call('Проверка целостности ZIP и CRC');
       await _verifyZip(partialFile);
+      _throwIfCancelled();
     } on FiasArchiveDownloadException {
       return null;
     }
@@ -663,12 +668,14 @@ class FiasArchiveDownloader implements FiasReleaseSource {
   }
 
   Future<String> _hashFile(File file) async {
+    _throwIfCancelled();
     final length = await file.length();
     var processed = 0;
     progress?.call(0, length);
     final stream = file.openRead().transform(
       StreamTransformer<List<int>, List<int>>.fromHandlers(
         handleData: (chunk, sink) {
+          _throwIfCancelled();
           processed += chunk.length;
           progress?.call(processed, length);
           sink.add(chunk);
@@ -676,7 +683,14 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       ),
     );
     final digest = await sha256.bind(stream).first;
+    _throwIfCancelled();
     return digest.toString();
+  }
+
+  void _throwIfCancelled() {
+    if (control?.isCancelled ?? false) {
+      throw const FiasDownloadCancelledException();
+    }
   }
 
   Future<String?> _readVerificationMetadata(

@@ -73,6 +73,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     this.maxEntries = 100000,
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
     this.onProgress,
+    this.isCancelled,
   }) {
     if (maxEntries <= 0 || maxFileBytes <= 0) {
       throw ArgumentError('Лимиты архива должны быть больше нуля.');
@@ -83,14 +84,17 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   final int maxEntries;
   final int maxFileBytes;
   final void Function(FiasPackageProgress progress)? onProgress;
+  final FiasCancellationCheck? isCancelled;
 
   void _report(FiasPackageProgress progress) => onProgress?.call(progress);
+  void _throwIfCancelled() => throwIfFiasOperationCancelled(isCancelled);
 
   @override
   Future<PreparedImport> prepare(
     FiasRelease release,
     DownloadedPackage package,
   ) async {
+    _throwIfCancelled();
     final archiveFile = File(package.filePath);
     if (!await archiveFile.exists()) {
       throw const FiasPackageProcessingException(
@@ -125,6 +129,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           (await sha256
                   .bind(
                     archiveFile.openRead().map((chunk) {
+                      _throwIfCancelled();
                       hashedBytes += chunk.length;
                       final now = DateTime.now();
                       if (now.difference(lastHashReport).inMilliseconds >=
@@ -207,6 +212,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }).length;
 
       for (final entry in archive) {
+        _throwIfCancelled();
         final relativePath = _validateEntryPath(entry.name);
         final normalizedPath = p.normalize(p.join(root, relativePath));
         if (!p.isWithin(root, normalizedPath)) {
@@ -258,6 +264,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         await temporaryFile.parent.create(recursive: true);
         final output = OutputFileStream(temporaryFile.path);
         try {
+          _throwIfCancelled();
           entry.writeContent(output);
         } finally {
           output.closeSync();
@@ -478,6 +485,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           in xmlFile
               .openRead()
               .map((chunk) {
+                _throwIfCancelled();
                 parsedBytes += chunk.length;
                 final now = DateTime.now();
                 if (now.difference(lastProgressReport).inMilliseconds >= 500 ||
@@ -502,6 +510,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
               .transform(utf8.decoder)
               .toXmlEvents(validateDocument: true, validateNesting: true)) {
         for (final event in batch) {
+          _throwIfCancelled();
           if (event is XmlStartElementEvent) {
             if (depth == 0) {
               rootName = event.localName;
@@ -564,6 +573,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
   @override
   Future<ImportValidation> validate(PreparedImport prepared) async {
+    _throwIfCancelled();
     final directory = Directory(prepared.directoryPath);
     if (!await directory.exists()) {
       return const ImportValidation(
@@ -599,6 +609,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     final root = p.normalize(p.absolute(directory.path));
     final expectedRecordPaths = <String>{};
     for (final entry in prepared.recordFiles.entries) {
+      _throwIfCancelled();
       final recordPath = p.normalize(
         p.absolute(p.join(directory.path, entry.value)),
       );
@@ -631,6 +642,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       recursive: true,
       followLinks: false,
     )) {
+      _throwIfCancelled();
       if (entity is Link) {
         return const ImportValidation(
           isValid: false,

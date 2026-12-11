@@ -121,6 +121,7 @@ void main() {
         'AS_ADDR_OBJ.xml':
             '<ADDRESSOBJECTS><OBJECT AOID="000123"/></ADDRESSOBJECTS>',
       });
+
       final archiveFile = File(package.filePath);
       final verifiedPackage = DownloadedPackage(
         filePath: package.filePath,
@@ -153,6 +154,25 @@ void main() {
       expect(
         progressEvents.map((event) => event.stage),
         contains('Проверка контрольной суммы ZIP'),
+      );
+    });
+
+    test('прерывает подготовку пакета по запросу пользователя', () async {
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        isCancelled: () => true,
+      );
+
+      await expectLater(
+        processor.prepare(
+          release,
+          const DownloadedPackage(
+            filePath: 'unused.zip',
+            byteLength: 0,
+            sha256: '',
+          ),
+        ),
+        throwsA(isA<FiasOperationCancelledException>()),
       );
     });
 

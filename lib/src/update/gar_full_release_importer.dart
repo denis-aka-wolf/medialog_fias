@@ -32,7 +32,9 @@ class GarFullReleaseImporter {
     required ImportValidation structuralValidation,
     required GarPackageValidationReport validation,
     required Directory dataDirectory,
+    FiasCancellationCheck? isCancelled,
   }) async {
+    throwIfFiasOperationCancelled(isCancelled);
     if (prepared.release.isDelta) {
       throw StateError(
         'Для дельта-выпуска нужен отдельный обработчик операций.',
@@ -102,21 +104,25 @@ class GarFullReleaseImporter {
         );
       });
 
+      throwIfFiasOperationCancelled(isCancelled);
       final addressCount = await _importTyped<GarAddressObjectRecord>(
         db,
         _reader.readAddressObjects(prepared),
         repository.upsertAddressObject,
+        isCancelled: isCancelled,
       );
       final administrativeCount =
           await _importTyped<GarAdministrativeHierarchyRecord>(
             db,
             _reader.readAdministrativeHierarchy(prepared),
             repository.upsertAdministrativeHierarchy,
+            isCancelled: isCancelled,
           );
       final municipalCount = await _importTyped<GarMunicipalHierarchyRecord>(
         db,
         _reader.readMunicipalHierarchy(prepared),
         repository.upsertMunicipalHierarchy,
+        isCancelled: isCancelled,
       );
 
       final expectedAddress = _countFamily(
@@ -160,6 +166,7 @@ class GarFullReleaseImporter {
 
       var otherFamilyCount = 0;
       for (final xmlPath in prepared.recordFiles.keys.toList()..sort()) {
+        throwIfFiasOperationCancelled(isCancelled);
         final family = GarPackageManifest.classifyFileName(p.basename(xmlPath));
         if (_isCore(family)) continue;
         otherFamilyCount += await _importRawFile(
@@ -167,11 +174,14 @@ class GarFullReleaseImporter {
           prepared: prepared,
           xmlPath: xmlPath,
           family: family.name,
+          isCancelled: isCancelled,
         );
       }
-      await _recordSourceFiles(db, prepared, runId);
+      throwIfFiasOperationCancelled(isCancelled);
+      await _recordSourceFiles(db, prepared, runId, isCancelled: isCancelled);
       _recordWarnings(db, prepared, structuralValidation, validation, runId);
 
+      throwIfFiasOperationCancelled(isCancelled);
       final integrity = db.verifyIntegrity();
       if (!integrity.isValid) {
         throw StateError(
@@ -221,8 +231,10 @@ class GarFullReleaseImporter {
         }
       });
 
+      throwIfFiasOperationCancelled(isCancelled);
       db.checkpointAndClose();
       opened = null;
+      throwIfFiasOperationCancelled(isCancelled);
       final backupPath = await _publish(candidate, classifier, backups, runId);
 
       return GarFullReleaseImportResult(
@@ -258,11 +270,13 @@ class GarFullReleaseImporter {
   Future<int> _importTyped<T>(
     GarDatabase db,
     Stream<T> records,
-    void Function(T) write,
-  ) async {
+    void Function(T) write, {
+    FiasCancellationCheck? isCancelled,
+  }) async {
     final batch = <T>[];
     var count = 0;
     await for (final record in records) {
+      throwIfFiasOperationCancelled(isCancelled);
       batch.add(record);
       if (batch.length >= batchSize) {
         db.transaction(() {
@@ -274,6 +288,7 @@ class GarFullReleaseImporter {
         batch.clear();
       }
     }
+    throwIfFiasOperationCancelled(isCancelled);
     if (batch.isNotEmpty) {
       db.transaction(() {
         for (final item in batch) {
@@ -290,6 +305,7 @@ class GarFullReleaseImporter {
     required PreparedImport prepared,
     required String xmlPath,
     required String family,
+    FiasCancellationCheck? isCancelled,
   }) async {
     final root = p.normalize(p.absolute(prepared.directoryPath));
     final relative = prepared.recordFiles[xmlPath];
@@ -310,8 +326,16 @@ class GarFullReleaseImporter {
     if (expectedHash == null || expectedHash.isEmpty) {
       throw FormatException('Для ' + xmlPath + ' отсутствует SHA-256.');
     }
-    final actualHash = (await sha256.bind(recordFile.openRead()).first)
-        .toString();
+    final actualHash =
+        (await sha256
+                .bind(
+                  recordFile.openRead().map((chunk) {
+                    throwIfFiasOperationCancelled(isCancelled);
+                    return chunk;
+                  }),
+                )
+                .first)
+            .toString();
     if (actualHash != expectedHash) {
       throw FormatException('SHA-256 JSONL не совпадает: ' + xmlPath);
     }
@@ -326,6 +350,7 @@ class GarFullReleaseImporter {
     var rowNumber = 0;
     Future<void> flush() async {
       if (batch.isEmpty) return;
+      throwIfFiasOperationCancelled(isCancelled);
       db.transaction(() {
         for (final row in batch) {
           db.database.execute(
@@ -356,6 +381,7 @@ class GarFullReleaseImporter {
             .openRead()
             .transform(utf8.decoder)
             .transform(const LineSplitter())) {
+      throwIfFiasOperationCancelled(isCancelled);
       rowNumber++;
       if (line.trim().isEmpty) {
         throw FormatException(
@@ -398,9 +424,11 @@ class GarFullReleaseImporter {
   Future<void> _recordSourceFiles(
     GarDatabase db,
     PreparedImport prepared,
-    String runId,
-  ) async {
+    String runId, {
+    FiasCancellationCheck? isCancelled,
+  }) async {
     for (final xmlPath in prepared.recordFiles.keys.toList()..sort()) {
+      throwIfFiasOperationCancelled(isCancelled);
       // The ZIP processor records source metadata while the one XML member is
       // extracted. The temporary XML is then deleted immediately.
       var byteSize = prepared.sourceFileByteSizes[xmlPath];

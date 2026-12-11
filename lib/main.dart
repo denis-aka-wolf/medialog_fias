@@ -9,6 +9,8 @@ import 'package:medialog_fias/medialog_fias.dart';
 import 'src/ui/gar_download_page.dart';
 import 'src/ui/region_selection_panel.dart';
 
+enum _GarTabExitChoice { stay, cancel, background }
+
 void main() => runApp(const MedialogFiasApp());
 
 class MedialogFiasApp extends StatelessWidget {
@@ -30,9 +32,14 @@ class MedialogFiasApp extends StatelessWidget {
 }
 
 class AddressDiagnosticsPage extends StatefulWidget {
-  const AddressDiagnosticsPage({super.key, this.settingsService});
+  const AddressDiagnosticsPage({
+    super.key,
+    this.settingsService,
+    this.operationController,
+  });
 
   final AppSettingsService? settingsService;
+  final GarDownloadOperationController? operationController;
 
   @override
   State<AddressDiagnosticsPage> createState() => _AddressDiagnosticsPageState();
@@ -41,6 +48,9 @@ class AddressDiagnosticsPage extends StatefulWidget {
 class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+  late final GarDownloadOperationController _garOperationController;
+  int _acceptedTabIndex = 0;
+  bool _tabExitPromptOpen = false;
   MssqlDatabase? _database;
   MssqlAddressDataDiagnostics? _diagnostics;
   List<AddressTableStorageSummary> _tableInventory = [];
@@ -93,12 +103,30 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _settingsService = widget.settingsService ?? AppSettingsService();
+    _garOperationController =
+        widget.operationController ?? GarDownloadOperationController();
     _tabs = TabController(length: 6, vsync: this);
     _tabs.addListener(_handleTabChanged);
+    _garOperationController.addListener(_handleGarOperationStateChanged);
     Future<void>.microtask(_autoConnect);
   }
 
+  void _handleGarOperationStateChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _handleTabChanged() {
+    final selectedIndex = _tabs.index;
+    if (selectedIndex != _acceptedTabIndex) {
+      final previousIndex = _acceptedTabIndex;
+      if (previousIndex == 5 &&
+          _garOperationController.isActive &&
+          !_garOperationController.isBackground) {
+        _promptBeforeLeavingGar(selectedIndex);
+        return;
+      }
+      _acceptedTabIndex = selectedIndex;
+    }
     if (_tabs.indexIsChanging) return;
     if (_database?.isConnected != true) {
       if (mounted) setState(() {});
@@ -113,6 +141,57 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
       _refreshBackups();
     } else if (_tabs.index == 4) {
       _inspectAdrApplyPreflight();
+    }
+  }
+
+  void _promptBeforeLeavingGar(int destinationIndex) {
+    if (_tabExitPromptOpen) return;
+    _tabExitPromptOpen = true;
+    _tabs.index = 5;
+    unawaited(_resolveGarTabExit(destinationIndex));
+  }
+
+  Future<void> _resolveGarTabExit(int destinationIndex) async {
+    try {
+      final choice = await showDialog<_GarTabExitChoice>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Операция ГАР выполняется'),
+          content: const Text(
+            'Можно остаться на вкладке, прервать операцию или продолжить её в фоне.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, _GarTabExitChoice.stay),
+              child: const Text('Остаться'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, _GarTabExitChoice.cancel),
+              child: const Text('Прервать и перейти'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(context, _GarTabExitChoice.background),
+              child: const Text('Продолжить в фоне'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null || choice == _GarTabExitChoice.stay) {
+        return;
+      }
+      if (choice == _GarTabExitChoice.background) {
+        _garOperationController.continueInBackground();
+      } else {
+        _garOperationController.cancel();
+        await _garOperationController.completed;
+      }
+      if (!mounted) return;
+      _acceptedTabIndex = destinationIndex;
+      _tabs.animateTo(destinationIndex);
+    } finally {
+      _tabExitPromptOpen = false;
     }
   }
 
@@ -176,6 +255,8 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
 
   @override
   void dispose() {
+    _tabs.removeListener(_handleTabChanged);
+    _garOperationController.removeListener(_handleGarOperationStateChanged);
     _tabs.dispose();
     final db = _database;
     if (db != null) {
@@ -1970,13 +2051,30 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
         ],
         bottom: TabBar(
           controller: _tabs,
-          tabs: const [
+          tabs: [
             Tab(icon: Icon(Icons.dashboard_outlined), text: 'Обзор'),
-            Tab(icon: Icon(Icons.copy_all), text: 'Дубли'),
-            Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
-            Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
-            Tab(icon: Icon(Icons.fact_check_outlined), text: 'Подготовка ADR'),
-            Tab(icon: Icon(Icons.cloud_download_outlined), text: 'ГАР'),
+            const Tab(icon: Icon(Icons.copy_all), text: 'Дубли'),
+            const Tab(icon: Icon(Icons.link_off), text: 'Отсутствующие связи'),
+            const Tab(
+              icon: Icon(Icons.backup_outlined),
+              text: 'Резервные копии',
+            ),
+            const Tab(
+              icon: Icon(Icons.fact_check_outlined),
+              text: 'Подготовка ADR',
+            ),
+            Tab(
+              icon:
+                  _garOperationController.isActive &&
+                      _garOperationController.isBackground
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cloud_download_outlined),
+              text: 'ГАР',
+            ),
           ],
         ),
       ),
@@ -2000,21 +2098,20 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
               ],
             ),
           Expanded(
-            child: connected
-                ? TabBarView(
-                    controller: _tabs,
-                    children: [
-                      _overviewTab(total, existingTables),
-                      _duplicatesTab(),
-                      _unmatchedTab(),
-                      _backupsTab(),
-                      _adrApplyPreflightTab(),
-                      GarDownloadPage(settingsService: _settingsService),
-                    ],
-                  )
-                : _tabs.index == 5
-                ? GarDownloadPage(settingsService: _settingsService)
-                : _welcome(),
+            child: TabBarView(
+              controller: _tabs,
+              children: [
+                connected ? _overviewTab(total, existingTables) : _welcome(),
+                connected ? _duplicatesTab() : _welcome(),
+                connected ? _unmatchedTab() : _welcome(),
+                connected ? _backupsTab() : _welcome(),
+                connected ? _adrApplyPreflightTab() : _welcome(),
+                GarDownloadPage(
+                  settingsService: _settingsService,
+                  operationController: _garOperationController,
+                ),
+              ],
+            ),
           ),
         ],
       ),

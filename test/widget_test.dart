@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/main.dart';
 import 'package:medialog_fias/medialog_fias.dart';
+import 'package:medialog_fias/src/ui/gar_download_page.dart';
 
 class _FakeAppSettingsService extends AppSettingsService {
   _FakeAppSettingsService({Directory? dataDirectory})
@@ -91,6 +92,59 @@ void main() {
       find.text('Установленный классификатор', skipOffstage: false),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('предлагает оставить операцию ГАР или продолжить в фоне', (
+    tester,
+  ) async {
+    final controller = GarDownloadOperationController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddressDiagnosticsPage(
+          settingsService: _FakeAppSettingsService(),
+          operationController: controller,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('ГАР'));
+    await tester.pump(const Duration(milliseconds: 100));
+    controller.begin(() => controller.finish());
+    await tester.tap(find.text('Обзор'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Операция ГАР выполняется'), findsOneWidget);
+    await tester.tap(find.text('Остаться'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('ГАР · Управление обновлениями'), findsOneWidget);
+
+    await tester.tap(find.text('Обзор'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Продолжить в фоне'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Операция ГАР выполняется'), findsNothing);
+    expect(controller.isBackground, isTrue);
+    final tabs = tester.widget<TabBar>(find.byType(TabBar).first);
+    expect((tabs.tabs[5] as Tab).icon, isA<SizedBox>());
+    expect(
+      find.text('ГАР · Управление обновлениями', skipOffstage: false),
+      findsOneWidget,
+    );
+
+    controller.finish();
+    await tester.pump();
+    await tester.tap(find.text('ГАР'));
+    await tester.pump(const Duration(milliseconds: 100));
+    controller.begin(() => controller.finish());
+    await tester.tap(find.text('Обзор'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Прервать и перейти'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(controller.isActive, isFalse);
+    expect(find.text('Операция ГАР выполняется'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

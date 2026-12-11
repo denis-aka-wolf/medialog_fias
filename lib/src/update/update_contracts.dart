@@ -2,6 +2,21 @@ import '../domain/fias_release.dart';
 import 'gar_archive_version.dart';
 import 'gar_package_manifest.dart';
 
+typedef FiasCancellationCheck = bool Function();
+
+class FiasOperationCancelledException implements Exception {
+  const FiasOperationCancelledException();
+
+  @override
+  String toString() => 'Операция отменена пользователем.';
+}
+
+void throwIfFiasOperationCancelled(FiasCancellationCheck? isCancelled) {
+  if (isCancelled?.call() == true) {
+    throw const FiasOperationCancelledException();
+  }
+}
+
 /// Temporary downloaded package, already closed and ready for inspection.
 class DownloadedPackage {
   const DownloadedPackage({

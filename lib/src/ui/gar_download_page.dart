@@ -7,15 +7,68 @@ import 'package:path/path.dart' as p;
 
 /// Экран локального хранилища и загрузки дельта-выпусков ГАР.
 class GarDownloadPage extends StatefulWidget {
-  const GarDownloadPage({super.key, this.settingsService});
+  const GarDownloadPage({
+    super.key,
+    this.settingsService,
+    this.operationController,
+  });
 
   final AppSettingsService? settingsService;
+  final GarDownloadOperationController? operationController;
 
   @override
   State<GarDownloadPage> createState() => _GarDownloadPageState();
 }
 
-class _GarDownloadPageState extends State<GarDownloadPage> {
+class GarDownloadOperationController extends ChangeNotifier {
+  bool _isActive = false;
+  bool _isBackground = false;
+  VoidCallback? _cancel;
+  Completer<void>? _completion;
+
+  bool get isActive => _isActive;
+  bool get isBackground => _isBackground;
+
+  void begin(VoidCallback cancel) {
+    if (_isActive) {
+      throw StateError('Операция ГАР уже выполняется.');
+    }
+    _isActive = true;
+    _isBackground = false;
+    _cancel = cancel;
+    _completion = Completer<void>();
+    notifyListeners();
+  }
+
+  void continueInBackground() {
+    if (!_isActive || _isBackground) return;
+    _isBackground = true;
+    notifyListeners();
+  }
+
+  void cancel() {
+    if (!_isActive) return;
+    _cancel?.call();
+  }
+
+  Future<void> get completed => _completion?.future ?? Future<void>.value();
+
+  void finish() {
+    if (!_isActive) return;
+    _isActive = false;
+    _isBackground = false;
+    _cancel = null;
+    final completion = _completion;
+    _completion = null;
+    if (completion != null && !completion.isCompleted) {
+      completion.complete();
+    }
+    notifyListeners();
+  }
+}
+
+class _GarDownloadPageState extends State<GarDownloadPage>
+    with AutomaticKeepAliveClientMixin<GarDownloadPage> {
   late final AppSettingsService _settings;
   final _catalog = FiasReleaseCatalogClient();
 
@@ -48,6 +101,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   bool _processing = false;
   bool _scanning = false;
   bool _storageInitializing = true;
+  bool _operationCancelled = false;
 
   bool get _busy =>
       _storageInitializing ||
@@ -56,6 +110,34 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _fullDownloading ||
       _processing ||
       _installing;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _beginOperation() {
+    _operationCancelled = false;
+    widget.operationController?.begin(_requestOperationCancellation);
+  }
+
+  void _finishOperation() {
+    widget.operationController?.finish();
+    _operationCancelled = false;
+  }
+
+  void _requestOperationCancellation() {
+    _operationCancelled = true;
+    _downloadControl?.cancel();
+    if (mounted) {
+      setState(() {
+        _operationStatus = 'Отмена операции...';
+        _installPhase = _installing ? 'Отмена операции...' : _installPhase;
+      });
+    }
+  }
+
+  void _throwIfOperationCancelled() {
+    throwIfFiasOperationCancelled(() => _operationCancelled);
+  }
 
   String? get _pendingLocalFullReleaseId {
     final installed = BigInt.tryParse(_currentReleaseId ?? '');
@@ -285,6 +367,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
     if (confirmed != true || !mounted) return;
 
+    _beginOperation();
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
     String? preparedDirectoryPath;
@@ -317,7 +400,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (latest == null) {
         throw StateError('Каталог ФНС не вернул опубликованный выпуск.');
       }
+      _throwIfOperationCancelled();
       final history = await catalog.findReleaseHistory();
+      _throwIfOperationCancelled();
       if (!history.any((item) => item.id == fullRelease.id)) {
         throw StateError(
           'Выбранный выпуск ${fullRelease.id} больше не присутствует в истории ФНС. Обновите каталог.',
@@ -356,13 +441,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         control: downloadControl,
         status: (phase) {
           if (!mounted) return;
-          if (phase.startsWith('Проверка')) {
-            _downloadControl = null;
-            _downloadPaused = false;
-          } else if (phase == 'Загрузка архива из сети') {
-            _downloadControl = downloadControl;
-            _downloadPaused = false;
-          }
+          if (phase == 'Загрузка архива из сети') _downloadPaused = false;
           _setInstallPhase(phase);
         },
         progress: (received, total) {
@@ -374,6 +453,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         },
       );
       final package = await downloader.download(fullRelease);
+      _throwIfOperationCancelled();
       _downloadControl = null;
       _downloadPaused = false;
       _logOperation(
@@ -384,6 +464,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
+        isCancelled: () => _operationCancelled,
         onProgress: (progress) {
           if (!mounted) return;
           final previous = _processingProgress;
@@ -401,10 +482,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         },
       );
       final prepared = await processor.prepare(fullRelease, package);
+      _throwIfOperationCancelled();
       preparedDirectoryPath = prepared.directoryPath;
 
       _setInstallPhase('Структурная проверка XML');
       final structuralValidation = await processor.validate(prepared);
+      _throwIfOperationCancelled();
       if (!structuralValidation.isValid) {
         throw StateError(
           'Структурная проверка не пройдена: '
@@ -414,7 +497,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _logOperation('Структурная проверка завершена.');
 
       _setInstallPhase('Логическая проверка идентификаторов и связей');
-      final validation = await const GarPackageValidator().validate(prepared);
+      final validation = await GarPackageValidator(
+        isCancelled: () => _operationCancelled,
+      ).validate(prepared);
+      _throwIfOperationCancelled();
       if (!validation.isValid) {
         throw StateError(
           'Логическая проверка не пройдена: '
@@ -433,6 +519,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         structuralValidation: structuralValidation,
         validation: validation,
         dataDirectory: root,
+        isCancelled: () => _operationCancelled,
       );
       importCompleted = true;
       _setInstallPhase('Очистка после установки');
@@ -503,6 +590,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           _error = null;
         });
       }
+    } on FiasOperationCancelledException {
+      _logOperation('Операция отменена пользователем.');
+      if (mounted) {
+        setState(() {
+          _installPhase = 'Операция отменена';
+          _operationStatus = 'Операция отменена';
+          _error = null;
+        });
+      }
     } catch (error) {
       _logOperation('Ошибка: $error');
       if (mounted) {
@@ -536,9 +632,13 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           await handle.close();
         }
       }
-      if (mounted) {
-        setState(() => _installing = false);
-        await _scanLocalFullArchives(Directory(rootPath));
+      try {
+        if (mounted) {
+          setState(() => _installing = false);
+          await _scanLocalFullArchives(Directory(rootPath));
+        }
+      } finally {
+        _finishOperation();
       }
     }
   }
@@ -752,6 +852,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   }
 
   Future<void> _checkCatalog() async {
+    var cancelled = false;
+    _beginOperation();
     setState(() {
       _checking = true;
       _activeReleaseId = null;
@@ -762,7 +864,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     });
     try {
       final latest = await _catalog.findLatestRelease();
+      _throwIfOperationCancelled();
       final history = await _catalog.findReleaseHistory();
+      _throwIfOperationCancelled();
       final deltas =
           history
               .where(
@@ -784,6 +888,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       }
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
       await _scanLocalFullArchives(Directory(_rootDirectory!));
+    } on FiasOperationCancelledException {
+      cancelled = true;
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _operationStatus = 'Проверка каталога отменена';
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = error.toString());
@@ -792,22 +904,27 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (mounted) {
         setState(() {
           _checking = false;
-          _operationStatus = _error == null
+          _operationStatus = cancelled
+              ? 'Проверка каталога отменена'
+              : _error == null
               ? null
               : 'Проверка каталога завершилась ошибкой';
         });
       }
+      _finishOperation();
     }
   }
 
   FiasArchiveDownloader _downloader({
     required Directory downloads,
     required int maxBytes,
+    required FiasDownloadControl control,
   }) => FiasArchiveDownloader(
     catalog: _catalog,
     storageDirectory: downloads,
     maxDownloadBytes: maxBytes,
     timeout: const Duration(minutes: 30),
+    control: control,
     progress: (received, total) {
       if (!mounted) return;
       setState(() {
@@ -837,7 +954,31 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       );
       return;
     }
-    final history = await _catalog.findReleaseHistory();
+    late final List<FiasRelease> history;
+    _beginOperation();
+    setState(() {
+      _checking = true;
+      _operationStatus = 'Проверка последовательности выпусков';
+      _error = null;
+    });
+    try {
+      history = await _catalog.findReleaseHistory();
+      _throwIfOperationCancelled();
+    } on FiasOperationCancelledException {
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _operationStatus = 'Проверка последовательности отменена';
+        });
+      }
+      return;
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+      return;
+    } finally {
+      if (mounted) setState(() => _checking = false);
+      _finishOperation();
+    }
     final following =
         history.where((item) {
             final id = BigInt.tryParse(item.id);
@@ -873,6 +1014,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       return;
     }
 
+    _beginOperation();
     setState(() {
       _downloading = true;
       _processing = false;
@@ -886,10 +1028,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     try {
       final downloads = Directory(p.join(root, 'downloads'));
       final deltaRelease = release.forDeltaDownload();
+      final downloadControl = FiasDownloadControl();
+      _downloadControl = downloadControl;
       final package = await _downloader(
         downloads: downloads,
         maxBytes: 20 * 1024 * 1024 * 1024,
+        control: downloadControl,
       ).download(deltaRelease);
+      _throwIfOperationCancelled();
+      _downloadControl = null;
       await _scanLocalDeltaArchives(Directory(root));
 
       if (!mounted) return;
@@ -903,9 +1050,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       });
 
       final staging = Directory(p.join(root, 'delta_staging'));
-      final processor = FiasZipPackageProcessor(stagingDirectory: staging);
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: staging,
+        isCancelled: () => _operationCancelled,
+      );
       final prepared = await processor.prepare(deltaRelease, package);
+      _throwIfOperationCancelled();
       final validation = await processor.validate(prepared);
+      _throwIfOperationCancelled();
       if (!mounted) return;
       setState(() {
         _operationStatus = validation.isValid
@@ -913,15 +1065,34 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             : 'Проверка завершена с ошибками';
       });
       await _refreshStorage();
+    } on FiasDownloadCancelledException {
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _operationStatus = 'Загрузка отменена';
+        });
+      }
+    } on FiasOperationCancelledException {
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _operationStatus = 'Операция отменена';
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-          _processing = false;
-        });
-        await _scanLocalDeltaArchives(Directory(root));
+      _downloadControl = null;
+      try {
+        if (mounted) {
+          setState(() {
+            _downloading = false;
+            _processing = false;
+          });
+          await _scanLocalDeltaArchives(Directory(root));
+        }
+      } finally {
+        _finishOperation();
       }
     }
   }
@@ -1031,6 +1202,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    _beginOperation();
     setState(() {
       _fullDownloading = true;
       _activeReleaseId = release.id;
@@ -1040,16 +1212,35 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _error = null;
     });
     try {
+      final downloadControl = FiasDownloadControl();
+      _downloadControl = downloadControl;
       await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
+        control: downloadControl,
       ).download(release.forFullDownload());
+      _throwIfOperationCancelled();
+      _downloadControl = null;
       if (!mounted) return;
       setState(() {
         _operationStatus = 'Полный архив скачан и проверен по SHA-256';
       });
       await _scanLocalFullArchives(Directory(root));
       await _refreshStorage();
+    } on FiasDownloadCancelledException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка отменена';
+          _error = null;
+        });
+      }
+    } on FiasOperationCancelledException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка отменена';
+          _error = null;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -1058,9 +1249,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         });
       }
     } finally {
-      if (mounted) {
-        setState(() => _fullDownloading = false);
-        await _scanLocalFullArchives(Directory(root));
+      _downloadControl = null;
+      try {
+        if (mounted) {
+          setState(() => _fullDownloading = false);
+          await _scanLocalFullArchives(Directory(root));
+        }
+      } finally {
+        _finishOperation();
       }
     }
   }
@@ -1744,7 +1940,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(body: _updatesDashboard());
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Scaffold(body: _updatesDashboard());
+  }
 }
 
 class _LocalDeltaArchive {

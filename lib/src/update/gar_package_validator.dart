@@ -76,14 +76,17 @@ class GarPackageValidator {
   const GarPackageValidator({
     this.maximumErrorSamples = 20,
     this.duplicateSortChunkSize = 100000,
+    this.isCancelled,
   }) : assert(maximumErrorSamples > 0),
        assert(duplicateSortChunkSize > 0);
 
   static final BigInt _sqlIntMaximum = BigInt.from(2147483647);
   final int maximumErrorSamples;
   final int duplicateSortChunkSize;
+  final FiasCancellationCheck? isCancelled;
 
   Future<GarPackageValidationReport> validate(PreparedImport prepared) async {
+    throwIfFiasOperationCancelled(isCancelled);
     const reader = GarStagingReader();
     final errors = <String>[];
     final warnings = <String>[];
@@ -113,12 +116,15 @@ class GarPackageValidator {
       final addressAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/address'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       final addressRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/address_record_ids'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       await for (final record in reader.readAddressObjects(prepared)) {
+        throwIfFiasOperationCancelled(isCancelled);
         addressObjectCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;
@@ -140,18 +146,22 @@ class GarPackageValidator {
       final parentAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/parents'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       final hierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/hierarchy'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       final administrativeRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory(
           '${analysisDirectory.path}/administrative_record_ids',
         ),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       await for (final record in reader.readAdministrativeHierarchy(prepared)) {
+        throwIfFiasOperationCancelled(isCancelled);
         hierarchyCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;
@@ -188,6 +198,7 @@ class GarPackageValidator {
         unresolvedParentReferenceCount = await _countMissingReferences(
           parentSortedFile,
           addressSortedFile,
+          isCancelled: isCancelled,
         );
       }
 
@@ -197,16 +208,20 @@ class GarPackageValidator {
       final municipalParentAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/municipal_parents'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       final municipalHierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/municipal_hierarchy'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       final municipalRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
         directory: Directory('${analysisDirectory.path}/municipal_record_ids'),
         chunkSize: duplicateSortChunkSize,
+        isCancelled: isCancelled,
       );
       await for (final record in reader.readMunicipalHierarchy(prepared)) {
+        throwIfFiasOperationCancelled(isCancelled);
         municipalHierarchyCount++;
         if (!_fitsSqlInt(record.objectId)) {
           outOfRangeCount++;
@@ -244,6 +259,7 @@ class GarPackageValidator {
         unresolvedMunicipalParentReferenceCount = await _countMissingReferences(
           municipalParentFile,
           addressSortedFile,
+          isCancelled: isCancelled,
         );
       }
     } finally {
@@ -373,16 +389,19 @@ class GarPackageValidator {
 /// Оба файла читаются последовательно без загрузки идентификаторов в память.
 Future<int> _countMissingReferences(
   File sortedReferences,
-  File sortedObjects,
-) async {
+  File sortedObjects, {
+  FiasCancellationCheck? isCancelled,
+}) async {
   final references = _SortedRunCursor(sortedReferences);
   final objects = _SortedRunCursor(sortedObjects);
   try {
     var hasObject = await objects.advance();
     var missing = 0;
     while (await references.advance()) {
+      throwIfFiasOperationCancelled(isCancelled);
       final reference = references.value!;
       while (hasObject && objects.value! < reference) {
+        throwIfFiasOperationCancelled(isCancelled);
         hasObject = await objects.advance();
       }
       if (!hasObject || objects.value != reference) {
@@ -401,14 +420,17 @@ class _ExternalDuplicateIdAnalyzer {
   _ExternalDuplicateIdAnalyzer({
     required this.directory,
     required this.chunkSize,
+    required this.isCancelled,
   });
 
   final Directory directory;
   final int chunkSize;
+  final FiasCancellationCheck? isCancelled;
   final List<BigInt> _buffer = [];
   final List<File> _runs = [];
 
   Future<void> add(String source) async {
+    throwIfFiasOperationCancelled(isCancelled);
     final value = BigInt.parse(source);
     _buffer.add(value);
     if (_buffer.length >= chunkSize) {
@@ -417,6 +439,7 @@ class _ExternalDuplicateIdAnalyzer {
   }
 
   Future<int> finish({File? sortedOutput}) async {
+    throwIfFiasOperationCancelled(isCancelled);
     await _flush();
     if (_runs.isEmpty) {
       if (sortedOutput != null) {
@@ -442,6 +465,7 @@ class _ExternalDuplicateIdAnalyzer {
       BigInt? previous;
       var duplicates = 0;
       while (heap.isNotEmpty) {
+        throwIfFiasOperationCancelled(isCancelled);
         final cursor = _heapPop(heap);
         final current = cursor.value!;
         if (previous == current) {
@@ -474,6 +498,7 @@ class _ExternalDuplicateIdAnalyzer {
     const maximumOpenRuns = 64;
     var pass = 0;
     while (_runs.length > maximumOpenRuns) {
+      throwIfFiasOperationCancelled(isCancelled);
       final currentRuns = List<File>.from(_runs);
       final nextRuns = <File>[];
       for (
@@ -519,6 +544,7 @@ class _ExternalDuplicateIdAnalyzer {
         }
       }
       while (heap.isNotEmpty) {
+        throwIfFiasOperationCancelled(isCancelled);
         final cursor = _heapPop(heap);
         sink.writeln(cursor.value!.toString());
         if (await cursor.advance()) {
@@ -537,6 +563,7 @@ class _ExternalDuplicateIdAnalyzer {
   }
 
   Future<void> _flush() async {
+    throwIfFiasOperationCancelled(isCancelled);
     if (_buffer.isEmpty) return;
     await directory.create(recursive: true);
     _buffer.sort();
@@ -546,6 +573,7 @@ class _ExternalDuplicateIdAnalyzer {
     final sink = file.openWrite();
     try {
       for (final value in _buffer) {
+        throwIfFiasOperationCancelled(isCancelled);
         sink.writeln(value.toString());
       }
     } finally {

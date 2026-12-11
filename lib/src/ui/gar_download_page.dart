@@ -29,9 +29,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   final Map<String, int?> _remoteFullSizes = {};
   String? _activeReleaseId;
   String? _operationStatus;
-  DownloadedPackage? _deltaPackage;
   String? _error;
-  String? _message;
   String? _rootDirectory;
   FiasRelease? _latestRelease;
   String? _currentReleaseId;
@@ -480,10 +478,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (mounted) {
         setState(() {
           _installPhase = 'Установка завершена успешно';
-          _latestRelease = latest;
-          _message =
-              'Классификатор ${result.releaseVersion} установлен локально.';
-        });
+          _latestRelease = latest;        });
       }
     } on FiasDownloadPausedException {
       _logOperation('Загрузка приостановлена. Частичный архив сохранён.');
@@ -756,10 +751,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _operationStatus = 'Получение списка выпусков ФНС';
       _installPhase = null;
       _processingProgress = null;
-      _error = null;
-      _message = 'Получение списка выпусков ФНС...';
-      _deltaPackage = null;
-    });
+      _error = null;    });
     try {
       final latest = await _catalog.findLatestRelease();
       final history = await _catalog.findReleaseHistory();
@@ -777,11 +769,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (!mounted) return;
       setState(() {
         _latestRelease = latest;
-        _deltaReleases = deltas;
-        _message = latest == null
-            ? 'Последний выпуск в каталоге не найден.'
-            : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено выпусков: ${deltas.length}.';
-      });
+        _deltaReleases = deltas;      });
       for (final release in deltas) {
         unawaited(_loadRemoteSizes(release));
       }
@@ -878,12 +866,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _processing = false;
       _error = null;
       _activeReleaseId = release.id;
-      _operationStatus = 'Загрузка дельты ${release.version}';
-      _message = 'Загрузка дельты ${release.version}...';
-      _received = 0;
-      _total = null;
-      _deltaPackage = null;
-    });
+      _operationStatus = 'Загрузка дельты ${release.version}';      _received = 0;
+      _total = null;    });
 
     try {
       final downloads = Directory(p.join(root, 'downloads'));
@@ -895,16 +879,12 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       await _scanLocalDeltaArchives(Directory(root));
 
       if (!mounted) return;
-      setState(() {
-        _deltaPackage = package;
-        _downloading = false;
+      setState(() {        _downloading = false;
         _processing = true;
         _received = 0;
         _total = null;
         _operationStatus =
-            'Дельта скачана. Распаковка XML-файлов и подготовка записей';
-        _message = 'Дельта скачана. Распаковка и проверка XML...';
-      });
+            'Дельта скачана. Распаковка XML-файлов и подготовка записей';      });
 
       final staging = Directory(p.join(root, 'delta_staging'));
       final processor = FiasZipPackageProcessor(stagingDirectory: staging);
@@ -914,11 +894,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() {
         _operationStatus = validation.isValid
             ? 'Распаковка и структурная проверка завершены'
-            : 'Проверка завершена с ошибками';
-        _message = validation.isValid
-            ? 'Дельта распакована. Структурная проверка завершена.'
-            : 'Проверка дельты выявила ошибки.';
-      });
+            : 'Проверка завершена с ошибками';      });
       await _refreshStorage();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -996,7 +972,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _error = null;
     });
     try {
-      final package = await _downloader(
+      await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
       ).download(release.forFullDownload());
@@ -1018,48 +994,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         setState(() => _fullDownloading = false);
         await _scanLocalFullArchives(Directory(root));
       }
-    }
-  }
-
-  Future<void> _deleteDeltaArchive(_LocalDeltaArchive archive) async {
-    if (_busy) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Удалить ZIP-архив?'),
-        content: Text(
-          'Будет удалён только файл ${p.basename(archive.file.path)}. '
-          'Распакованные данные и результаты проверки в Staging останутся без изменений.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await archive.file.delete();
-      if (_deltaPackage?.filePath == archive.file.path) {
-        _deltaPackage = null;
-      }
-      if (mounted) {
-        setState(() {
-          _operationStatus = 'ZIP-архив удалён. Staging сохранён.';
-          _message = 'Локальный ZIP-архив удалён.';
-        });
-        await _scanLocalDeltaArchives(Directory(_rootDirectory!));
-        await _scanLocalFullArchives(Directory(_rootDirectory!));
-        await _refreshStorage();
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = 'Не удалось удалить архив: $error');
     }
   }
 

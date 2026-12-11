@@ -247,8 +247,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
-  Future<void> _installLatestRelease({FiasRelease? requestedRelease}) async {    final rootPath = _rootDirectory;
-    if (rootPath == null || _busy) return;
+  Future<void> _installLatestRelease({FiasRelease? requestedRelease}) async {    final rootPath = _rootDirectory;    if (rootPath == null || _busy) return;
     if (_latestRelease == null && _deltaReleases.isEmpty) {
       await _checkCatalog();
     }
@@ -497,8 +496,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _logOperation('Загрузка приостановлена. Частичный архив сохранён.');
       if (mounted) {
         setState(() {          _installPhase = 'Загрузка приостановлена';
-          _error = null;
-        });
+          _error = null;        });
       }
     } on FiasDownloadCancelledException {
       _logOperation('Загрузка отменена. Частичный архив удалён.');
@@ -747,8 +745,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             : null;
       }      return null;
     } catch (_) {
-      return null;
-    } finally {
+      return null;    } finally {
       client.close(force: true);
     }
   }
@@ -800,7 +797,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       await _scanLocalDeltaArchives(Directory(_rootDirectory!));
       await _scanLocalFullArchives(Directory(_rootDirectory!));
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
       if (mounted) setState(() {
         _checking = false;
@@ -997,8 +996,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     try {      final package = await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
-      ).download(release.forFullDownload());
-      if (!mounted) return;
+      ).download(release.forFullDownload());      if (!mounted) return;
       setState(() {
         _fullPackages[release.id] = package;
         _operationStatus = 'Полный архив скачан и проверен по SHA-256';
@@ -1247,8 +1245,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             _summaryValue('Последний выпуск ФНС', latestVersion),
             _summaryValue('Последняя проверка', _lastCheckedAt == null ? 'Ещё не выполнялась' : _formatDate(_lastCheckedAt!)),
           ];
-          return compact
-              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: details)
+          return compact              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: details)
               : Row(crossAxisAlignment: CrossAxisAlignment.start, children: details.map((item) => Expanded(child: item)).toList());
         }),
         if (_currentReleaseId == null) ...[
@@ -1400,7 +1397,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           FilledButton.icon(onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release), icon: const Icon(Icons.system_update_alt), label: const Text('Установить полный выпуск')),
         ],
         if (_currentReleasePublishedAt != null && _currentReleaseId != null)
-          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Дата публикации установленной версии: \$_currentReleasePublishedAt', style: Theme.of(context).textTheme.labelSmall)),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Дата публикации установленной версии: $_currentReleasePublishedAt', style: Theme.of(context).textTheme.labelSmall)),
       ],
     )));
   }

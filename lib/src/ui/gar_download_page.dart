@@ -760,7 +760,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     setState(() {
       _checking = true;
       _activeReleaseId = null;
-      _operationStatus = null;
+      _operationStatus = 'Получение списка выпусков ФНС';
       _error = null;
       _message = 'Получение списка выпусков ФНС...';
       _deltaPackage = null;
@@ -787,7 +787,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         _deltaReleases = deltas;
         _selectedReleaseId = deltas.any((item) => item.id == _selectedReleaseId)
             ? _selectedReleaseId
-            : latest?.id ?? (deltas.isEmpty ? null : deltas.first.id);
+            : deltas.any((item) => item.id == latest?.id)
+            ? latest?.id
+            : (deltas.isEmpty ? null : deltas.first.id);
         _lastCheckedAt = DateTime.now();
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
@@ -801,7 +803,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted) setState(() {
+        _checking = false;
+        _operationStatus = _error == null ? 'Каталог ФНС проверен' : 'Проверка каталога завершилась ошибкой';
+      });
     }
   }
 
@@ -1188,7 +1193,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   Widget _operationLogCard() => Card(
     child: ExpansionTile(
-      initiallyExpanded: _installing || _operationLog.isNotEmpty,
+      initiallyExpanded: false,
       leading: const Icon(Icons.receipt_long_outlined),
       title: const Text('Подробный журнал'),
       subtitle: Text(

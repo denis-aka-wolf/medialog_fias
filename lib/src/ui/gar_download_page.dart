@@ -13,11 +13,9 @@ class GarDownloadPage extends StatefulWidget {
   State<GarDownloadPage> createState() => _GarDownloadPageState();
 }
 
-class _GarDownloadPageState extends State<GarDownloadPage>
-    with SingleTickerProviderStateMixin {
+class _GarDownloadPageState extends State<GarDownloadPage> {
   final _settings = AppSettingsService();
   final _catalog = FiasReleaseCatalogClient();
-  late final TabController _tabs;
 
   List<_StorageArea> _storageAreas = const [];
   List<FiasRelease> _deltaReleases = const [];
@@ -127,14 +125,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
     _initializeStorage();
     _loadScheduleSettings();
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
     super.dispose();
   }
 
@@ -1917,100 +1913,208 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     ),
   );
 
-  Widget _updatesTab() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
+
+  Widget _installPipelineCard() {
+    final phase = _installPhase ?? '';
+    final success = phase == 'Установка завершена успешно';
+    final failure = phase == 'Установка завершилась ошибкой';
+    final paused = phase == 'Загрузка приостановлена';
+    const stages = <String>[
+      'Подготовка хранилища и блокировка',
+      'Повторная проверка каталога ФНС',
+      'Загрузка полного архива и SHA-256',
+      'Распаковка XML-файлов',
+      'Структурная проверка XML',
+      'Проверка идентификаторов и связей',
+      'Создание SQLite и резервной копии',
+      'Завершение установки',
+    ];
+    var active = 0;
+    if (phase.contains('Повторная проверка')) active = 1;
+    if (phase.contains('Загрузка')) active = 2;
+    if (phase.contains('Чтение XML')) active = 3;
+    if (phase.contains('Структурная проверка')) active = 4;
+    if (phase.contains('Логическая проверка')) active = 5;
+    if (phase.contains('Создание новой локальной базы')) active = 6;
+    if (success) active = 7;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('Этапы обновления', style: Theme.of(context).textTheme.titleMedium)),
+                if (_installing) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                if (success) const Chip(avatar: Icon(Icons.check_circle, size: 16), label: Text('Успешно')),
+                if (failure) const Chip(avatar: Icon(Icons.error_outline, size: 16), label: Text('Ошибка')),
+                if (paused) const Chip(avatar: Icon(Icons.pause, size: 16), label: Text('Пауза')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < stages.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 26,
+                      child: Icon(
+                        success || i < active ? Icons.check_circle
+                            : failure && i == active ? Icons.error
+                            : _installing && i == active ? Icons.sync
+                            : Icons.radio_button_unchecked,
+                        size: 18,
+                      ),
+                    ),
+                    Expanded(child: Text(stages[i], style: TextStyle(fontWeight: _installing && i == active ? FontWeight.w600 : FontWeight.normal))),
+                    if (success || i < active) const Text('Готово', style: TextStyle(fontSize: 11)),
+                    if (_installing && i == active) const Text('Сейчас', style: TextStyle(fontSize: 11)),
+                  ],
+                ),
+              ),
+            if (_installing) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                (_installPhase ?? 'Выполняется') + ' · ' + _formatBytes(_received) +
+                (_total == null ? '' : ' из ' + _formatBytes(_total!)),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_processingProgress != null) _processingProgressCard(_processingProgress!),
+              if (_downloadControl != null)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(onPressed: _downloadPaused ? null : _pauseInstallDownload, icon: const Icon(Icons.pause), label: const Text('Пауза')),
+                    TextButton.icon(onPressed: _cancelInstallDownload, icon: const Icon(Icons.cancel_outlined), label: const Text('Отменить')),
+                  ],
+                ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+            if (_operationLog.isEmpty && !_installing)
+              const Text('Здесь будет показана последовательность действий при установке выпуска.'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _storageSummaryCard() {
+    final managed = _storageAreas.where((area) => !area.isSource).toList();
+    final bytes = managed.fold<int>(0, (sum, area) => sum + area.totalBytes);
+    final files = managed.fold<int>(0, (sum, area) => sum + area.files.length);
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.folder_open_outlined),
+        title: const Text('Локальное хранилище'),
+        subtitle: Text(_formatBytes(bytes) + ' · ' + files.toString() + ' файлов'),
+        trailing: IconButton(
+          tooltip: 'Обновить сведения',
+          onPressed: _scanning ? null : _refreshStorage,
+          icon: const Icon(Icons.refresh),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(children: [
+              if (_rootDirectory != null) SelectableText(_rootDirectory!),
+              for (final area in _storageAreas) _storageAreaCard(area),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _operationLogCard() => Card(
+    child: ExpansionTile(
+      initiallyExpanded: _installing || _operationLog.isNotEmpty,
+      leading: const Icon(Icons.receipt_long_outlined),
+      title: const Text('Подробный журнал'),
+      subtitle: Text(_operationLog.isEmpty ? 'Операции ещё не выполнялись' : _operationLog.length.toString() + ' записей'),
       children: [
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Обновление выполняется прямо в клиенте: проверка каталога ФНС, '
-              'загрузка полного архива с возможностью продолжить после обрыва '
-              'интернета, проверка структуры и связей, создание новой локальной '
-              'SQLite и сохранение предыдущей версии. При повторном запуске '
-              'загрузка продолжится с сохранённого места, если сервер ФНС '
-              'поддерживает HTTP Range и подтвердил неизменность файла. '
-              'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются. '
-              'Дельта-выпуски пока не применяются.',
+        if (_operationLog.isEmpty)
+          const Padding(padding: EdgeInsets.all(16), child: Text('Журнал будет заполняться по мере выполнения этапов.'))
+        else
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxHeight: 260),
+            padding: const EdgeInsets.all(12),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _operationLog.length,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: SelectableText(_operationLog[index], style: Theme.of(context).textTheme.bodySmall),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
+      ],
+    ),
+  );
+
+  Widget _updatesTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+      children: [
         _localClassifierCard(),
-        const SizedBox(height: 12),
+        _installPipelineCard(),
         _scheduleCard(),
-        const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Каталог выпусков ФНС',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(child: Text('История выпусков ФНС', style: Theme.of(context).textTheme.titleMedium)),
+                    if (_checking) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    if (!_checking && _deltaReleases.isNotEmpty) Text(_deltaReleases.length.toString() + ' версий'),
+                  ],
                 ),
-                if (_message != null && _activeReleaseId == null) ...[
-                  const SizedBox(height: 8),
-                  Text(_message!),
-                ],
-                if (_error != null && _activeReleaseId == null) ...[
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
+                const SizedBox(height: 6),
+                const Text('Напротив каждой версии видны состояния полного архива и дельты. Скачивание, установка и проверка отображаются отдельно.'),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _checkCatalog,
-                  icon: const Icon(Icons.cloud_sync_outlined),
-                  label: const Text('Обновить историю выпусков'),
-                ),
-                if (_deltaReleases.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      const Expanded(child: Text('Выпуски ГАР')),
-                      Text('${_deltaReleases.length} в каталоге'),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (final release in _deltaReleases)
-                    _deltaReleaseTile(release),
-                ] else if (!_checking) ...[
-                  const Text(
-                    'Сначала проверь каталог ФНС, чтобы получить список дельт.',
-                  ),
-                ],
+                if (_deltaReleases.isEmpty && !_checking)
+                  const Text('Пока нет списка выпусков. Нажмите «Проверить обновления».')
+                else
+                  for (final release in _deltaReleases) _deltaReleaseTile(release),
                 if (_localArchivesOutsideCatalog.isNotEmpty) ...[
-                  const Divider(height: 28),
-                  Text(
-                    'Локальные архивы вне текущего каталога',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+                  const Divider(height: 24),
+                  Text('Локальные дельта-архивы вне каталога', style: Theme.of(context).textTheme.titleSmall),
                   for (final archive in _localArchivesOutsideCatalog)
                     ListTile(
                       dense: true,
                       leading: const Icon(Icons.inventory_2_outlined),
-                      title: Text('VersionId ${archive.releaseId}'),
-                      subtitle: Text(
-                        '${p.basename(archive.file.path)} · ${_formatBytes(archive.bytes)}',
-                      ),
+                      title: Text('VersionId ' + archive.releaseId),
+                      subtitle: Text(p.basename(archive.file.path) + ' · ' + _formatBytes(archive.bytes)),
                       trailing: IconButton(
-                        tooltip: 'Удалить ZIP',
-                        onPressed: _busy
-                            ? null
-                            : () => _deleteDeltaArchive(archive),
+                        tooltip: 'Удалить архив',
+                        onPressed: _busy ? null : () => _deleteDeltaArchive(archive),
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ),
                 ],
               ],
             ),
+          ),
+        ),
+        _operationLogCard(),
+        _storageSummaryCard(),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Text('Полный выпуск устанавливается в локальную SQLite с сохранением предыдущей версии в резервной копии. Таблицы ADR/FIAC SQL Server не изменяются. Дельты можно скачать и проверить, но применение дельта-обновлений к SQLite пока не реализовано.'),
           ),
         ),
       ],
@@ -2020,19 +2124,18 @@ class _GarDownloadPageState extends State<GarDownloadPage>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Данные ГАР'),
-      bottom: TabBar(
-        controller: _tabs,
-        tabs: const [
-          Tab(icon: Icon(Icons.storage_outlined), text: 'Локальные данные'),
-          Tab(icon: Icon(Icons.cloud_download_outlined), text: 'Обновления'),
-        ],
-      ),
+      title: const Text('ГАР · Центр обновления'),
+      actions: [
+        IconButton(
+          tooltip: 'Проверить каталог ФНС',
+          onPressed: _busy ? null : _checkCatalog,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
     ),
-    body: TabBarView(
-      controller: _tabs,
-      children: [_storageTab(), _updatesTab()],
-    ),
+    body: _rootDirectory == null
+        ? const Center(child: CircularProgressIndicator())
+        : _updatesTab(),
   );
 }
 

@@ -371,7 +371,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
     String? preparedDirectoryPath;
-    String? preparedArchivePath;
+    var archiveWasModified = false;
+    GarFullReleaseImportSession? importSession;
     late final AppSettings processingSettings;
     var importCompleted = false;
     setState(() {
@@ -469,9 +470,15 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         maxFileBytes: 100 * 1024 * 1024 * 1024,
         isCancelled: () => _operationCancelled,
         archiveProcessingMode: processingSettings.archiveProcessingMode,
+        deleteUnusedArchiveFilesAfterSha:
+            processingSettings.deleteUnusedArchiveFilesAfterSha,
         downloadAllRegions: processingSettings.downloadAllRegions,
         selectedRegionCodes: processingSettings.selectedRegionCodes.toSet(),
         onProgress: (progress) {
+          if (progress.stage == 'Неиспользуемые файлы удалены из ZIP' ||
+              progress.stage == 'Обработанный XML удалён из ZIP') {
+            archiveWasModified = true;
+          }
           if (!mounted) return;
           final previous = _processingProgress;
           if (previous?.stage != progress.stage ||
@@ -487,10 +494,23 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           });
         },
       );
-      final prepared = await processor.prepare(fullRelease, package);
+      final importer = GarFullReleaseImporter();
+      _setInstallPhase('Подготовка SQLite-кандидата для потокового импорта');
+      importSession = await importer.beginStreaming(
+        release: fullRelease,
+        archiveSha256: package.sha256,
+        dataDirectory: root,
+        isCancelled: () => _operationCancelled,
+      );
+      final prepared = await processor.prepareStreaming(
+        fullRelease,
+        package,
+        onXmlStarted: importSession.startXml,
+        onXmlRecord: importSession.importXmlRecord,
+        onXmlCompleted: importSession.completeXml,
+      );
       _throwIfOperationCancelled();
       preparedDirectoryPath = prepared.directoryPath;
-      preparedArchivePath = prepared.processedArchivePath;
 
       _setInstallPhase('Структурная проверка XML');
       final structuralValidation = await processor.validate(prepared);
@@ -504,9 +524,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _logOperation('Структурная проверка завершена.');
 
       _setInstallPhase('Логическая проверка идентификаторов и связей');
-      final validation = await GarPackageValidator(
-        isCancelled: () => _operationCancelled,
-      ).validate(prepared);
+      final validation = await importSession.validatePackage(prepared);
       _throwIfOperationCancelled();
       if (!validation.isValid) {
         throw StateError(
@@ -520,13 +538,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         'AS_MUN.HIERARCHY ${validation.municipalHierarchyCount}.',
       );
 
-      _setInstallPhase('Создание новой локальной базы SQLite');
-      final result = await GarFullReleaseImporter().import(
+      _setInstallPhase('Финальная проверка и публикация SQLite-кандидата');
+      final result = await importSession.finish(
         prepared: prepared,
         structuralValidation: structuralValidation,
         validation: validation,
-        dataDirectory: root,
-        isCancelled: () => _operationCancelled,
       );
       importCompleted = true;
       _setInstallPhase('Очистка после установки');
@@ -542,27 +558,11 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
       try {
-        final archiveToDelete = File(preparedArchivePath ?? package.filePath);
-        if (processingSettings.deleteArchivesAfterImport ||
-            processingSettings.archiveProcessingMode ==
-                GarArchiveProcessingMode.skipWithoutRepacking) {
-          final archive = archiveToDelete;
-          await FiasArchiveDownloader.deleteVerificationMetadata(archive);
-          if (await archive.exists()) {
-            await archive.delete();
-            _logOperation(
-              processingSettings.archiveProcessingMode ==
-                      GarArchiveProcessingMode.skipWithoutRepacking
-                  ? 'ZIP-архив удалён после установки согласно выбранному режиму.'
-                  : 'ZIP-архив удалён согласно настройке хранения.',
-            );
-          }
-        } else {
-          _logOperation(
-            preparedArchivePath == null
-                ? 'ZIP-архив сохранён согласно настройке хранения.'
-                : 'Сохранён отфильтрованный ZIP: $preparedArchivePath.',
-          );
+        final archive = File(package.filePath);
+        await FiasArchiveDownloader.deleteVerificationMetadata(archive);
+        if (await archive.exists()) {
+          await archive.delete();
+          _logOperation('ZIP-архив удалён после успешной обработки всех XML.');
         }
       } catch (cleanupError) {
         _logOperation(
@@ -638,23 +638,20 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           }
         }
       }
-      if (!importCompleted && preparedArchivePath != null) {
-        final processedArchive = File(preparedArchivePath);
-        if (await processedArchive.exists()) {
-          try {
-            await FiasArchiveDownloader.deleteVerificationMetadata(
-              processedArchive,
-            );
-            await processedArchive.delete();
-            _logOperation(
-              'Изменённый рабочий ZIP удалён; для повтора потребуется исходный архив.',
-            );
-          } catch (cleanupError) {
-            _logOperation(
-              'Не удалось удалить изменённый рабочий ZIP: $cleanupError',
-            );
-          }
+      if (!importCompleted && importSession != null) {
+        try {
+          await importSession.abort();
+        } catch (cleanupError) {
+          _logOperation('Не удалось очистить SQLite-кандидат: $cleanupError');
         }
+      }
+      if (!importCompleted && archiveWasModified) {
+        final message =
+            processingSettings.archiveProcessingMode ==
+                GarArchiveProcessingMode.deleteXmlAfterEachImport
+            ? 'ZIP уже частично обработан; для повторной установки потребуется повторно скачать исходный архив.'
+            : 'Из ZIP удалены неиспользуемые файлы; архив не содержит удалённые регионы. Чтобы изменить выбор регионов, скачайте архив заново.';
+        _logOperation(message);
       }
       _downloadControl = null;
       _downloadPaused = false;
@@ -1363,8 +1360,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       'Подготовка и блокировка хранилища',
       'Проверка каталога ФНС',
       'Загрузка полного архива',
-      'Проверка скачанного архива (SHA-256 и ZIP)',
-      'Потоковая обработка XML из ZIP',
+      'Проверка SHA-256, очистка ZIP и потоковый импорт',
+      'Загрузка XML по одному в SQLite-кандидат',
       'Структурная проверка XML',
       'Проверка идентификаторов и связей',
       'Создание SQLite и резервной копии',
@@ -1376,7 +1373,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       activeStage = stages.length - 1;
     } else if (phase.contains('Очистка после установки')) {
       activeStage = 8;
-    } else if (phase.contains('Создание новой локальной базы')) {
+    } else if (phase.contains('публикация SQLite-кандидата') ||
+        phase.contains('Подготовка SQLite-кандидата')) {
       activeStage = 7;
     } else if (phase.contains('Логическая проверка') ||
         phase.contains('идентификаторов')) {

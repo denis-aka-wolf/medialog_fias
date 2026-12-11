@@ -1,9 +1,19 @@
 /// Shared settings consumed by both the desktop client and background worker.
 enum GarArchiveProcessingMode {
-  rewriteAfterEachXml,
-  filterOnceByRegions,
-  skipWithoutRepacking,
+  deleteXmlAfterEachImport,
+  deleteArchiveAfterAllImports,
 }
+
+GarArchiveProcessingMode _archiveProcessingModeFromJson(Object? value) =>
+    switch (value) {
+      'deleteXmlAfterEachImport' || 'rewriteAfterEachXml' =>
+        GarArchiveProcessingMode.deleteXmlAfterEachImport,
+      'deleteArchiveAfterAllImports' ||
+      'filterOnceByRegions' ||
+      'skipWithoutRepacking' =>
+        GarArchiveProcessingMode.deleteArchiveAfterAllImports,
+      _ => GarArchiveProcessingMode.deleteArchiveAfterAllImports,
+    };
 
 class AppSettings {
   const AppSettings({
@@ -28,10 +38,11 @@ class AppSettings {
     this.loggingLevel = 'info',
     this.dataDirectory = '',
     this.loadApartments = true,
-    this.deleteArchivesAfterImport = false,
+    this.deleteUnusedArchiveFilesAfterSha = true,
     this.downloadAllRegions = true,
     this.selectedRegionCodes = const <String>[],
-    this.archiveProcessingMode = GarArchiveProcessingMode.filterOnceByRegions,
+    this.archiveProcessingMode =
+        GarArchiveProcessingMode.deleteArchiveAfterAllImports,
   });
 
   final String sqlServer;
@@ -89,8 +100,8 @@ class AppSettings {
 
   final bool loadApartments;
 
-  /// Delete the downloaded full ZIP only after a successful GAR import.
-  final bool deleteArchivesAfterImport;
+  /// Remove ZIP members not used by the selected-region import after SHA-256.
+  final bool deleteUnusedArchiveFilesAfterSha;
 
   /// Whether the worker should include every GAR region.
   final bool downloadAllRegions;
@@ -129,20 +140,19 @@ class AppSettings {
     loggingLevel: json['loggingLevel'] as String? ?? 'info',
     dataDirectory: json['dataDirectory'] as String? ?? '',
     loadApartments: json['loadApartments'] as bool? ?? true,
-    deleteArchivesAfterImport:
-        json['deleteArchivesAfterImport'] as bool? ?? false,
+    deleteUnusedArchiveFilesAfterSha:
+        json['deleteUnusedArchiveFilesAfterSha'] as bool? ?? true,
     downloadAllRegions: json['downloadAllRegions'] as bool? ?? true,
     selectedRegionCodes: (json['selectedRegionCodes'] as List? ?? const [])
         .whereType<String>()
         .toList(growable: false),
-    archiveProcessingMode: GarArchiveProcessingMode.values.firstWhere(
-      (mode) => mode.name == json['archiveProcessingMode'],
-      orElse: () => GarArchiveProcessingMode.filterOnceByRegions,
+    archiveProcessingMode: _archiveProcessingModeFromJson(
+      json['archiveProcessingMode'],
     ),
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'schemaVersion': 3,
+    'schemaVersion': 4,
     'sqlServer': sqlServer,
     'sqlPort': sqlPort,
     'sqlDatabase': sqlDatabase,
@@ -164,7 +174,7 @@ class AppSettings {
     'loggingLevel': loggingLevel,
     'dataDirectory': dataDirectory,
     'loadApartments': loadApartments,
-    'deleteArchivesAfterImport': deleteArchivesAfterImport,
+    'deleteUnusedArchiveFilesAfterSha': deleteUnusedArchiveFilesAfterSha,
     'downloadAllRegions': downloadAllRegions,
     'selectedRegionCodes': selectedRegionCodes,
     'archiveProcessingMode': archiveProcessingMode.name,
@@ -192,7 +202,7 @@ class AppSettings {
     String? loggingLevel,
     String? dataDirectory,
     bool? loadApartments,
-    bool? deleteArchivesAfterImport,
+    bool? deleteUnusedArchiveFilesAfterSha,
     bool? downloadAllRegions,
     List<String>? selectedRegionCodes,
     GarArchiveProcessingMode? archiveProcessingMode,
@@ -221,8 +231,9 @@ class AppSettings {
     loggingLevel: loggingLevel ?? this.loggingLevel,
     dataDirectory: dataDirectory ?? this.dataDirectory,
     loadApartments: loadApartments ?? this.loadApartments,
-    deleteArchivesAfterImport:
-        deleteArchivesAfterImport ?? this.deleteArchivesAfterImport,
+    deleteUnusedArchiveFilesAfterSha:
+        deleteUnusedArchiveFilesAfterSha ??
+        this.deleteUnusedArchiveFilesAfterSha,
     downloadAllRegions: downloadAllRegions ?? this.downloadAllRegions,
     selectedRegionCodes: selectedRegionCodes ?? this.selectedRegionCodes,
     archiveProcessingMode: archiveProcessingMode ?? this.archiveProcessingMode,

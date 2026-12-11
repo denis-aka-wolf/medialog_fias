@@ -93,6 +93,8 @@ Future<void> _runOnce() async {
   RandomAccessFile? lockHandle;
   var lockAcquired = false;
   String? preparedDirectoryPath;
+  GarFullReleaseImportSession? importSession;
+  var archiveWasModified = false;
   try {
     final settings = await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
@@ -201,9 +203,35 @@ Future<void> _runOnce() async {
         '${dataDirectory.path}${Platform.pathSeparator}staging',
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
+      archiveProcessingMode: settings.archiveProcessingMode,
+      deleteUnusedArchiveFilesAfterSha:
+          settings.deleteUnusedArchiveFilesAfterSha,
+      downloadAllRegions: settings.downloadAllRegions,
+      selectedRegionCodes: settings.selectedRegionCodes.toSet(),
+      onProgress: (progress) {
+        final archiveChanged =
+            progress.stage == 'Неиспользуемые файлы удалены из ZIP' ||
+            progress.stage == 'Обработанный XML удалён из ZIP';
+        if (archiveChanged) {
+          archiveWasModified = true;
+          activeLogger.info(progress.message ?? progress.stage);
+        }
+      },
     );
-    activeLogger.info('Последовательное чтение XML из ZIP...');
-    final prepared = await processor.prepare(release, package);
+    final importer = GarFullReleaseImporter();
+    importSession = await importer.beginStreaming(
+      release: release,
+      archiveSha256: package.sha256,
+      dataDirectory: dataDirectory,
+    );
+    activeLogger.info('Последовательная обработка XML из ZIP...');
+    final prepared = await processor.prepareStreaming(
+      release,
+      package,
+      onXmlStarted: importSession.startXml,
+      onXmlRecord: importSession.importXmlRecord,
+      onXmlCompleted: importSession.completeXml,
+    );
     preparedDirectoryPath = prepared.directoryPath;
 
     activeLogger.info('Проверка структуры подготовленных файлов...');
@@ -216,7 +244,7 @@ Future<void> _runOnce() async {
     }
 
     activeLogger.info('Проверка идентификаторов и связей ГАР...');
-    final report = await const GarPackageValidator().validate(prepared);
+    final report = await importSession.validatePackage(prepared);
     if (!report.isValid) {
       throw StateError(
         'Логическая проверка ГАР завершилась ошибками: '
@@ -224,12 +252,11 @@ Future<void> _runOnce() async {
       );
     }
 
-    activeLogger.info('Импорт в отдельную локальную SQLite...');
-    final result = await GarFullReleaseImporter().import(
+    activeLogger.info('Проверка локальной SQLite-кандидатной базы...');
+    final result = await importSession.finish(
       prepared: prepared,
       structuralValidation: structuralValidation,
       validation: report,
-      dataDirectory: dataDirectory,
     );
 
     final preparedDirectory = Directory(prepared.directoryPath);
@@ -241,18 +268,17 @@ Future<void> _runOnce() async {
         activeLogger.warning('Не удалось удалить staging: $cleanupError');
       }
     }
-    if (settings.deleteArchivesAfterImport) {
-      final archiveFile = File(package.filePath);
-      if (await archiveFile.exists()) {
-        try {
-          await archiveFile.delete();
-          activeLogger.info('ZIP-архив удалён согласно настройке хранения.');
-        } catch (cleanupError) {
-          activeLogger.warning('Не удалось удалить ZIP: $cleanupError');
-        }
+    final archiveFile = File(package.filePath);
+    if (await archiveFile.exists()) {
+      try {
+        await FiasArchiveDownloader.deleteVerificationMetadata(archiveFile);
+        await archiveFile.delete();
+        activeLogger.info(
+          'ZIP-архив удалён после успешной обработки всех XML.',
+        );
+      } catch (cleanupError) {
+        activeLogger.warning('Не удалось удалить ZIP: $cleanupError');
       }
-    } else {
-      activeLogger.info('ZIP-архив сохранён согласно настройке хранения.');
     }
     activeLogger.info('Локальный классификатор обновлён.');
     activeLogger.info('Версия: ${result.releaseVersion}');
@@ -278,6 +304,11 @@ Future<void> _runOnce() async {
       'этим циклом пока не выполняется.',
     );
   } catch (error, stackTrace) {
+    if (archiveWasModified) {
+      logger?.warning(
+        'ZIP уже изменён во время обработки; при повторном запуске архив может потребоваться скачать заново.',
+      );
+    }
     if (logger != null) {
       logger.error('Ошибка цикла обновления ГАР: $error');
       logger.error(stackTrace.toString());
@@ -287,7 +318,14 @@ Future<void> _runOnce() async {
     }
     exitCode = 1;
   } finally {
-    // Failed imports keep the original ZIP for retry but discard derived data.
+    final session = importSession;
+    if (session != null) {
+      try {
+        await session.abort();
+      } catch (cleanupError) {
+        logger?.warning('Не удалось очистить SQLite-кандидат: $cleanupError');
+      }
+    }
     final preparedPath = preparedDirectoryPath;
     if (preparedPath != null) {
       final preparedDirectory = Directory(preparedPath);

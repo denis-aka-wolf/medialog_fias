@@ -176,82 +176,182 @@ void main() {
       );
     });
 
-    test('применяет все стратегии очистки ZIP и выбор регионов', () async {
-      const regionFiles = {
+    test('сообщает об изменённом ZIP до обработки отмены', () async {
+      final package = await _writeZip(archiveDirectory, 'cancelled.zip', {
         '01/AS_ADDR_OBJ.xml':
             '<ADDRESSOBJECTS><OBJECT OBJECTID="101"/></ADDRESSOBJECTS>',
-        '01/AS_ADM.HIERARCHY.xml':
-            '<ITEMS><ITEM OBJECTID="101" PARENTOBJID="0"/></ITEMS>',
-        '02/AS_ADDR_OBJ.xml':
-            '<ADDRESSOBJECTS><OBJECT OBJECTID="201"/></ADDRESSOBJECTS>',
-        '02/AS_ADM.HIERARCHY.xml':
-            '<ITEMS><ITEM OBJECTID="201" PARENTOBJID="0"/></ITEMS>',
-        'version.txt': '2026.12.04\nv.238\n',
-      };
+      });
+      var cancelled = false;
+      var xmlImported = false;
+      final progressEvents = <FiasPackageProgress>[];
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        archiveProcessingMode:
+            GarArchiveProcessingMode.deleteXmlAfterEachImport,
+        isCancelled: () => cancelled,
+        onProgress: (progress) {
+          progressEvents.add(progress);
+          if (progress.stage == 'Обработанный XML удалён из ZIP') {
+            cancelled = true;
+          }
+        },
+      );
 
-      for (final mode in GarArchiveProcessingMode.values) {
-        final package = await _writeZip(
-          archiveDirectory,
-          '${mode.name}.zip',
-          regionFiles,
-        );
-        final processor = FiasZipPackageProcessor(
-          stagingDirectory: stagingDirectory,
-          archiveProcessingMode: mode,
-          downloadAllRegions: false,
-          selectedRegionCodes: const {'01'},
-        );
+      await expectLater(
+        processor.prepareStreaming(
+          release,
+          package,
+          onXmlStarted: (_) async {},
+          onXmlRecord: (_, _, _) async {},
+          onXmlCompleted: (_) async {
+            xmlImported = true;
+          },
+        ),
+        throwsA(isA<FiasOperationCancelledException>()),
+      );
 
-        final prepared = await processor.prepare(release, package);
-        final retainedArchive = File(
-          prepared.processedArchivePath ?? package.filePath,
-        );
-        final archiveEntries = zip.ZipDecoder()
-            .decodeBytes(await retainedArchive.readAsBytes())
-            .files
-            .map((entry) => entry.name)
-            .toSet();
+      expect(xmlImported, isTrue);
+      expect(
+        progressEvents.map((event) => event.stage),
+        contains('Обработанный XML удалён из ZIP'),
+      );
+      final remainingEntries = zip.ZipDecoder()
+          .decodeBytes(await File(package.filePath).readAsBytes())
+          .files
+          .map((entry) => entry.name);
+      expect(remainingEntries, isEmpty);
+    });
 
-        expect(prepared.rowCounts.keys, {
-          '01/AS_ADDR_OBJ.xml',
-          '01/AS_ADM.HIERARCHY.xml',
-        });
-        expect(prepared.archiveSha256, package.sha256);
-        final remainingXmlEntries = archiveEntries
-            .where((path) => path.toLowerCase().endsWith('.xml'))
-            .toSet();
-        if (mode == GarArchiveProcessingMode.rewriteAfterEachXml) {
-          expect(remainingXmlEntries, isEmpty);
-          expect(
-            archiveEntries.where((path) => path.startsWith('02/')),
-            isEmpty,
+    test(
+      'очищает неиспользуемые файлы после SHA и XML после импорта',
+      () async {
+        const regionFiles = {
+          '01/AS_ADDR_OBJ.xml':
+              '<ADDRESSOBJECTS><OBJECT OBJECTID="101"/></ADDRESSOBJECTS>',
+          '01/AS_ADM.HIERARCHY.xml':
+              '<ITEMS><ITEM OBJECTID="101" PARENTOBJID="0"/></ITEMS>',
+          '02/AS_ADDR_OBJ.xml':
+              '<ADDRESSOBJECTS><OBJECT OBJECTID="201"/></ADDRESSOBJECTS>',
+          '02/AS_ADM.HIERARCHY.xml':
+              '<ITEMS><ITEM OBJECTID="201" PARENTOBJID="0"/></ITEMS>',
+          'version.txt': '2026.12.04\nv.238\n',
+        };
+
+        for (final mode in GarArchiveProcessingMode.values) {
+          final package = await _writeZip(
+            archiveDirectory,
+            '${mode.name}.zip',
+            regionFiles,
           );
-        } else if (mode == GarArchiveProcessingMode.filterOnceByRegions) {
-          expect(remainingXmlEntries, {
+          final progressEvents = <FiasPackageProgress>[];
+          final importedXml = <String>[];
+          var currentXmlPath = '';
+          var currentRowCount = 0;
+          final processor = FiasZipPackageProcessor(
+            stagingDirectory: stagingDirectory,
+            archiveProcessingMode: mode,
+            deleteUnusedArchiveFilesAfterSha: true,
+            downloadAllRegions: false,
+            selectedRegionCodes: const {'01'},
+            onProgress: progressEvents.add,
+          );
+
+          final prepared = await processor.prepareStreaming(
+            release,
+            package,
+            onXmlStarted: (xmlPath) async {
+              currentXmlPath = xmlPath;
+              currentRowCount = 0;
+            },
+            onXmlRecord: (xmlPath, rowNumber, attributes) async {
+              expect(xmlPath, currentXmlPath);
+              expect(attributes, isNotEmpty);
+              currentRowCount = rowNumber;
+            },
+            onXmlCompleted: (preparedXml) async {
+              final xmlPath = preparedXml.recordFiles.keys.single;
+              expect(xmlPath, currentXmlPath);
+              expect(preparedXml.rowCounts[xmlPath], currentRowCount);
+              importedXml.add(xmlPath);
+              final entriesBeforeImport = zip.ZipDecoder()
+                  .decodeBytes(await File(package.filePath).readAsBytes())
+                  .files
+                  .map((entry) => entry.name)
+                  .toSet();
+              expect(entriesBeforeImport, contains(xmlPath));
+              expect(
+                entriesBeforeImport.where((path) => path.startsWith('02/')),
+                isEmpty,
+              );
+              if (mode == GarArchiveProcessingMode.deleteXmlAfterEachImport) {
+                expect(
+                  entriesBeforeImport.where(
+                    (path) => path.toLowerCase().endsWith('.xml'),
+                  ),
+                  hasLength(2 - importedXml.length + 1),
+                );
+              }
+            },
+          );
+          final retainedArchive = File(
+            prepared.processedArchivePath ?? package.filePath,
+          );
+          final archiveEntries = zip.ZipDecoder()
+              .decodeBytes(await retainedArchive.readAsBytes())
+              .files
+              .map((entry) => entry.name)
+              .toSet();
+
+          expect(prepared.rowCounts.keys, {
             '01/AS_ADDR_OBJ.xml',
             '01/AS_ADM.HIERARCHY.xml',
           });
+          expect(importedXml, [
+            '01/AS_ADDR_OBJ.xml',
+            '01/AS_ADM.HIERARCHY.xml',
+          ]);
+          expect(prepared.archiveSha256, package.sha256);
+          final remainingXmlEntries = archiveEntries
+              .where((path) => path.toLowerCase().endsWith('.xml'))
+              .toSet();
+          expect(archiveEntries, isNot(contains('readme.txt')));
           expect(
-            archiveEntries.where((path) => path.startsWith('02/')),
-            isEmpty,
+            progressEvents.indexWhere(
+              (event) => event.stage == 'Проверка контрольной суммы ZIP',
+            ),
+            lessThan(
+              progressEvents.indexWhere(
+                (event) =>
+                    event.stage == 'Удаление неиспользуемых файлов из ZIP',
+              ),
+            ),
           );
-        } else {
-          expect(
-            remainingXmlEntries,
-            containsAll([
+          if (mode == GarArchiveProcessingMode.deleteXmlAfterEachImport) {
+            expect(remainingXmlEntries, isEmpty);
+            expect(
+              archiveEntries.where((path) => path.startsWith('02/')),
+              isEmpty,
+            );
+          } else {
+            expect(remainingXmlEntries, {
               '01/AS_ADDR_OBJ.xml',
               '01/AS_ADM.HIERARCHY.xml',
-              '02/AS_ADDR_OBJ.xml',
-              '02/AS_ADM.HIERARCHY.xml',
-            ]),
+            });
+            expect(
+              archiveEntries.where((path) => path.startsWith('02/')),
+              isEmpty,
+            );
+          }
+          expect(prepared.processedArchivePath, package.filePath);
+          expect(
+            Directory(prepared.directoryPath)
+                .listSync(recursive: true)
+                .whereType<File>(),
+            isEmpty,
           );
         }
-        expect(
-          prepared.processedArchivePath == null,
-          mode == GarArchiveProcessingMode.skipWithoutRepacking,
-        );
-      }
-    });
+      },
+    );
 
     test('сохраняет ZIP, если в нём нет XML выбранных регионов', () async {
       final package = await _writeZip(archiveDirectory, 'other_region.zip', {
@@ -260,7 +360,9 @@ void main() {
       });
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
-        archiveProcessingMode: GarArchiveProcessingMode.filterOnceByRegions,
+        archiveProcessingMode:
+            GarArchiveProcessingMode.deleteArchiveAfterAllImports,
+        deleteUnusedArchiveFilesAfterSha: true,
         downloadAllRegions: false,
         selectedRegionCodes: const {'01'},
       );

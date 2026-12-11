@@ -49,6 +49,7 @@ class PreparedImport {
     this.sourceFileByteSizes = const {},
     this.sourceFileSha256 = const {},
     this.processedArchivePath,
+    this.recordsImportedIncrementally = false,
     this.manifest,
     this.archiveVersion,
     this.archiveSha256,
@@ -58,7 +59,7 @@ class PreparedImport {
   final FiasRelease release;
   final Map<String, int> rowCounts;
 
-  /// Путь XML -> относительный путь JSONL с исходными атрибутами записей.
+  /// XML path -> relative JSONL path for non-streaming preparation.
   final Map<String, String> recordFiles;
 
   /// Контрольные суммы SHA-256 JSONL-файлов, ключ — путь исходного XML.
@@ -74,6 +75,9 @@ class PreparedImport {
 
   /// Path to a ZIP rewritten for region selection, when applicable.
   final String? processedArchivePath;
+
+  /// XML members were imported into a candidate SQLite while the ZIP was read.
+  final bool recordsImportedIncrementally;
 
   /// Инвентаризация состава XML-архива и проверки комплектности.
   final GarPackageManifest? manifest;
@@ -144,6 +148,29 @@ abstract interface class FiasPackageProcessor {
   );
 
   Future<ImportValidation> validate(PreparedImport prepared);
+}
+
+typedef FiasXmlStartedCallback = Future<void> Function(String relativePath);
+typedef FiasXmlRecordCallback = Future<void> Function(
+  String relativePath,
+  int rowNumber,
+  Map<String, String> attributes,
+);
+typedef FiasXmlCompletedCallback = Future<void> Function(
+  PreparedImport preparedXml,
+);
+
+/// Package processor that can hand each validated XML file to the importer
+/// before moving on to the next archive member.
+abstract interface class FiasStreamingPackageProcessor
+    implements FiasPackageProcessor {
+  Future<PreparedImport> prepareStreaming(
+    FiasRelease release,
+    DownloadedPackage package, {
+    required FiasXmlStartedCallback onXmlStarted,
+    required FiasXmlRecordCallback onXmlRecord,
+    required FiasXmlCompletedCallback onXmlCompleted,
+  });
 }
 
 /// Database operations. Implementations must use SQL parameters for values.

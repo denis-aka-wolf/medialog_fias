@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../domain/fias_release.dart';
+import 'gar_address_object_record.dart';
+import 'gar_administrative_hierarchy_record.dart';
+import 'gar_municipal_hierarchy_record.dart';
 import 'gar_staging_reader.dart';
 import 'update_contracts.dart';
 
@@ -382,6 +386,349 @@ class GarPackageValidator {
   bool _fitsSqlInt(String value) {
     final parsed = BigInt.tryParse(value);
     return parsed != null && parsed >= BigInt.zero && parsed <= _sqlIntMaximum;
+  }
+
+  Future<GarPackageValidationSession> startStreamingValidation({
+    required FiasRelease release,
+  }) async => GarPackageValidationSession.create(
+    release: release,
+    maximumErrorSamples: maximumErrorSamples,
+    duplicateSortChunkSize: duplicateSortChunkSize,
+    isCancelled: isCancelled,
+  );
+}
+
+/// Accumulates package-level checks while each XML is imported, without
+/// retaining all extracted JSONL files.
+class GarPackageValidationSession {
+  GarPackageValidationSession._({
+    required this.release,
+    required this.maximumErrorSamples,
+    required this.isCancelled,
+    required this.analysisDirectory,
+    required this.duplicateSortChunkSize,
+  }) : _addressAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/address'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _addressRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/address_record_ids'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _parentAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/parents'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _hierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/hierarchy'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _administrativeRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory(
+           '${analysisDirectory.path}/administrative_record_ids',
+         ),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _municipalParentAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/municipal_parents'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _municipalHierarchyAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/municipal_hierarchy'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       ),
+       _municipalRecordIdAnalyzer = _ExternalDuplicateIdAnalyzer(
+         directory: Directory('${analysisDirectory.path}/municipal_record_ids'),
+         chunkSize: duplicateSortChunkSize,
+         isCancelled: isCancelled,
+       );
+
+  static final BigInt _sqlIntMaximum = BigInt.from(2147483647);
+
+  static Future<GarPackageValidationSession> create({
+    required FiasRelease release,
+    required int maximumErrorSamples,
+    required int duplicateSortChunkSize,
+    FiasCancellationCheck? isCancelled,
+  }) async {
+    final directory = await Directory.systemTemp.createTemp(
+      'gar_streaming_validation_',
+    );
+    return GarPackageValidationSession._(
+      release: release,
+      maximumErrorSamples: maximumErrorSamples,
+      duplicateSortChunkSize: duplicateSortChunkSize,
+      isCancelled: isCancelled,
+      analysisDirectory: directory,
+    );
+  }
+
+  final FiasRelease release;
+  final int maximumErrorSamples;
+  final int duplicateSortChunkSize;
+  final FiasCancellationCheck? isCancelled;
+  final Directory analysisDirectory;
+  final _ExternalDuplicateIdAnalyzer _addressAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _addressRecordIdAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _parentAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _hierarchyAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _administrativeRecordIdAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _municipalParentAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _municipalHierarchyAnalyzer;
+  final _ExternalDuplicateIdAnalyzer _municipalRecordIdAnalyzer;
+  final List<String> _errors = [];
+  var addressObjectCount = 0;
+  var administrativeHierarchyCount = 0;
+  var municipalHierarchyCount = 0;
+  var _outOfRangeCount = 0;
+  var _finished = false;
+
+  Future<void> addAddressObject(GarAddressObjectRecord record) async {
+    _ensureOpen();
+    throwIfFiasOperationCancelled(isCancelled);
+    addressObjectCount++;
+    if (!_fitsSqlInt(record.objectId)) {
+      _addRangeError(
+        'AS_ADDR_OBJ.XML: OBJECTID вне диапазона SQL int '
+        'в записи $addressObjectCount: ${record.objectId}.',
+      );
+    }
+    await _addressAnalyzer.add(record.objectId);
+    await _addressRecordIdAnalyzer.add(record.recordId);
+  }
+
+  Future<void> addAdministrativeHierarchy(
+    GarAdministrativeHierarchyRecord record,
+  ) async {
+    _ensureOpen();
+    throwIfFiasOperationCancelled(isCancelled);
+    administrativeHierarchyCount++;
+    if (!_fitsSqlInt(record.objectId)) {
+      _addRangeError(
+        'AS_ADM_HIERARCHY.XML: OBJECTID вне диапазона SQL int '
+        'в записи $administrativeHierarchyCount: ${record.objectId}.',
+      );
+    }
+    final parentObjectId = record.parentObjectId;
+    if (parentObjectId != null && !_fitsSqlInt(parentObjectId)) {
+      _addRangeError(
+        'AS_ADM_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
+        'в записи $administrativeHierarchyCount: $parentObjectId.',
+      );
+    }
+    await _hierarchyAnalyzer.add(record.objectId);
+    await _administrativeRecordIdAnalyzer.add(record.id);
+    if (!release.isDelta &&
+        parentObjectId != null &&
+        BigInt.parse(parentObjectId) != BigInt.zero) {
+      await _parentAnalyzer.add(parentObjectId);
+    }
+  }
+
+  Future<void> addMunicipalHierarchy(GarMunicipalHierarchyRecord record) async {
+    _ensureOpen();
+    throwIfFiasOperationCancelled(isCancelled);
+    municipalHierarchyCount++;
+    if (!_fitsSqlInt(record.objectId)) {
+      _addRangeError(
+        'AS_MUN_HIERARCHY.XML: OBJECTID вне диапазона SQL int '
+        'в записи $municipalHierarchyCount: ${record.objectId}.',
+      );
+    }
+    final parentObjectId = record.parentObjectId;
+    if (parentObjectId != null && !_fitsSqlInt(parentObjectId)) {
+      _addRangeError(
+        'AS_MUN_HIERARCHY.XML: PARENTOBJID вне диапазона SQL int '
+        'в записи $municipalHierarchyCount: $parentObjectId.',
+      );
+    }
+    await _municipalHierarchyAnalyzer.add(record.objectId);
+    await _municipalRecordIdAnalyzer.add(record.id);
+    if (!release.isDelta &&
+        parentObjectId != null &&
+        BigInt.parse(parentObjectId) != BigInt.zero) {
+      await _municipalParentAnalyzer.add(parentObjectId);
+    }
+  }
+
+  Future<GarPackageValidationReport> finish() async {
+    _ensureOpen();
+    try {
+      throwIfFiasOperationCancelled(isCancelled);
+      final addressSortedFile = File(
+        '${analysisDirectory.path}/address_sorted.txt',
+      );
+      final parentSortedFile = File(
+        '${analysisDirectory.path}/parents_sorted.txt',
+      );
+      final municipalParentFile = File(
+        '${analysisDirectory.path}/municipal_parents_sorted.txt',
+      );
+      final duplicateAddressObjectIds = await _addressAnalyzer.finish(
+        sortedOutput: addressSortedFile,
+      );
+      final duplicateAddressRecordIds = await _addressRecordIdAnalyzer.finish();
+      final duplicateHierarchyObjectIds = await _hierarchyAnalyzer.finish();
+      final duplicateAdministrativeHierarchyRecordIds =
+          await _administrativeRecordIdAnalyzer.finish();
+      final duplicateMunicipalHierarchyObjectIds =
+          await _municipalHierarchyAnalyzer.finish();
+      final duplicateMunicipalHierarchyRecordIds =
+          await _municipalRecordIdAnalyzer.finish();
+
+      var unresolvedParentReferenceCount = 0;
+      var unresolvedMunicipalParentReferenceCount = 0;
+      if (!release.isDelta) {
+        await _parentAnalyzer.finish(sortedOutput: parentSortedFile);
+        unresolvedParentReferenceCount = await _countMissingReferences(
+          parentSortedFile,
+          addressSortedFile,
+          isCancelled: isCancelled,
+        );
+        if (municipalHierarchyCount > 0) {
+          await _municipalParentAnalyzer.finish(
+            sortedOutput: municipalParentFile,
+          );
+          unresolvedMunicipalParentReferenceCount =
+              await _countMissingReferences(
+                municipalParentFile,
+                addressSortedFile,
+                isCancelled: isCancelled,
+              );
+        }
+      }
+
+      if (_outOfRangeCount > _errors.length) {
+        _errors.add(
+          'И ещё ${_outOfRangeCount - _errors.length} идентификаторов '
+          'не помещаются в SQL int.',
+        );
+      }
+      if (duplicateAddressRecordIds > 0) {
+        _errors.add(
+          'AS_ADDR_OBJ.XML: обнаружено $duplicateAddressRecordIds повторных '
+          'ключей ID. Импорт такого набора запрещён, поскольку ID является '
+          'ключом конкретной записи ГАР.',
+        );
+      }
+      if (duplicateAdministrativeHierarchyRecordIds > 0) {
+        _errors.add(
+          'AS_ADM.HIERARCHY: обнаружено '
+          '$duplicateAdministrativeHierarchyRecordIds повторных ключей ID.',
+        );
+      }
+      if (duplicateMunicipalHierarchyRecordIds > 0) {
+        _errors.add(
+          'AS_MUN.HIERARCHY: обнаружено '
+          '$duplicateMunicipalHierarchyRecordIds повторных ключей ID.',
+        );
+      }
+
+      final warnings = <String>[];
+      if (release.isDelta) {
+        warnings.add(
+          'Связность PARENTOBJID не проверялась: дельта-выпуск не содержит '
+          'обязательного полного набора адресных объектов.',
+        );
+      } else {
+        if (unresolvedParentReferenceCount > 0) {
+          warnings.add(
+            'AS_ADM_HIERARCHY.XML: не найден OBJECTID для '
+            '$unresolvedParentReferenceCount ссылок PARENTOBJID. '
+            'Это диагностическое предупреждение, а не автоматический запрет импорта.',
+          );
+        }
+        if (unresolvedMunicipalParentReferenceCount > 0) {
+          warnings.add(
+            'AS_MUN_HIERARCHY.XML: не найден OBJECTID для '
+            '$unresolvedMunicipalParentReferenceCount ссылок PARENTOBJID. '
+            'Это диагностическое предупреждение, а не автоматический запрет импорта.',
+          );
+        }
+      }
+      if (duplicateAddressObjectIds > 0) {
+        warnings.add(
+          'AS_ADDR_OBJ.XML: обнаружено $duplicateAddressObjectIds повторных '
+          'вхождений OBJECTID.',
+        );
+      }
+      if (duplicateHierarchyObjectIds > 0) {
+        warnings.add(
+          'AS_ADM_HIERARCHY.XML: обнаружено $duplicateHierarchyObjectIds '
+          'повторных вхождений OBJECTID.',
+        );
+      }
+      if (duplicateMunicipalHierarchyObjectIds > 0) {
+        warnings.add(
+          'AS_MUN_HIERARCHY.XML: обнаружено '
+          '$duplicateMunicipalHierarchyObjectIds повторных вхождений OBJECTID.',
+        );
+      }
+      warnings.add(
+        'Проверены диапазоны SQL int для OBJECTID и PARENTOBJID. '
+        'Связность PARENTOBJID проверяется диагностически только для полного '
+        'выпуска.',
+      );
+
+      _finished = true;
+      return GarPackageValidationReport(
+        isValid:
+            _outOfRangeCount == 0 &&
+            duplicateAddressRecordIds == 0 &&
+            duplicateAdministrativeHierarchyRecordIds == 0 &&
+            duplicateMunicipalHierarchyRecordIds == 0,
+        addressObjectCount: addressObjectCount,
+        administrativeHierarchyCount: administrativeHierarchyCount,
+        municipalHierarchyCount: municipalHierarchyCount,
+        duplicateAddressObjectIds: duplicateAddressObjectIds,
+        duplicateAddressRecordIds: duplicateAddressRecordIds,
+        duplicateHierarchyObjectIds: duplicateHierarchyObjectIds,
+        duplicateAdministrativeHierarchyRecordIds:
+            duplicateAdministrativeHierarchyRecordIds,
+        unresolvedParentReferenceCount: unresolvedParentReferenceCount,
+        parentReferenceCheckPerformed: !release.isDelta,
+        duplicateMunicipalHierarchyObjectIds:
+            duplicateMunicipalHierarchyObjectIds,
+        duplicateMunicipalHierarchyRecordIds:
+            duplicateMunicipalHierarchyRecordIds,
+        unresolvedMunicipalParentReferenceCount:
+            unresolvedMunicipalParentReferenceCount,
+        errors: List<String>.unmodifiable(_errors),
+        warnings: List<String>.unmodifiable(warnings),
+      );
+    } finally {
+      await close();
+    }
+  }
+
+  Future<void> close() async {
+    if (await analysisDirectory.exists()) {
+      await analysisDirectory.delete(recursive: true);
+    }
+    _finished = true;
+  }
+
+  void _addRangeError(String error) {
+    _outOfRangeCount++;
+    if (_errors.length < maximumErrorSamples) _errors.add(error);
+  }
+
+  bool _fitsSqlInt(String value) {
+    final parsed = BigInt.tryParse(value);
+    return parsed != null && parsed >= BigInt.zero && parsed <= _sqlIntMaximum;
+  }
+
+  void _ensureOpen() {
+    if (_finished) {
+      throw StateError('Проверка потокового пакета уже завершена.');
+    }
   }
 }
 

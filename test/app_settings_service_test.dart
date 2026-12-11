@@ -26,14 +26,26 @@ void main() {
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
     expect(settings.sqlAllowLegacyTlsLogin, isFalse);
-    expect(settings.deleteArchivesAfterImport, isFalse);
+    expect(settings.deleteUnusedArchiveFilesAfterSha, isTrue);
     expect(settings.downloadAllRegions, isTrue);
     expect(settings.selectedRegionCodes, isEmpty);
     expect(
       settings.archiveProcessingMode,
-      GarArchiveProcessingMode.filterOnceByRegions,
+      GarArchiveProcessingMode.deleteArchiveAfterAllImports,
     );
     expect(await service.hasSavedSettings, isFalse);
+  });
+
+  test('migrates the previous per-XML archive strategy', () {
+    final settings = AppSettings.fromJson({
+      'archiveProcessingMode': 'rewriteAfterEachXml',
+    });
+
+    expect(
+      settings.archiveProcessingMode,
+      GarArchiveProcessingMode.deleteXmlAfterEachImport,
+    );
+    expect(settings.deleteUnusedArchiveFilesAfterSha, isTrue);
   });
 
   test('stores alternate Windows password in a separate DPAPI file', () async {
@@ -63,10 +75,11 @@ void main() {
         sqlAllowLegacyTlsLogin: true,
         schedule: <String, Object?>{'enabled': true, 'hour': 3, 'minute': 45},
         dataDirectory: r'F:\Medialog\FiasData',
-        deleteArchivesAfterImport: true,
+        deleteUnusedArchiveFilesAfterSha: false,
         downloadAllRegions: false,
         selectedRegionCodes: ['77', '50'],
-        archiveProcessingMode: GarArchiveProcessingMode.rewriteAfterEachXml,
+        archiveProcessingMode:
+            GarArchiveProcessingMode.deleteXmlAfterEachImport,
       );
 
       await service.save(settings);
@@ -88,12 +101,12 @@ void main() {
       expect(loaded.sqlAllowLegacyTlsLogin, isTrue);
       expect(loaded.schedule, settings.schedule);
       expect(loaded.dataDirectory, settings.dataDirectory);
-      expect(loaded.deleteArchivesAfterImport, isTrue);
+      expect(loaded.deleteUnusedArchiveFilesAfterSha, isFalse);
       expect(loaded.downloadAllRegions, isFalse);
       expect(loaded.selectedRegionCodes, ['77', '50']);
       expect(
         loaded.archiveProcessingMode,
-        GarArchiveProcessingMode.rewriteAfterEachXml,
+        GarArchiveProcessingMode.deleteXmlAfterEachImport,
       );
 
       final rawJson = await File(

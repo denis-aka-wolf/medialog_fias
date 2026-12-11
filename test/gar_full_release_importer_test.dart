@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart' as zip;
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medialog_fias/medialog_fias.dart';
@@ -87,6 +88,154 @@ void main() {
       },
     );
 
+    test(
+      'загружает текущий XML в кандидатную SQLite до следующего файла',
+      () async {
+        final prepared = await _prepare(
+          stagingDirectory,
+          releaseId: 'streamed-release',
+        );
+        final importer = GarFullReleaseImporter(batchSize: 1);
+        final session = await importer.beginStreaming(
+          release: prepared.release,
+          archiveSha256: prepared.archiveSha256!,
+          dataDirectory: dataDirectory,
+        );
+        try {
+          for (final xmlPath in prepared.recordFiles.keys) {
+            await session.startXml(xmlPath);
+            final recordPath = File(
+              '${prepared.directoryPath}/${prepared.recordFiles[xmlPath]}',
+            );
+            final lines = await recordPath.readAsLines();
+            for (var index = 0; index < lines.length; index++) {
+              final decoded = jsonDecode(lines[index]) as Map<String, dynamic>;
+              await session.importXmlRecord(
+                xmlPath,
+                index + 1,
+                decoded.map((key, value) => MapEntry(key, value as String)),
+              );
+            }
+            await session.completeXml(await _streamingXml(prepared, xmlPath));
+            await recordPath.delete();
+            if (xmlPath == prepared.recordFiles.keys.first) {
+              expect(session.database.addressObjectCount, 1);
+              expect(
+                await File('${dataDirectory.path}/classifier/gar.sqlite')
+                    .exists(),
+                isFalse,
+              );
+            }
+          }
+
+          final streamedPrepared = PreparedImport(
+            directoryPath: prepared.directoryPath,
+            release: prepared.release,
+            rowCounts: prepared.rowCounts,
+            recordFiles: {for (final path in prepared.rowCounts.keys) path: ''},
+            recordFileSha256: {
+              for (final path in prepared.rowCounts.keys) path: '',
+            },
+            rootElementNames: prepared.rootElementNames,
+            recordElementNames: prepared.recordElementNames,
+            sourceFileByteSizes: {},
+            sourceFileSha256: {},
+            archiveSha256: prepared.archiveSha256,
+            recordsImportedIncrementally: true,
+            manifest: prepared.manifest,
+          );
+          final validation = await session.validatePackage(streamedPrepared);
+          expect(validation.isValid, isTrue);
+          final result = await session.finish(
+            prepared: streamedPrepared,
+            structuralValidation: const ImportValidation(
+              isValid: true,
+              errors: [],
+            ),
+            validation: validation,
+          );
+
+          expect(result.releaseId, 'streamed-release');
+          expect(result.addressObjectCount, 1);
+          final database = GarDatabase.openInDataDirectory(dataDirectory);
+          try {
+            expect(database.addressObjectCount, 1);
+            expect(database.hierarchyCount('administrative'), 1);
+          } finally {
+            database.checkpointAndClose();
+          }
+        } finally {
+          await session.abort();
+        }
+      },
+    );
+
+    test('потоково импортирует ZIP до обработки следующего XML', () async {
+      final archiveDirectory = Directory('${temporaryDirectory.path}/archives');
+      await archiveDirectory.create();
+      final release = FiasRelease(
+        id: 'release-streamed-zip',
+        version: 'v-test',
+        publishedAt: DateTime.utc(2026, 12, 9),
+        downloadUri: Uri.https('fias.nalog.ru', '/test.zip'),
+        isDelta: false,
+      );
+      final package = await _writeGarZip(archiveDirectory);
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        archiveProcessingMode:
+            GarArchiveProcessingMode.deleteXmlAfterEachImport,
+        deleteUnusedArchiveFilesAfterSha: true,
+        downloadAllRegions: false,
+        selectedRegionCodes: const {'01'},
+      );
+      final session = await GarFullReleaseImporter(batchSize: 1).beginStreaming(
+        release: release,
+        archiveSha256: package.sha256,
+        dataDirectory: dataDirectory,
+      );
+      try {
+        final prepared = await processor.prepareStreaming(
+          release,
+          package,
+          onXmlStarted: session.startXml,
+          onXmlRecord: session.importXmlRecord,
+          onXmlCompleted: session.completeXml,
+        );
+        final structuralValidation = await processor.validate(prepared);
+        expect(structuralValidation.isValid, isTrue);
+        expect(
+          Directory(prepared.directoryPath)
+              .listSync(recursive: true)
+              .whereType<File>(),
+          isEmpty,
+        );
+        final validation = await session.validatePackage(prepared);
+        expect(validation.isValid, isTrue);
+        await session.finish(
+          prepared: prepared,
+          structuralValidation: structuralValidation,
+          validation: validation,
+        );
+
+        final archiveEntries = zip.ZipDecoder()
+            .decodeBytes(await File(package.filePath).readAsBytes())
+            .files
+            .map((entry) => entry.name)
+            .toSet();
+        expect(archiveEntries, {'version.txt'});
+        final database = GarDatabase.openInDataDirectory(dataDirectory);
+        try {
+          expect(database.addressObjectCount, 1);
+          expect(database.hierarchyCount('administrative'), 1);
+        } finally {
+          database.checkpointAndClose();
+        }
+      } finally {
+        await session.abort();
+      }
+    });
+
     test('ошибка кандидата не повреждает опубликованную базу', () async {
       final first = await _prepare(stagingDirectory, releaseId: 'release-1');
       await GarFullReleaseImporter().import(
@@ -163,6 +312,59 @@ void main() {
       );
     });
   });
+}
+
+Future<DownloadedPackage> _writeGarZip(Directory directory) async {
+  const addressXml =
+      '<ADDRESSOBJECTS><OBJECT ID="1" OBJECTID="123" '
+      'OBJECTGUID="113c6db9-cb8e-4707-bc75-323360207e30" '
+      'NAME="Test" TYPENAME="city" LEVEL="4" OPERTYPEID="1" CHANGEID="10" '
+      'UPDATEDATE="2022-02-16" STARTDATE="2022-02-16" '
+      'ENDDATE="2079-01-01" ISACTUAL="1" ISACTIVE="1"/></ADDRESSOBJECTS>';
+  const hierarchyXml =
+      '<ITEMS><ITEM ID="2" OBJECTID="123" PARENTOBJID="0" CHANGEID="10" '
+      'ISACTIVE="1" UPDATEDATE="2022-02-16" STARTDATE="2022-02-16" '
+      'ENDDATE="2079-01-01" PATH="1/2"/></ITEMS>';
+  final entries = <String, String>{
+    '01/AS_ADDR_OBJ.xml': addressXml,
+    '01/AS_ADM.HIERARCHY.xml': hierarchyXml,
+    'version.txt': '2026.12.09\nv.238\n',
+    'readme.txt': 'not required',
+  };
+  final archive = zip.Archive();
+  for (final entry in entries.entries) {
+    final content = utf8.encode(entry.value);
+    archive.addFile(zip.ArchiveFile(entry.key, content.length, content));
+  }
+  final bytes = zip.ZipEncoder().encode(archive);
+  final file = File('${directory.path}/streamed.zip');
+  await file.writeAsBytes(bytes);
+  return DownloadedPackage(
+    filePath: file.path,
+    byteLength: bytes.length,
+    sha256: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<PreparedImport> _streamingXml(
+  PreparedImport prepared,
+  String xmlPath,
+) async {
+  final sourceFile = File('${prepared.directoryPath}/$xmlPath');
+  return PreparedImport(
+    directoryPath: prepared.directoryPath,
+    release: prepared.release,
+    rowCounts: {xmlPath: prepared.rowCounts[xmlPath]!},
+    recordFiles: {xmlPath: ''},
+    recordFileSha256: {xmlPath: ''},
+    rootElementNames: {xmlPath: prepared.rootElementNames[xmlPath]!},
+    recordElementNames: {xmlPath: prepared.recordElementNames[xmlPath]!},
+    sourceFileByteSizes: {xmlPath: await sourceFile.length()},
+    sourceFileSha256: {
+      xmlPath: (await sha256.bind(sourceFile.openRead()).first).toString(),
+    },
+    archiveSha256: prepared.archiveSha256,
+  );
 }
 
 Future<PreparedImport> _prepare(

@@ -67,16 +67,21 @@ class FiasPackageProcessingException implements Exception {
   String toString() => message;
 }
 
-/// Распаковка ZIP и потоковая проверка XML в изолированном staging-каталоге.
-/// Процессор не подключается к БД и не изменяет таблицы Medialog.
-class FiasZipPackageProcessor implements FiasPackageProcessor {
+/// Обрабатывает один XML-элемент ZIP за раз.
+///
+/// Потоковый вызов передаёт записи импортёру немедленно; обычный `prepare`
+/// сохраняет JSONL для существующих сценариев подготовки без базы данных.
+/// Сам процессор не открывает SQLite.
+class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
   FiasZipPackageProcessor({
     required this.stagingDirectory,
     this.maxEntries = 100000,
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
     this.onProgress,
     this.isCancelled,
-    this.archiveProcessingMode = GarArchiveProcessingMode.skipWithoutRepacking,
+    this.archiveProcessingMode =
+        GarArchiveProcessingMode.deleteArchiveAfterAllImports,
+    this.deleteUnusedArchiveFilesAfterSha = false,
     this.downloadAllRegions = true,
     this.selectedRegionCodes = const {},
   }) {
@@ -91,6 +96,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   final void Function(FiasPackageProgress progress)? onProgress;
   final FiasCancellationCheck? isCancelled;
   final GarArchiveProcessingMode archiveProcessingMode;
+  final bool deleteUnusedArchiveFilesAfterSha;
   final bool downloadAllRegions;
   final Set<String> selectedRegionCodes;
 
@@ -101,7 +107,38 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   Future<PreparedImport> prepare(
     FiasRelease release,
     DownloadedPackage package,
-  ) async {
+  ) => _prepare(release, package);
+
+  @override
+  Future<PreparedImport> prepareStreaming(
+    FiasRelease release,
+    DownloadedPackage package, {
+    required FiasXmlStartedCallback onXmlStarted,
+    required FiasXmlRecordCallback onXmlRecord,
+    required FiasXmlCompletedCallback onXmlCompleted,
+  }) => _prepare(
+    release,
+    package,
+    onXmlStarted: onXmlStarted,
+    onXmlRecord: onXmlRecord,
+    onXmlCompleted: onXmlCompleted,
+  );
+
+  Future<PreparedImport> _prepare(
+    FiasRelease release,
+    DownloadedPackage package, {
+    FiasXmlStartedCallback? onXmlStarted,
+    FiasXmlRecordCallback? onXmlRecord,
+    FiasXmlCompletedCallback? onXmlCompleted,
+  }) async {
+    final streamingImport =
+        onXmlStarted != null && onXmlRecord != null && onXmlCompleted != null;
+    if (!streamingImport &&
+        (onXmlStarted != null ||
+            onXmlRecord != null ||
+            onXmlCompleted != null)) {
+      throw ArgumentError('Для потокового импорта нужны все три обработчика.');
+    }
     _throwIfCancelled();
     var archiveFile = File(package.filePath);
     if (!await archiveFile.exists()) {
@@ -171,13 +208,44 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         'Для обработки по регионам нужно выбрать хотя бы один регион.',
       );
     }
-    final regionEntriesToRemove =
-        archiveProcessingMode == GarArchiveProcessingMode.rewriteAfterEachXml ||
-            (!downloadAllRegions &&
-                archiveProcessingMode !=
-                    GarArchiveProcessingMode.skipWithoutRepacking)
-        ? await _findUnselectedRegionXmlEntries(archiveFile)
-        : <String>{};
+    var archiveWasRewritten = false;
+    if (deleteUnusedArchiveFilesAfterSha) {
+      _report(
+        const FiasPackageProgress(
+          stage: 'Удаление неиспользуемых файлов из ZIP',
+          message: 'После проверки SHA-256 определяется состав ZIP для выбранных регионов.',
+        ),
+      );
+      final entriesToRemove = await _findUnusedArchiveEntries(archiveFile);
+      if (entriesToRemove.isNotEmpty) {
+        await _deleteVerificationMetadata(archiveFile);
+        _report(
+          FiasPackageProgress(
+            stage: 'Удаление неиспользуемых файлов из ZIP',
+            fileCount: entriesToRemove.length,
+            message: 'Удаляется элементов: ${entriesToRemove.length}.',
+          ),
+        );
+        await _rewriteArchiveWithoutEntries(archiveFile, entriesToRemove);
+        archiveWasRewritten = true;
+        _report(
+          FiasPackageProgress(
+            stage: 'Неиспользуемые файлы удалены из ZIP',
+            fileCount: entriesToRemove.length,
+            message:
+                'Удалено элементов: ${entriesToRemove.length}. Обработка XML начнётся далее.',
+          ),
+        );
+        _throwIfCancelled();
+      } else {
+        _report(
+          const FiasPackageProgress(
+            stage: 'Неиспользуемые файлы в ZIP не найдены',
+            message: 'Состав архива уже соответствует выбранным данным.',
+          ),
+        );
+      }
+    }
 
     await stagingDirectory.create(recursive: true);
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
@@ -185,66 +253,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       'release_${safeId}_',
     );
     InputFileStream? input;
-    File? processingArchiveFile;
     String? processedArchivePath;
 
-    Future<void> cleanProcessingArchive() async {
-      final processingFile = processingArchiveFile;
-      if (processingFile != null) {
-        final backupFile = File('${processingFile.path}.rewrite.bak');
-        if (!await processingFile.exists() && await backupFile.exists()) {
-          await backupFile.rename(processingFile.path);
-        }
-        for (final suffix in ['.rewrite.tmp', '.rewrite.bak']) {
-          final artifact = File('${processingFile.path}$suffix');
-          if (await artifact.exists()) await artifact.delete();
-        }
-        if (await processingFile.exists()) await processingFile.delete();
-      }
-      final rewrittenFilePath = processedArchivePath;
-      if (rewrittenFilePath != null) {
-        final rewrittenFile = File(rewrittenFilePath);
-        if (await rewrittenFile.exists()) await rewrittenFile.delete();
-      }
-    }
-
     try {
-      final rewriteAfterEachXml =
-          archiveProcessingMode == GarArchiveProcessingMode.rewriteAfterEachXml;
-      final filterRegionsOnce =
-          archiveProcessingMode ==
-              GarArchiveProcessingMode.filterOnceByRegions &&
-          regionEntriesToRemove.isNotEmpty;
-      if (rewriteAfterEachXml || filterRegionsOnce) {
-        await _deleteVerificationMetadata(archiveFile);
-        final processingPath = '${archiveFile.path}.processing';
-        final processingFile = File(processingPath);
-        if (await processingFile.exists()) {
-          throw FiasPackageProcessingException(
-            'Найден незавершённый временный ZIP: $processingPath. '
-            'Удалите его или повторно скачайте архив.',
-          );
-        }
-        await archiveFile.rename(processingPath);
-        archiveFile = processingFile;
-        processingArchiveFile = processingFile;
-        if (regionEntriesToRemove.isNotEmpty) {
-          _report(
-            FiasPackageProgress(
-              stage: 'Фильтрация ZIP по выбранным регионам',
-              fileCount: regionEntriesToRemove.length,
-              message:
-                  'Удаляются XML-файлы невыбранных регионов: '
-                  '${regionEntriesToRemove.length}.',
-            ),
-          );
-          await _rewriteArchiveWithoutEntries(
-            archiveFile,
-            regionEntriesToRemove,
-          );
-        }
-      }
-
       input = InputFileStream(archiveFile.path);
       _report(
         const FiasPackageProgress(
@@ -275,6 +286,31 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }
 
       final root = p.normalize(p.absolute(workDirectory.path));
+      final preflightPaths = <String>{};
+      for (final entry in archive) {
+        final relativePath = _validateEntryPath(entry.name);
+        final normalizedPath = p.normalize(p.join(root, relativePath));
+        if (!p.isWithin(root, normalizedPath)) {
+          throw FiasPackageProcessingException(
+            'Элемент архива выходит за пределы staging-каталога: ${entry.name}',
+          );
+        }
+        if (!preflightPaths.add(normalizedPath.toLowerCase())) {
+          throw FiasPackageProcessingException(
+            'В архиве обнаружены повторяющиеся пути: ${entry.name}',
+          );
+        }
+        if (entry.isSymbolicLink) {
+          throw FiasPackageProcessingException(
+            'Символические ссылки в архиве запрещены: ${entry.name}',
+          );
+        }
+        if (entry.isFile && (entry.size < 0 || entry.size > maxFileBytes)) {
+          throw FiasPackageProcessingException(
+            'Недопустимый размер файла в архиве: ${entry.name}',
+          );
+        }
+      }
       final seenPaths = <String>{};
       final rowCounts = <String, int>{};
       final recordFiles = <String, String>{};
@@ -442,12 +478,17 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                     )
                     .first)
                 .toString();
+        await onXmlStarted?.call(portablePath);
         final inspection = await _stageXmlFile(
           temporaryFile,
           workDirectory,
           portablePath,
           fileIndex: xmlFiles,
           fileCount: xmlEntryCount,
+          onRecord: onXmlRecord == null
+              ? null
+              : (rowNumber, attributes) =>
+                    onXmlRecord(portablePath, rowNumber, attributes),
         );
         sourceSizes[portablePath] = entry.size;
         sourceHashes[portablePath] = sourceHash;
@@ -457,9 +498,47 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         rootNames[portablePath] = inspection.rootName;
         recordNames[portablePath] = inspection.recordName;
 
+        final xmlPrepared = PreparedImport(
+          directoryPath: workDirectory.path,
+          release: release,
+          rowCounts: {portablePath: inspection.rowCount},
+          recordFiles: {portablePath: inspection.recordRelativePath},
+          recordFileSha256: {portablePath: inspection.recordSha256},
+          rootElementNames: {portablePath: inspection.rootName},
+          recordElementNames: {portablePath: inspection.recordName},
+          sourceFileByteSizes: {portablePath: entry.size},
+          sourceFileSha256: {portablePath: sourceHash},
+          archiveSha256: package.sha256,
+        );
+        if (streamingImport) {
+          _report(
+            FiasPackageProgress(
+              stage: 'Завершение загрузки XML в локальную базу',
+              filePath: portablePath,
+              fileIndex: xmlFiles,
+              fileCount: xmlEntryCount,
+              recordsProcessed: inspection.rowCount,
+              message: 'Файл записывается в кандидатную SQLite-базу.',
+            ),
+          );
+          await onXmlCompleted(xmlPrepared);
+          _report(
+            FiasPackageProgress(
+              stage: 'XML загружен; временный файл удалён',
+              filePath: portablePath,
+              fileIndex: xmlFiles,
+              fileCount: xmlEntryCount,
+              recordsProcessed: inspection.rowCount,
+              message: 'Записей в кандидате: ${inspection.rowCount}.',
+            ),
+          );
+        }
+
         // The extracted XML is no longer needed after it has been parsed.
         if (await temporaryFile.exists()) await temporaryFile.delete();
-        if (rewriteAfterEachXml) {
+        if (streamingImport &&
+            archiveProcessingMode ==
+                GarArchiveProcessingMode.deleteXmlAfterEachImport) {
           _report(
             FiasPackageProgress(
               stage: 'Удаление обработанного XML из ZIP',
@@ -472,7 +551,20 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           );
           input?.closeSync();
           input = null;
+          await _deleteVerificationMetadata(archiveFile);
           await _rewriteArchiveWithoutEntries(archiveFile, {entryName});
+          archiveWasRewritten = true;
+          processedArchivePath = archiveFile.path;
+          _report(
+            FiasPackageProgress(
+              stage: 'Обработанный XML удалён из ZIP',
+              filePath: portablePath,
+              fileIndex: xmlFiles,
+              fileCount: xmlEntryCount,
+              message: 'Элемент удалён после записи в SQLite-кандидат.',
+            ),
+          );
+          _throwIfCancelled();
           input = InputFileStream(archiveFile.path);
           archive = ZipDecoder().decodeStream(input, verify: true);
         }
@@ -496,19 +588,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         );
       }
 
-      if (processingArchiveFile != null) {
-        input?.closeSync();
-        input = null;
-        final prunedArchive = File(
-          p.join(
-            processingArchiveFile.parent.path,
-            '${safeId}_${DateTime.now().microsecondsSinceEpoch}_pruned.zip',
-          ),
-        );
-        await processingArchiveFile.rename(prunedArchive.path);
-        processedArchivePath = prunedArchive.path;
-        processingArchiveFile = null;
-      }
+      if (archiveWasRewritten) processedArchivePath = archiveFile.path;
 
       final inspection = _StagedXmlInspection(
         rowCounts: rowCounts,
@@ -530,6 +610,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         sourceFileByteSizes: inspection.sourceFileByteSizes,
         sourceFileSha256: inspection.sourceFileSha256,
         processedArchivePath: processedArchivePath,
+        recordsImportedIncrementally: streamingImport,
         archiveVersion: archiveVersion,
         archiveSha256: package.sha256,
         manifest: GarPackageManifest.inspect(
@@ -540,29 +621,24 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         ),
       );
     } on FiasPackageProcessingException {
-      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       rethrow;
     } on ArchiveException catch (error) {
-      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'Не удалось проверить или прочитать ZIP-архив: $error',
       );
     } on XmlException catch (error) {
-      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'XML-файл ГАР не прошёл структурную проверку: $error',
       );
     } on FormatException catch (error) {
-      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'Не удалось декодировать XML-файл ГАР как UTF-8: $error',
       );
     } catch (_) {
-      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       rethrow;
     } finally {
@@ -570,30 +646,36 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     }
   }
 
-  Future<Set<String>> _findUnselectedRegionXmlEntries(File archiveFile) async {
+  Future<Set<String>> _findUnusedArchiveEntries(File archiveFile) async {
     final input = InputFileStream(archiveFile.path);
     try {
       final archive = ZipDecoder().decodeStream(input, verify: true);
-      final unselectedEntries = <String>{};
+      if (archive.length > maxEntries) {
+        throw FiasPackageProcessingException(
+          'Количество элементов архива превышает лимит $maxEntries.',
+        );
+      }
+      final unusedEntries = <String>{};
       var selectedXmlCount = 0;
       for (final entry in archive) {
-        if (!entry.isFile ||
-            p.extension(entry.name.replaceAll('\\', '/')).toLowerCase() !=
-                '.xml') {
-          continue;
-        }
-        if (_isUnselectedRegionEntry(entry.name)) {
-          unselectedEntries.add(entry.name);
-        } else {
-          selectedXmlCount++;
+        if (!entry.isFile) continue;
+        final normalizedName = entry.name.replaceAll('\\', '/');
+        if (p.extension(normalizedName).toLowerCase() == '.xml') {
+          if (_isUnselectedRegionEntry(normalizedName)) {
+            unusedEntries.add(entry.name);
+          } else {
+            selectedXmlCount++;
+          }
+        } else if (normalizedName.toLowerCase() != 'version.txt') {
+          unusedEntries.add(entry.name);
         }
       }
       if (selectedXmlCount == 0) {
         throw const FiasPackageProcessingException(
-          'В ZIP нет XML-файлов выбранных регионов.',
+          'В ZIP нет XML-файлов для обработки с текущими настройками регионов.',
         );
       }
-      return unselectedEntries;
+      return unusedEntries;
     } finally {
       input.closeSync();
     }
@@ -621,7 +703,6 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         entriesToRemove.toList(growable: false),
       ),
     );
-    _throwIfCancelled();
   }
 
   Future<void> _deleteVerificationMetadata(File archiveFile) async {
@@ -635,15 +716,23 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     String relativePath, {
     required int fileIndex,
     required int fileCount,
+    Future<void> Function(int rowNumber, Map<String, String> attributes)?
+    onRecord,
   }) async {
-    final recordRelativePath = '$relativePath.records.jsonl';
-    final recordFile = File(p.join(workDirectory.path, recordRelativePath));
-    if (await recordFile.exists()) {
-      throw FiasPackageProcessingException(
-        'Путь для служебного JSONL-файла уже занят: $recordRelativePath',
-      );
+    final recordRelativePath = onRecord == null
+        ? '$relativePath.records.jsonl'
+        : '';
+    final recordFile = onRecord == null
+        ? File(p.join(workDirectory.path, recordRelativePath))
+        : null;
+    if (recordFile != null) {
+      if (await recordFile.exists()) {
+        throw FiasPackageProcessingException(
+          'Путь для служебного JSONL-файла уже занят: $recordRelativePath',
+        );
+      }
+      await recordFile.parent.create(recursive: true);
     }
-    await recordFile.parent.create(recursive: true);
 
     var depth = 0;
     var rootName = '';
@@ -655,7 +744,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     final totalBytes = await xmlFile.length();
     _report(
       FiasPackageProgress(
-        stage: 'Разбор XML и формирование JSONL',
+        stage: onRecord == null
+            ? 'Разбор XML и формирование JSONL'
+            : 'Разбор XML и загрузка в SQLite',
         filePath: relativePath,
         fileIndex: fileIndex,
         fileCount: fileCount,
@@ -666,7 +757,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       ),
     );
     try {
-      sink = recordFile.openWrite();
+      sink = recordFile?.openWrite();
       await for (final batch
           in xmlFile
               .openRead()
@@ -679,7 +770,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                   lastProgressReport = now;
                   _report(
                     FiasPackageProgress(
-                      stage: 'Разбор XML и формирование JSONL',
+                      stage: onRecord == null
+                          ? 'Разбор XML и формирование JSONL'
+                          : 'Разбор XML и загрузка в SQLite',
                       filePath: relativePath,
                       fileIndex: fileIndex,
                       fileCount: fileCount,
@@ -713,12 +806,15 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
                 for (final attribute in event.attributes)
                   attribute.localName: attribute.value,
               };
-              sink.writeln(jsonEncode(attributes));
               recordCount++;
+              sink?.writeln(jsonEncode(attributes));
+              await onRecord?.call(recordCount, attributes);
               if (recordCount % 10000 == 0) {
                 _report(
                   FiasPackageProgress(
-                    stage: 'Разбор XML и формирование JSONL',
+                    stage: onRecord == null
+                        ? 'Разбор XML и формирование JSONL'
+                        : 'Разбор XML и загрузка в SQLite',
                     filePath: relativePath,
                     fileIndex: fileIndex,
                     fileCount: fileCount,
@@ -736,8 +832,8 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
           }
         }
       }
-      await sink.flush();
-      await sink.close();
+      await sink?.flush();
+      await sink?.close();
       sink = null;
     } finally {
       await sink?.close();
@@ -751,7 +847,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     return _SingleXmlInspection(
       rowCount: recordCount,
       recordRelativePath: recordRelativePath,
-      recordSha256: (await sha256.bind(recordFile.openRead()).first).toString(),
+      recordSha256: recordFile == null
+          ? ''
+          : (await sha256.bind(recordFile.openRead()).first).toString(),
       rootName: rootName,
       recordName: recordName,
     );
@@ -788,6 +886,58 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         isValid: false,
         errors: [
           'Набор метаданных подготовленных XML-файлов неполон или изменён.',
+        ],
+      );
+    }
+
+    if (prepared.recordsImportedIncrementally) {
+      final manifest = prepared.manifest;
+      if (manifest == null) {
+        return const ImportValidation(
+          isValid: false,
+          errors: ['Для подготовленного архива отсутствует манифест ГАР.'],
+        );
+      }
+      if (!manifest.isValid) {
+        return ImportValidation(
+          isValid: false,
+          errors: manifest.errors,
+          warnings: manifest.warnings,
+        );
+      }
+      await for (final entity in directory.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        _throwIfCancelled();
+        if (entity is Link) {
+          return const ImportValidation(
+            isValid: false,
+            errors: ['В staging-каталоге обнаружена символическая ссылка.'],
+          );
+        }
+        if (entity is File) {
+          return const ImportValidation(
+            isValid: false,
+            errors: [
+              'В staging остался временный файл после потокового импорта.',
+            ],
+          );
+        }
+      }
+      return ImportValidation(
+        isValid: true,
+        errors: const [],
+        warnings: [
+          if (prepared.archiveVersion == null) 'В корне архива отсутствует version.txt; версия пакета не подтверждена.',
+          if (prepared.archiveVersion != null &&
+              !prepared.archiveVersion!.hasSameDateAs(
+                prepared.release.publishedAt,
+              ))
+            'Дата version.txt (${prepared.archiveVersion!.asOfDate.toIso8601String().substring(0, 10)}) '
+                'не совпадает с датой каталога ФНС '
+                '(${prepared.release.publishedAt.toIso8601String().substring(0, 10)}).',
+          'XML проверялись и загружались по одному файлу в кандидатную SQLite.',
         ],
       );
     }

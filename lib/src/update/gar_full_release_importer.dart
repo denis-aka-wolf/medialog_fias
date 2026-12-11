@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../database/gar_classifier_repository.dart';
 import '../database/gar_database.dart';
+import '../domain/fias_release.dart';
 import 'gar_address_object_record.dart';
 import 'gar_administrative_hierarchy_record.dart';
 import 'gar_municipal_hierarchy_record.dart';
@@ -26,6 +27,92 @@ class GarFullReleaseImporter {
 
   final int batchSize;
   final GarStagingReader _reader;
+
+  Future<GarFullReleaseImportSession> beginStreaming({
+    required FiasRelease release,
+    required String archiveSha256,
+    required Directory dataDirectory,
+    FiasCancellationCheck? isCancelled,
+  }) async {
+    throwIfFiasOperationCancelled(isCancelled);
+    if (release.isDelta) {
+      throw StateError(
+        'Для дельта-выпуска нужен отдельный обработчик операций.',
+      );
+    }
+
+    final classifier = Directory(p.join(dataDirectory.path, 'classifier'));
+    final staging = Directory(p.join(classifier.path, 'staging'));
+    final backups = Directory(p.join(classifier.path, 'backups'));
+    await staging.create(recursive: true);
+    await backups.create(recursive: true);
+
+    final runId = DateTime.now().toUtc().microsecondsSinceEpoch.toString();
+    final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final candidate = File(
+      p.join(staging.path, 'gar_' + safeId + '_' + runId + '.sqlite'),
+    );
+    final validationSession = await GarPackageValidator(
+      isCancelled: isCancelled,
+    ).startStreamingValidation(release: release);
+    GarDatabase? opened;
+    try {
+      final db = GarDatabase.open(candidate.path);
+      opened = db;
+      final startedAt = DateTime.now().toUtc().toIso8601String();
+      db.transaction(() {
+        db.database.execute(
+          '''
+          INSERT INTO gar_releases (
+            release_id, version, published_at, is_delta, status,
+            base_release_id, previous_release_id, archive_sha256, created_at
+          ) VALUES (?, ?, ?, 0, 'staged', ?, NULL, ?, ?)
+          ''',
+          [
+            release.id,
+            release.version,
+            release.publishedAt.toUtc().toIso8601String(),
+            release.id,
+            archiveSha256,
+            startedAt,
+          ],
+        );
+        db.database.execute(
+          '''
+          INSERT INTO gar_import_runs (
+            run_id, release_id, status, started_at, counters_json
+          ) VALUES (?, ?, 'reading', ?, '{}')
+          ''',
+          [runId, release.id, startedAt],
+        );
+      });
+      opened = null;
+      return GarFullReleaseImportSession._(
+        owner: this,
+        release: release,
+        archiveSha256: archiveSha256,
+        candidate: candidate,
+        classifier: classifier,
+        backups: backups,
+        runId: runId,
+        database: db,
+        isCancelled: isCancelled,
+        validationSession: validationSession,
+      );
+    } catch (_) {
+      await validationSession.close();
+      if (opened != null) {
+        try {
+          opened.checkpointAndClose();
+        } catch (_) {
+          opened.close();
+        }
+      }
+      if (await candidate.exists()) await candidate.delete();
+      await _deleteSidecars(candidate.path);
+      rethrow;
+    }
+  }
 
   Future<GarFullReleaseImportResult> import({
     required PreparedImport prepared,
@@ -271,12 +358,14 @@ class GarFullReleaseImporter {
     GarDatabase db,
     Stream<T> records,
     void Function(T) write, {
+    Future<void> Function(T record)? validateRecord,
     FiasCancellationCheck? isCancelled,
   }) async {
     final batch = <T>[];
     var count = 0;
     await for (final record in records) {
       throwIfFiasOperationCancelled(isCancelled);
+      await validateRecord?.call(record);
       batch.add(record);
       if (batch.length >= batchSize) {
         db.transaction(() {
@@ -587,4 +676,408 @@ class GarFullReleaseImportResult {
   final int otherFamilyRecordCount;
   final String? backupPath;
   final List<String> warnings;
+}
+
+class GarFullReleaseImportSession {
+  GarFullReleaseImportSession._({
+    required this._owner,
+    required this.release,
+    required this.archiveSha256,
+    required this.candidate,
+    required this.classifier,
+    required this.backups,
+    required this.runId,
+    required this.database,
+    required this.isCancelled,
+    required this.validationSession,
+  }) : _repository = GarClassifierRepository(database);
+
+  final GarFullReleaseImporter _owner;
+  final FiasRelease release;
+  final String archiveSha256;
+  final File candidate;
+  final Directory classifier;
+  final Directory backups;
+  final String runId;
+  final GarDatabase database;
+  final FiasCancellationCheck? isCancelled;
+  final GarPackageValidationSession validationSession;
+  final GarClassifierRepository _repository;
+  final Set<String> _importedPaths = {};
+  final List<Object> _currentBatch = [];
+  String? _currentXmlPath;
+  GarXmlFamily? _currentXmlFamily;
+  var _currentXmlRowCount = 0;
+  var _currentAddressCount = 0;
+  var _currentAdministrativeCount = 0;
+  var _currentMunicipalCount = 0;
+  var _currentOtherCount = 0;
+  var addressObjectCount = 0;
+  var administrativeHierarchyCount = 0;
+  var municipalHierarchyCount = 0;
+  var otherFamilyRecordCount = 0;
+  var _closed = false;
+  var _published = false;
+  GarPackageValidationReport? _validationReport;
+
+  Future<void> startXml(String relativePath) async {
+    _ensureOpen();
+    throwIfFiasOperationCancelled(isCancelled);
+    if (_currentXmlPath != null) {
+      throw StateError('Предыдущий XML ещё не завершён: $_currentXmlPath');
+    }
+    if (_importedPaths.contains(relativePath)) {
+      throw StateError('XML уже загружен в кандидатную базу: $relativePath');
+    }
+    _currentXmlPath = relativePath;
+    _currentXmlFamily = GarPackageManifest.classifyFileName(
+      p.basename(relativePath),
+    );
+    _currentXmlRowCount = 0;
+    _currentAddressCount = 0;
+    _currentAdministrativeCount = 0;
+    _currentMunicipalCount = 0;
+    _currentOtherCount = 0;
+  }
+
+  Future<void> importXmlRecord(
+    String relativePath,
+    int rowNumber,
+    Map<String, String> attributes,
+  ) async {
+    _ensureOpen();
+    throwIfFiasOperationCancelled(isCancelled);
+    if (_currentXmlPath != relativePath ||
+        rowNumber != _currentXmlRowCount + 1) {
+      throw StateError(
+        'Нарушена последовательность записей XML: $relativePath',
+      );
+    }
+    _currentXmlRowCount = rowNumber;
+    final family = _currentXmlFamily!;
+    switch (family) {
+      case GarXmlFamily.addressObjects:
+        final record = GarAddressObjectRecord.parse(attributes);
+        await validationSession.addAddressObject(record);
+        _currentBatch.add(record);
+        _currentAddressCount++;
+      case GarXmlFamily.administrativeHierarchy:
+        final record = GarAdministrativeHierarchyRecord.parse(attributes);
+        await validationSession.addAdministrativeHierarchy(record);
+        _currentBatch.add(record);
+        _currentAdministrativeCount++;
+      case GarXmlFamily.municipalHierarchy:
+        final record = GarMunicipalHierarchyRecord.parse(attributes);
+        await validationSession.addMunicipalHierarchy(record);
+        _currentBatch.add(record);
+        _currentMunicipalCount++;
+      case GarXmlFamily.unknown:
+      case GarXmlFamily.addressObjectParameters:
+      case GarXmlFamily.objectLevels:
+      case GarXmlFamily.addressObjectTypes:
+      case GarXmlFamily.operationTypes:
+      case GarXmlFamily.parameterTypes:
+      case GarXmlFamily.houseTypes:
+      case GarXmlFamily.additionalHouseTypes:
+      case GarXmlFamily.houses:
+      case GarXmlFamily.houseParameters:
+      case GarXmlFamily.steadTypes:
+      case GarXmlFamily.steads:
+      case GarXmlFamily.steadParameters:
+      case GarXmlFamily.apartmentTypes:
+      case GarXmlFamily.apartments:
+      case GarXmlFamily.apartmentParameters:
+      case GarXmlFamily.roomTypes:
+      case GarXmlFamily.rooms:
+      case GarXmlFamily.roomParameters:
+      case GarXmlFamily.carPlaces:
+      case GarXmlFamily.estateTypes:
+      case GarXmlFamily.addressObjectDivisions:
+      case GarXmlFamily.changeHistory:
+      case GarXmlFamily.normativeDocuments:
+      case GarXmlFamily.normativeDocumentTypes:
+      case GarXmlFamily.normativeDocumentKinds:
+      case GarXmlFamily.reestrObjects:
+      case GarXmlFamily.carPlaceParameters:
+      case GarXmlFamily.deletedRecords:
+    }
+    if (family != GarXmlFamily.addressObjects &&
+        family != GarXmlFamily.administrativeHierarchy &&
+        family != GarXmlFamily.municipalHierarchy) {
+      _currentBatch.add(
+        _RawRecord(rowNumber, {
+          for (final entry in attributes.entries)
+            entry.key.toUpperCase(): entry.value,
+        }),
+      );
+      _currentOtherCount++;
+    }
+    if (_currentBatch.length >= _owner.batchSize) {
+      await _flushCurrentXml();
+    }
+  }
+
+  Future<void> completeXml(PreparedImport preparedXml) async {
+    _ensureOpen();
+    final xmlPath = _currentXmlPath;
+    if (xmlPath == null ||
+        preparedXml.release.id != release.id ||
+        preparedXml.rowCounts.length != 1 ||
+        preparedXml.rowCounts[xmlPath] != _currentXmlRowCount ||
+        !preparedXml.sourceFileByteSizes.containsKey(xmlPath) ||
+        !preparedXml.sourceFileSha256.containsKey(xmlPath)) {
+      throw StateError('Метаданные завершённого XML не совпали с импортом.');
+    }
+    await _flushCurrentXml();
+    await _owner._recordSourceFiles(
+      database,
+      preparedXml,
+      runId,
+      isCancelled: isCancelled,
+    );
+    addressObjectCount += _currentAddressCount;
+    administrativeHierarchyCount += _currentAdministrativeCount;
+    municipalHierarchyCount += _currentMunicipalCount;
+    otherFamilyRecordCount += _currentOtherCount;
+    _importedPaths.add(xmlPath);
+    _currentXmlPath = null;
+    _currentXmlFamily = null;
+  }
+
+  Future<void> _flushCurrentXml() async {
+    if (_currentBatch.isEmpty) return;
+    throwIfFiasOperationCancelled(isCancelled);
+    final xmlPath = _currentXmlPath!;
+    database.transaction(() {
+      for (final item in _currentBatch) {
+        switch (item) {
+          case GarAddressObjectRecord():
+            _repository.upsertAddressObject(item);
+          case GarAdministrativeHierarchyRecord():
+            _repository.upsertAdministrativeHierarchy(item);
+          case GarMunicipalHierarchyRecord():
+            _repository.upsertMunicipalHierarchy(item);
+          case _RawRecord():
+            database.database.execute(
+              '''
+              INSERT INTO gar_family_records (
+                release_id, family, source_path, row_number,
+                record_id, object_id, parent_object_id, attributes_json
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ''',
+              [
+                release.id,
+                _currentXmlFamily!.name,
+                xmlPath,
+                item.rowNumber,
+                item.attributes['ID'],
+                item.attributes['OBJECTID'],
+                item.attributes['PARENTOBJID'],
+                jsonEncode(item.attributes),
+              ],
+            );
+        }
+      }
+    });
+    _currentBatch.clear();
+  }
+
+  Future<GarPackageValidationReport> validatePackage(
+    PreparedImport prepared,
+  ) async {
+    _ensureOpen();
+    if (!prepared.recordsImportedIncrementally) {
+      throw StateError(
+        'Подготовленный выпуск не использовал потоковую загрузку XML.',
+      );
+    }
+    if (_importedPaths.length != prepared.recordFiles.length ||
+        !_importedPaths.containsAll(prepared.recordFiles.keys)) {
+      throw StateError(
+        'Нельзя проверить пакет до загрузки всех XML в кандидатную базу.',
+      );
+    }
+    return _validationReport ??= await validationSession.finish();
+  }
+
+  Future<GarFullReleaseImportResult> finish({
+    required PreparedImport prepared,
+    required ImportValidation structuralValidation,
+    required GarPackageValidationReport validation,
+  }) async {
+    _ensureOpen();
+    try {
+      throwIfFiasOperationCancelled(isCancelled);
+      if (prepared.release.id != release.id) {
+        throw StateError(
+          'Подготовленный выпуск не совпадает с сессией импорта.',
+        );
+      }
+      if (prepared.archiveSha256 != archiveSha256) {
+        throw StateError('Контрольная сумма архива не совпадает с сессией.');
+      }
+      if (!prepared.recordsImportedIncrementally) {
+        throw StateError('Выпуск не был загружен потоково.');
+      }
+      if (!structuralValidation.isValid || !validation.isValid) {
+        throw StateError('Нельзя завершить импорт с ошибками проверки.');
+      }
+      if (!identical(_validationReport, validation)) {
+        throw StateError(
+          'Для завершения требуется отчёт проверки этой потоковой сессии.',
+        );
+      }
+      final manifest = prepared.manifest;
+      if (manifest == null || !manifest.isValid) {
+        throw StateError('Полный выпуск не имеет корректного манифеста.');
+      }
+      if (_importedPaths.length != prepared.recordFiles.length ||
+          !_importedPaths.containsAll(prepared.recordFiles.keys)) {
+        throw StateError(
+          'Не все XML-файлы из ZIP загружены в кандидатную базу.',
+        );
+      }
+
+      final expectedAddress = GarFullReleaseImporter._countFamily(
+        prepared,
+        GarXmlFamily.addressObjects,
+      );
+      final expectedAdministrative = GarFullReleaseImporter._countFamily(
+        prepared,
+        GarXmlFamily.administrativeHierarchy,
+      );
+      final expectedMunicipal = GarFullReleaseImporter._countFamily(
+        prepared,
+        GarXmlFamily.municipalHierarchy,
+      );
+      var expectedOther = 0;
+      for (final entry in prepared.rowCounts.entries) {
+        final family = GarPackageManifest.classifyFileName(
+          p.basename(entry.key),
+        );
+        if (!GarFullReleaseImporter._isCore(family)) {
+          expectedOther += entry.value;
+        }
+      }
+      if (validation.addressObjectCount != expectedAddress ||
+          validation.administrativeHierarchyCount != expectedAdministrative ||
+          validation.municipalHierarchyCount != expectedMunicipal ||
+          addressObjectCount != expectedAddress ||
+          administrativeHierarchyCount != expectedAdministrative ||
+          municipalHierarchyCount != expectedMunicipal ||
+          otherFamilyRecordCount != expectedOther) {
+        throw StateError(
+          'Импортированные записи не совпали с манифестом и отчётом проверки.',
+        );
+      }
+
+      throwIfFiasOperationCancelled(isCancelled);
+      _owner._recordWarnings(
+        database,
+        prepared,
+        structuralValidation,
+        validation,
+        runId,
+      );
+      final integrity = database.verifyIntegrity();
+      if (!integrity.isValid) {
+        throw StateError(
+          'SQLite-кандидат не прошёл проверку целостности: '
+          '${integrity.integrityMessages.join('; ')}; '
+          'FK violations=${integrity.foreignKeyViolations.length}',
+        );
+      }
+
+      final counters = <String, Object?>{
+        'addressObjects': addressObjectCount,
+        'administrativeHierarchy': administrativeHierarchyCount,
+        'municipalHierarchy': municipalHierarchyCount,
+        'otherFamilyRecords': otherFamilyRecordCount,
+      };
+      database.transaction(() {
+        database.database.execute(
+          '''
+          UPDATE gar_import_runs
+          SET status = 'committed', finished_at = ?, counters_json = ?
+          WHERE run_id = ?
+          ''',
+          [
+            DateTime.now().toUtc().toIso8601String(),
+            jsonEncode(counters),
+            runId,
+          ],
+        );
+        database.database.execute(
+          "UPDATE gar_releases SET status = 'applied', applied_at = ? WHERE release_id = ?",
+          [DateTime.now().toUtc().toIso8601String(), release.id],
+        );
+        database.setMetadata('current_release_id', release.id);
+        database.setMetadata('current_release_version', release.version);
+        database.setMetadata(
+          'current_release_published_at',
+          release.publishedAt.toUtc().toIso8601String(),
+        );
+        final archiveVersion = prepared.archiveVersion;
+        if (archiveVersion != null) {
+          database.setMetadata('archive_version_label', archiveVersion.label);
+          database.setMetadata(
+            'archive_version_as_of_date',
+            archiveVersion.asOfDate.toUtc().toIso8601String(),
+          );
+        }
+      });
+
+      throwIfFiasOperationCancelled(isCancelled);
+      database.checkpointAndClose();
+      _closed = true;
+      throwIfFiasOperationCancelled(isCancelled);
+      final backupPath = await GarFullReleaseImporter._publish(
+        candidate,
+        classifier,
+        backups,
+        runId,
+      );
+      _published = true;
+      return GarFullReleaseImportResult(
+        releaseId: release.id,
+        releaseVersion: release.version,
+        runId: runId,
+        addressObjectCount: addressObjectCount,
+        administrativeHierarchyCount: administrativeHierarchyCount,
+        municipalHierarchyCount: municipalHierarchyCount,
+        otherFamilyRecordCount: otherFamilyRecordCount,
+        backupPath: backupPath,
+        warnings: [
+          ...manifest.warnings,
+          ...structuralValidation.warnings,
+          ...validation.warnings,
+          'Дополнительные семейства сохранены без семантической обработки.',
+        ],
+      );
+    } catch (_) {
+      await abort();
+      rethrow;
+    }
+  }
+
+  Future<void> abort() async {
+    if (_published) return;
+    await validationSession.close();
+    if (!_closed) {
+      try {
+        database.checkpointAndClose();
+      } catch (_) {
+        database.close();
+      }
+      _closed = true;
+    }
+    if (await candidate.exists()) await candidate.delete();
+    await GarFullReleaseImporter._deleteSidecars(candidate.path);
+  }
+
+  void _ensureOpen() {
+    if (_closed || _published) {
+      throw StateError('Потоковая сессия импорта уже закрыта.');
+    }
+  }
 }

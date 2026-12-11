@@ -3495,7 +3495,7 @@ class _ApplicationSettingsDialogState
   late bool _useFiac;
   late bool _removeKladr;
   late bool _loadApartments;
-  late bool _deleteArchivesAfterImport;
+  late bool _deleteUnusedArchiveFilesAfterSha;
   late bool _downloadAllRegions;
   late Set<String> _selectedRegionCodes;
   late GarArchiveProcessingMode _archiveProcessingMode;
@@ -3528,7 +3528,8 @@ class _ApplicationSettingsDialogState
     _useFiac = settings.useFiac;
     _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
-    _deleteArchivesAfterImport = settings.deleteArchivesAfterImport;
+    _deleteUnusedArchiveFilesAfterSha =
+        settings.deleteUnusedArchiveFilesAfterSha;
     _downloadAllRegions = settings.downloadAllRegions;
     _selectedRegionCodes = settings.selectedRegionCodes.toSet();
     _archiveProcessingMode = settings.archiveProcessingMode;
@@ -3753,18 +3754,6 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           title: const Text('Загружать квартиры (AS_APARTMENTS)'),
           controlAffinity: ListTileControlAffinity.leading,
         ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _deleteArchivesAfterImport,
-          onChanged: (value) =>
-              setState(() => _deleteArchivesAfterImport = value ?? false),
-          title: const Text('Удалять ZIP-архив после успешной загрузки'),
-          subtitle: const Text(
-            'Архив удаляется только после импорта и проверки SQLite. '
-            'При ошибке ZIP остаётся для повторной попытки.',
-          ),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
         const Text(
           'Параметры резервирования и импорта будут применяться при '
           'реализации соответствующих этапов загрузчика.',
@@ -3828,6 +3817,21 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             });
           },
         ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _deleteUnusedArchiveFilesAfterSha,
+          onChanged: (value) => setState(
+            () => _deleteUnusedArchiveFilesAfterSha = value ?? false,
+          ),
+          title: const Text(
+            'Удалять неиспользуемые файлы сразу после проверки SHA-256',
+          ),
+          subtitle: const Text(
+            'До обработки XML из ZIP удаляются файлы невыбранных регионов и '
+            'другие элементы, не используемые импортом. ZIP переписывается один раз.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
         const SizedBox(height: 16),
         DropdownButtonFormField<GarArchiveProcessingMode>(
           initialValue: _archiveProcessingMode,
@@ -3837,35 +3841,29 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           ),
           items: const [
             DropdownMenuItem(
-              value: GarArchiveProcessingMode.rewriteAfterEachXml,
-              child: Text('Переписывать ZIP после каждого XML (медленно)'),
+              value: GarArchiveProcessingMode.deleteXmlAfterEachImport,
+              child: Text('Удалять XML из ZIP после его импорта (медленно)'),
             ),
             DropdownMenuItem(
-              value: GarArchiveProcessingMode.filterOnceByRegions,
+              value: GarArchiveProcessingMode.deleteArchiveAfterAllImports,
               child: Text(
-                'Отфильтровать ZIP один раз по регионам (рекомендуется)',
+                'Удалить ZIP только после успешного импорта всех XML',
               ),
-            ),
-            DropdownMenuItem(
-              value: GarArchiveProcessingMode.skipWithoutRepacking,
-              child: Text('Не переписывать ZIP; удалить после установки'),
             ),
           ],
           onChanged: (value) => setState(
             () => _archiveProcessingMode =
-                value ?? GarArchiveProcessingMode.filterOnceByRegions,
+                value ?? GarArchiveProcessingMode.deleteArchiveAfterAllImports,
           ),
         ),
         const SizedBox(height: 8),
         Text(switch (_archiveProcessingMode) {
-          GarArchiveProcessingMode.rewriteAfterEachXml =>
-            'Выбранные XML удаляются из проверенного ZIP после обработки каждого файла. '
-                'Это освобождает место постепенно, но многократно переписывает архив; '
-                'может потребоваться свободное место размером с текущий ZIP.',
-          GarArchiveProcessingMode.filterOnceByRegions =>
-            'Неиспользуемые регионы удаляются одной операцией; XML выбранных регионов обрабатываются по одному. '
-                'Для временного файла нужно свободное место размером с ZIP.',
-          GarArchiveProcessingMode.skipWithoutRepacking => 'ZIP остаётся неизменным во время обработки. Неиспользуемые регионы пропускаются, архив удаляется после успешной установки.',
+          GarArchiveProcessingMode.deleteXmlAfterEachImport =>
+            'После записи каждого XML в локальную базу он удаляется из ZIP. '
+                'ZIP переписывается после каждого файла, поэтому этот режим медленнее.',
+          GarArchiveProcessingMode.deleteArchiveAfterAllImports =>
+            'ZIP не меняется во время импорта XML. Он удаляется целиком только '
+                'после успешной обработки всех файлов.',
         }, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
@@ -3940,7 +3938,8 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 useFiac: _useFiac,
                 removeKladr: _removeKladr,
                 loadApartments: _loadApartments,
-                deleteArchivesAfterImport: _deleteArchivesAfterImport,
+                deleteUnusedArchiveFilesAfterSha:
+                    _deleteUnusedArchiveFilesAfterSha,
                 hierarchyKind: _hierarchyKind,
                 backupMode: _backupMode,
                 loggingLevel: _loggingLevel,

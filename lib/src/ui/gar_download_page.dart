@@ -1350,9 +1350,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   );
 }
 
-class _LocalDeltaArchive
-}
-
 class _LocalDeltaArchive {
   const _LocalDeltaArchive({
     required this.releaseId,

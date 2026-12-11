@@ -1618,105 +1618,35 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
   }
 
+
   Widget _localClassifierCard() => Card(
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Локальный классификатор',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Установленная версия: ${_currentReleaseVersion ?? 'не установлена'}',
-          ),
-          if (_currentReleaseId != null) Text('VersionId: $_currentReleaseId'),
-          if (_currentReleasePublishedAt != null)
-            Text(
-              'Дата выпуска: ${_formatDate(DateTime.parse(_currentReleasePublishedAt!))}',
-            ),
-          if (_currentReleaseId == null) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Полная выгрузка не установлена. Для первоначальной установки необходимо скачать и установить один полный выпуск. До этого дельта-обновления недоступны.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-          const Divider(height: 24),
-          Text(
-            _latestRelease == null
-                ? 'Последний выпуск ФНС ещё не проверен.'
-                : 'Доступен выпуск: ${_latestRelease!.version} · VersionId ${_latestRelease!.id}',
-          ),
-          if (_partialFullDownloads.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Divider(),
-            Text(
-              'Сохранённые загрузки и архивы, ожидающие проверки',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            for (final partial in _partialFullDownloads.values) ...[
-              const SizedBox(height: 4),
-              Text('VersionId ${partial.releaseId}'),
-              Text(
-                partial.totalBytes != null &&
-                        partial.receivedBytes >= partial.totalBytes!
-                    ? 'Получено полностью: ${_formatBytes(partial.receivedBytes)}'
-                    : partial.totalBytes == null
-                    ? 'Сохранено: ${_formatBytes(partial.receivedBytes)} · общий размер неизвестен'
-                    : 'Получено: ${_formatBytes(partial.receivedBytes)} из ${_formatBytes(partial.totalBytes!)}'
-                          ' · осталось ${_formatBytes(partial.remainingBytes ?? 0)}',
-              ),
-              Text(
-                partial.totalBytes != null &&
-                        partial.receivedBytes >= partial.totalBytes!
-                    ? 'Полный объём получен. ZIP и SHA-256 будут проверены локально перед установкой.'
-                    : 'Перед сетевой загрузкой приложение проверит, не является ли сохранённый файл уже готовым ZIP. Если он полный, будет использован без скачивания.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+          Row(
+            children: [
+              const Icon(Icons.storage_outlined),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Установленный классификатор', style: Theme.of(context).textTheme.titleMedium)),
+              if (_currentReleaseId != null) const Chip(avatar: Icon(Icons.check_circle, size: 16), label: Text('Активен')),
             ],
-          ],
-          if (_installPhase != null) ...[
-            const SizedBox(height: 8),
-            Text(_installPhase!, style: Theme.of(context).textTheme.bodyMedium),
-          ],
-          if (_installing && _processingProgress != null) ...[
-            const SizedBox(height: 8),
-            _processingProgressCard(_processingProgress!),
-          ],
-          if (_installing) ...[
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _total != null && _total! > 0
-                  ? (_received / _total!).clamp(0.0, 1.0).toDouble()
-                  : null,
+          ),
+          const SizedBox(height: 8),
+          Text(_currentReleaseVersion ?? 'Полная версия ГАР ещё не установлена', style: Theme.of(context).textTheme.titleLarge),
+          if (_currentReleaseId != null) Text('VersionId ' + _currentReleaseId!),
+          if (_currentReleasePublishedAt != null)
+            Text('Дата выпуска: ' + _formatDate(DateTime.parse(_currentReleasePublishedAt!))),
+          if (_currentReleaseId == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Первоначально необходимо скачать и установить полный выпуск. До этого дельта-обновления недоступны.'),
             ),
-            const SizedBox(height: 4),
-            Text(
-              '${(_installPhase ?? '').startsWith('Проверка') ? 'Проверено' : 'Скачано'}: ${_formatBytes(_received)}'
-              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
-              '${_total == null || (_installPhase ?? '').startsWith('Проверка') ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
-            ),
-          ],
-          if (_installing && _downloadControl != null) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: _downloadPaused ? null : _pauseInstallDownload,
-                  icon: const Icon(Icons.pause),
-                  label: const Text('Пауза'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _cancelInstallDownload,
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: const Text('Отменить загрузку'),
-                ),
-              ],
-            ),
+          if (_latestRelease != null) ...[
+            const Divider(height: 22),
+            Text('Последний выпуск ФНС: ' + _latestRelease!.version + ' · VersionId ' + _latestRelease!.id),
+            Text(_hasNewerRelease ? 'Доступна более новая версия.' : 'Установлена актуальная версия.'),
           ],
           const SizedBox(height: 12),
           Wrap(
@@ -1725,53 +1655,26 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             children: [
               FilledButton.icon(
                 onPressed: _busy ? null : _checkCatalog,
-                icon: const Icon(Icons.refresh),
+                icon: _checking
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.cloud_sync_outlined),
                 label: const Text('Проверить обновления'),
               ),
-              FilledButton.tonalIcon(
-                onPressed:
-                    _busy ||
-                        _pendingLocalFullReleaseId != null ||
-                        (!_hasNewerRelease && _partialFullDownloads.isEmpty)
-                    ? null
-                    : _installLatestRelease,
-                icon: const Icon(Icons.download_done),
-                label: Text(
-                  _pendingLocalFullReleaseId != null
-                      ? 'Сначала установите скачанный полный выпуск'
-                      : 'Загрузить и установить',
+              if (_latestRelease != null && _hasNewerRelease)
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _installLatestRelease(),
+                  icon: const Icon(Icons.system_update_alt),
+                  label: const Text('Скачать и установить последнее'),
                 ),
-              ),
             ],
           ),
-          if (_operationLog.isNotEmpty) ...[
-            const Divider(height: 24),
-            Text(
-              'Журнал операции',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 6),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 180),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _operationLog.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  child: SelectableText(
-                    _operationLog[index],
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ),
-            ),
+          if (_message != null) ...[
+            const SizedBox(height: 8),
+            Text(_message!, style: Theme.of(context).textTheme.bodySmall),
+          ],
+          if (_error != null && !_installing && _activeReleaseId == null) ...[
+            const SizedBox(height: 8),
+            SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ],
         ],
       ),

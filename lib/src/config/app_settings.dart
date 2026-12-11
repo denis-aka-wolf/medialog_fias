@@ -1,4 +1,10 @@
 /// Shared settings consumed by both the desktop client and background worker.
+enum GarArchiveProcessingMode {
+  rewriteAfterEachXml,
+  filterOnceByRegions,
+  skipWithoutRepacking,
+}
+
 class AppSettings {
   const AppSettings({
     this.sqlServer = 'localhost',
@@ -25,6 +31,7 @@ class AppSettings {
     this.deleteArchivesAfterImport = false,
     this.downloadAllRegions = true,
     this.selectedRegionCodes = const <String>[],
+    this.archiveProcessingMode = GarArchiveProcessingMode.filterOnceByRegions,
   });
 
   final String sqlServer;
@@ -91,6 +98,9 @@ class AppSettings {
   /// Selected REGIONCODE values when [downloadAllRegions] is false.
   final List<String> selectedRegionCodes;
 
+  /// How the verified full-release ZIP is reduced while importing.
+  final GarArchiveProcessingMode archiveProcessingMode;
+
   bool get isFiacAvailable => useFiac;
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
@@ -125,6 +135,10 @@ class AppSettings {
     selectedRegionCodes: (json['selectedRegionCodes'] as List? ?? const [])
         .whereType<String>()
         .toList(growable: false),
+    archiveProcessingMode: GarArchiveProcessingMode.values.firstWhere(
+      (mode) => mode.name == json['archiveProcessingMode'],
+      orElse: () => GarArchiveProcessingMode.filterOnceByRegions,
+    ),
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -153,6 +167,7 @@ class AppSettings {
     'deleteArchivesAfterImport': deleteArchivesAfterImport,
     'downloadAllRegions': downloadAllRegions,
     'selectedRegionCodes': selectedRegionCodes,
+    'archiveProcessingMode': archiveProcessingMode.name,
   };
 
   AppSettings copyWith({
@@ -180,6 +195,7 @@ class AppSettings {
     bool? deleteArchivesAfterImport,
     bool? downloadAllRegions,
     List<String>? selectedRegionCodes,
+    GarArchiveProcessingMode? archiveProcessingMode,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
@@ -209,5 +225,6 @@ class AppSettings {
         deleteArchivesAfterImport ?? this.deleteArchivesAfterImport,
     downloadAllRegions: downloadAllRegions ?? this.downloadAllRegions,
     selectedRegionCodes: selectedRegionCodes ?? this.selectedRegionCodes,
+    archiveProcessingMode: archiveProcessingMode ?? this.archiveProcessingMode,
   );
 }

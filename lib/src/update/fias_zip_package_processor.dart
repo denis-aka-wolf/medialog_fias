@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart' show XmlException;
 import 'package:xml/xml_events.dart';
 
+import '../config/app_settings.dart';
 import '../domain/fias_release.dart';
 import 'gar_archive_version.dart';
 import 'gar_package_manifest.dart';
@@ -74,6 +76,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
     this.onProgress,
     this.isCancelled,
+    this.archiveProcessingMode = GarArchiveProcessingMode.skipWithoutRepacking,
+    this.downloadAllRegions = true,
+    this.selectedRegionCodes = const {},
   }) {
     if (maxEntries <= 0 || maxFileBytes <= 0) {
       throw ArgumentError('Лимиты архива должны быть больше нуля.');
@@ -85,6 +90,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
   final int maxFileBytes;
   final void Function(FiasPackageProgress progress)? onProgress;
   final FiasCancellationCheck? isCancelled;
+  final GarArchiveProcessingMode archiveProcessingMode;
+  final bool downloadAllRegions;
+  final Set<String> selectedRegionCodes;
 
   void _report(FiasPackageProgress progress) => onProgress?.call(progress);
   void _throwIfCancelled() => throwIfFiasOperationCancelled(isCancelled);
@@ -95,7 +103,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
     DownloadedPackage package,
   ) async {
     _throwIfCancelled();
-    final archiveFile = File(package.filePath);
+    var archiveFile = File(package.filePath);
     if (!await archiveFile.exists()) {
       throw const FiasPackageProcessingException(
         'Файл загруженного архива не найден.',
@@ -158,14 +166,85 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       }
     }
 
+    if (!downloadAllRegions && selectedRegionCodes.isEmpty) {
+      throw const FiasPackageProcessingException(
+        'Для обработки по регионам нужно выбрать хотя бы один регион.',
+      );
+    }
+    final regionEntriesToRemove =
+        archiveProcessingMode == GarArchiveProcessingMode.rewriteAfterEachXml ||
+            (!downloadAllRegions &&
+                archiveProcessingMode !=
+                    GarArchiveProcessingMode.skipWithoutRepacking)
+        ? await _findUnselectedRegionXmlEntries(archiveFile)
+        : <String>{};
+
     await stagingDirectory.create(recursive: true);
     final safeId = release.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
     final workDirectory = await stagingDirectory.createTemp(
       'release_${safeId}_',
     );
     InputFileStream? input;
+    File? processingArchiveFile;
+    String? processedArchivePath;
+
+    Future<void> cleanProcessingArchive() async {
+      final processingFile = processingArchiveFile;
+      if (processingFile != null) {
+        final backupFile = File('${processingFile.path}.rewrite.bak');
+        if (!await processingFile.exists() && await backupFile.exists()) {
+          await backupFile.rename(processingFile.path);
+        }
+        for (final suffix in ['.rewrite.tmp', '.rewrite.bak']) {
+          final artifact = File('${processingFile.path}$suffix');
+          if (await artifact.exists()) await artifact.delete();
+        }
+        if (await processingFile.exists()) await processingFile.delete();
+      }
+      final rewrittenFilePath = processedArchivePath;
+      if (rewrittenFilePath != null) {
+        final rewrittenFile = File(rewrittenFilePath);
+        if (await rewrittenFile.exists()) await rewrittenFile.delete();
+      }
+    }
 
     try {
+      final rewriteAfterEachXml =
+          archiveProcessingMode == GarArchiveProcessingMode.rewriteAfterEachXml;
+      final filterRegionsOnce =
+          archiveProcessingMode ==
+              GarArchiveProcessingMode.filterOnceByRegions &&
+          regionEntriesToRemove.isNotEmpty;
+      if (rewriteAfterEachXml || filterRegionsOnce) {
+        await _deleteVerificationMetadata(archiveFile);
+        final processingPath = '${archiveFile.path}.processing';
+        final processingFile = File(processingPath);
+        if (await processingFile.exists()) {
+          throw FiasPackageProcessingException(
+            'Найден незавершённый временный ZIP: $processingPath. '
+            'Удалите его или повторно скачайте архив.',
+          );
+        }
+        await archiveFile.rename(processingPath);
+        archiveFile = processingFile;
+        processingArchiveFile = processingFile;
+        if (regionEntriesToRemove.isNotEmpty) {
+          _report(
+            FiasPackageProgress(
+              stage: 'Фильтрация ZIP по выбранным регионам',
+              fileCount: regionEntriesToRemove.length,
+              message:
+                  'Удаляются XML-файлы невыбранных регионов: '
+                  '${regionEntriesToRemove.length}.',
+            ),
+          );
+          await _rewriteArchiveWithoutEntries(
+            archiveFile,
+            regionEntriesToRemove,
+          );
+        }
+      }
+
       input = InputFileStream(archiveFile.path);
       _report(
         const FiasPackageProgress(
@@ -176,7 +255,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       await Future<void>.delayed(Duration.zero);
       // decodeStream uses file-backed input. Entry contents are read on demand;
       // only the current XML is written to disk and processed.
-      final archive = ZipDecoder().decodeStream(input, verify: true);
+      var archive = ZipDecoder().decodeStream(input, verify: true);
       _report(
         FiasPackageProgress(
           stage: 'Каталог ZIP прочитан',
@@ -206,13 +285,21 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
       final sourceHashes = <String, String>{};
       GarArchiveVersion? archiveVersion;
       var xmlFiles = 0;
-      final xmlEntryCount = archive.where((entry) {
-        final normalized = entry.name.replaceAll('\\', '/');
-        return p.extension(normalized).toLowerCase() == '.xml';
-      }).length;
+      final archiveEntryNames = archive.map((entry) => entry.name).toList();
+      final xmlEntryCount = archive
+          .where(
+            (entry) =>
+                entry.isFile &&
+                p.extension(entry.name.replaceAll('\\', '/')).toLowerCase() ==
+                    '.xml' &&
+                !_isUnselectedRegionEntry(entry.name),
+          )
+          .length;
 
-      for (final entry in archive) {
+      for (final entryName in archiveEntryNames) {
         _throwIfCancelled();
+        final entry = archive.findFile(entryName);
+        if (entry == null) continue;
         final relativePath = _validateEntryPath(entry.name);
         final normalizedPath = p.normalize(p.join(root, relativePath));
         if (!p.isWithin(root, normalizedPath)) {
@@ -239,6 +326,9 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         final isXml = p.extension(relativePath).toLowerCase() == '.xml';
         final isRootVersion = relativePath.toLowerCase() == 'version.txt';
+        if (isXml && _isUnselectedRegionEntry(relativePath)) {
+          continue;
+        }
         if (!isXml && !isRootVersion) {
           // Other archive members are deliberately not extracted.
           continue;
@@ -369,6 +459,23 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
 
         // The extracted XML is no longer needed after it has been parsed.
         if (await temporaryFile.exists()) await temporaryFile.delete();
+        if (rewriteAfterEachXml) {
+          _report(
+            FiasPackageProgress(
+              stage: 'Удаление обработанного XML из ZIP',
+              filePath: portablePath,
+              fileIndex: xmlFiles,
+              fileCount: xmlEntryCount,
+              message:
+                  'ZIP переписывается без обработанного XML: $portablePath.',
+            ),
+          );
+          input?.closeSync();
+          input = null;
+          await _rewriteArchiveWithoutEntries(archiveFile, {entryName});
+          input = InputFileStream(archiveFile.path);
+          archive = ZipDecoder().decodeStream(input, verify: true);
+        }
         _report(
           FiasPackageProgress(
             stage: 'XML обработан',
@@ -387,6 +494,20 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         throw const FiasPackageProcessingException(
           'В ZIP-архиве не найдены XML-файлы ГАР.',
         );
+      }
+
+      if (processingArchiveFile != null) {
+        input?.closeSync();
+        input = null;
+        final prunedArchive = File(
+          p.join(
+            processingArchiveFile.parent.path,
+            '${safeId}_${DateTime.now().microsecondsSinceEpoch}_pruned.zip',
+          ),
+        );
+        await processingArchiveFile.rename(prunedArchive.path);
+        processedArchivePath = prunedArchive.path;
+        processingArchiveFile = null;
       }
 
       final inspection = _StagedXmlInspection(
@@ -408,6 +529,7 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         recordElementNames: inspection.recordElementNames,
         sourceFileByteSizes: inspection.sourceFileByteSizes,
         sourceFileSha256: inspection.sourceFileSha256,
+        processedArchivePath: processedArchivePath,
         archiveVersion: archiveVersion,
         archiveSha256: package.sha256,
         manifest: GarPackageManifest.inspect(
@@ -418,29 +540,93 @@ class FiasZipPackageProcessor implements FiasPackageProcessor {
         ),
       );
     } on FiasPackageProcessingException {
+      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       rethrow;
     } on ArchiveException catch (error) {
+      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'Не удалось проверить или прочитать ZIP-архив: $error',
       );
     } on XmlException catch (error) {
+      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'XML-файл ГАР не прошёл структурную проверку: $error',
       );
     } on FormatException catch (error) {
+      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       throw FiasPackageProcessingException(
         'Не удалось декодировать XML-файл ГАР как UTF-8: $error',
       );
     } catch (_) {
+      await cleanProcessingArchive();
       await workDirectory.delete(recursive: true);
       rethrow;
     } finally {
       input?.closeSync();
     }
+  }
+
+  Future<Set<String>> _findUnselectedRegionXmlEntries(File archiveFile) async {
+    final input = InputFileStream(archiveFile.path);
+    try {
+      final archive = ZipDecoder().decodeStream(input, verify: true);
+      final unselectedEntries = <String>{};
+      var selectedXmlCount = 0;
+      for (final entry in archive) {
+        if (!entry.isFile ||
+            p.extension(entry.name.replaceAll('\\', '/')).toLowerCase() !=
+                '.xml') {
+          continue;
+        }
+        if (_isUnselectedRegionEntry(entry.name)) {
+          unselectedEntries.add(entry.name);
+        } else {
+          selectedXmlCount++;
+        }
+      }
+      if (selectedXmlCount == 0) {
+        throw const FiasPackageProcessingException(
+          'В ZIP нет XML-файлов выбранных регионов.',
+        );
+      }
+      return unselectedEntries;
+    } finally {
+      input.closeSync();
+    }
+  }
+
+  bool _isUnselectedRegionEntry(String rawPath) {
+    if (downloadAllRegions) return false;
+    final pathSegments = p.posix.split(rawPath.replaceAll('\\', '/'));
+    if (pathSegments.length < 2 ||
+        !RegExp(r'^[0-9]{2}$').hasMatch(pathSegments.first)) {
+      return false;
+    }
+    return !selectedRegionCodes.contains(pathSegments.first);
+  }
+
+  Future<void> _rewriteArchiveWithoutEntries(
+    File archiveFile,
+    Set<String> entriesToRemove,
+  ) async {
+    if (entriesToRemove.isEmpty) return;
+    _throwIfCancelled();
+    await Isolate.run(
+      () => _rewriteZipWithoutEntriesSync(
+        archiveFile.path,
+        entriesToRemove.toList(growable: false),
+      ),
+    );
+    _throwIfCancelled();
+  }
+
+  Future<void> _deleteVerificationMetadata(File archiveFile) async {
+    final metadataFile = File('${archiveFile.path}.verified.json');
+    if (await metadataFile.exists()) await metadataFile.delete();
   }
 
   Future<_SingleXmlInspection> _stageXmlFile(
@@ -762,4 +948,52 @@ class _SingleXmlInspection {
   final String recordSha256;
   final String rootName;
   final String recordName;
+}
+
+void _rewriteZipWithoutEntriesSync(String archivePath, List<String> names) {
+  final archiveFile = File(archivePath);
+  final temporaryFile = File('$archivePath.rewrite.tmp');
+  final backupFile = File('$archivePath.rewrite.bak');
+  if (!archiveFile.existsSync() && backupFile.existsSync()) {
+    backupFile.renameSync(archivePath);
+  } else if (archiveFile.existsSync() && backupFile.existsSync()) {
+    backupFile.deleteSync();
+  }
+  if (temporaryFile.existsSync()) temporaryFile.deleteSync();
+
+  final input = InputFileStream(archivePath);
+  OutputFileStream? output;
+  var inputClosed = false;
+  try {
+    final archive = ZipDecoder().decodeStream(input, verify: true);
+    final namesToRemove = names.toSet();
+    for (final entry in archive.toList(growable: false)) {
+      if (namesToRemove.contains(entry.name)) {
+        archive.removeFile(entry);
+      }
+    }
+
+    output = OutputFileStream(temporaryFile.path);
+    ZipEncoder(streamed: true).encodeStream(archive, output);
+    output.closeSync();
+    output = null;
+    input.closeSync();
+    inputClosed = true;
+
+    archiveFile.renameSync(backupFile.path);
+    try {
+      temporaryFile.renameSync(archivePath);
+    } catch (_) {
+      if (!archiveFile.existsSync() && backupFile.existsSync()) {
+        backupFile.renameSync(archivePath);
+      }
+      rethrow;
+    }
+    backupFile.deleteSync();
+  } catch (_) {
+    output?.closeSync();
+    if (!inputClosed) input.closeSync();
+    if (temporaryFile.existsSync()) temporaryFile.deleteSync();
+    rethrow;
+  }
 }

@@ -371,6 +371,8 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
     String? preparedDirectoryPath;
+    String? preparedArchivePath;
+    late final AppSettings processingSettings;
     var importCompleted = false;
     setState(() {
       _installing = true;
@@ -461,10 +463,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       );
 
       _setInstallPhase('Чтение XML из ZIP по одному');
+      processingSettings = await _settings.load();
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
         isCancelled: () => _operationCancelled,
+        archiveProcessingMode: processingSettings.archiveProcessingMode,
+        downloadAllRegions: processingSettings.downloadAllRegions,
+        selectedRegionCodes: processingSettings.selectedRegionCodes.toSet(),
         onProgress: (progress) {
           if (!mounted) return;
           final previous = _processingProgress;
@@ -484,6 +490,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final prepared = await processor.prepare(fullRelease, package);
       _throwIfOperationCancelled();
       preparedDirectoryPath = prepared.directoryPath;
+      preparedArchivePath = prepared.processedArchivePath;
 
       _setInstallPhase('Структурная проверка XML');
       final structuralValidation = await processor.validate(prepared);
@@ -535,16 +542,27 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         }
       }
       try {
-        final savedSettings = await _settings.load();
-        if (savedSettings.deleteArchivesAfterImport) {
-          final archive = File(package.filePath);
+        final archiveToDelete = File(preparedArchivePath ?? package.filePath);
+        if (processingSettings.deleteArchivesAfterImport ||
+            processingSettings.archiveProcessingMode ==
+                GarArchiveProcessingMode.skipWithoutRepacking) {
+          final archive = archiveToDelete;
           await FiasArchiveDownloader.deleteVerificationMetadata(archive);
           if (await archive.exists()) {
             await archive.delete();
-            _logOperation('ZIP-архив удалён согласно настройке хранения.');
+            _logOperation(
+              processingSettings.archiveProcessingMode ==
+                      GarArchiveProcessingMode.skipWithoutRepacking
+                  ? 'ZIP-архив удалён после установки согласно выбранному режиму.'
+                  : 'ZIP-архив удалён согласно настройке хранения.',
+            );
           }
         } else {
-          _logOperation('ZIP-архив сохранён согласно настройке хранения.');
+          _logOperation(
+            preparedArchivePath == null
+                ? 'ZIP-архив сохранён согласно настройке хранения.'
+                : 'Сохранён отфильтрованный ZIP: $preparedArchivePath.',
+          );
         }
       } catch (cleanupError) {
         _logOperation(
@@ -608,8 +626,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         });
       }
     } finally {
-      // If preparation succeeded but a later validation/import step failed,
-      // discard derived staging data. The original ZIP remains available for retry.
       if (!importCompleted && preparedDirectoryPath != null) {
         final preparedDirectory = Directory(preparedDirectoryPath);
         if (await preparedDirectory.exists()) {
@@ -618,6 +634,24 @@ class _GarDownloadPageState extends State<GarDownloadPage>
           } catch (cleanupError) {
             _logOperation(
               'Не удалось очистить временные данные: $cleanupError',
+            );
+          }
+        }
+      }
+      if (!importCompleted && preparedArchivePath != null) {
+        final processedArchive = File(preparedArchivePath);
+        if (await processedArchive.exists()) {
+          try {
+            await FiasArchiveDownloader.deleteVerificationMetadata(
+              processedArchive,
+            );
+            await processedArchive.delete();
+            _logOperation(
+              'Изменённый рабочий ZIP удалён; для повтора потребуется исходный архив.',
+            );
+          } catch (cleanupError) {
+            _logOperation(
+              'Не удалось удалить изменённый рабочий ZIP: $cleanupError',
             );
           }
         }
@@ -1050,9 +1084,12 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       });
 
       final staging = Directory(p.join(root, 'delta_staging'));
+      final settings = await _settings.load();
       final processor = FiasZipPackageProcessor(
         stagingDirectory: staging,
         isCancelled: () => _operationCancelled,
+        downloadAllRegions: settings.downloadAllRegions,
+        selectedRegionCodes: settings.selectedRegionCodes.toSet(),
       );
       final prepared = await processor.prepare(deltaRelease, package);
       _throwIfOperationCancelled();

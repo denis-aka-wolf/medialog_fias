@@ -29,6 +29,10 @@ void main() {
     expect(settings.deleteArchivesAfterImport, isFalse);
     expect(settings.downloadAllRegions, isTrue);
     expect(settings.selectedRegionCodes, isEmpty);
+    expect(
+      settings.archiveProcessingMode,
+      GarArchiveProcessingMode.filterOnceByRegions,
+    );
     expect(await service.hasSavedSettings, isFalse);
   });
 
@@ -62,6 +66,7 @@ void main() {
         deleteArchivesAfterImport: true,
         downloadAllRegions: false,
         selectedRegionCodes: ['77', '50'],
+        archiveProcessingMode: GarArchiveProcessingMode.rewriteAfterEachXml,
       );
 
       await service.save(settings);
@@ -86,6 +91,10 @@ void main() {
       expect(loaded.deleteArchivesAfterImport, isTrue);
       expect(loaded.downloadAllRegions, isFalse);
       expect(loaded.selectedRegionCodes, ['77', '50']);
+      expect(
+        loaded.archiveProcessingMode,
+        GarArchiveProcessingMode.rewriteAfterEachXml,
+      );
 
       final rawJson = await File(
         '${directory.path}/${AppSettingsService.settingsFileName}',

@@ -3498,6 +3498,7 @@ class _ApplicationSettingsDialogState
   late bool _deleteArchivesAfterImport;
   late bool _downloadAllRegions;
   late Set<String> _selectedRegionCodes;
+  late GarArchiveProcessingMode _archiveProcessingMode;
   late String _hierarchyKind;
   late String _backupMode;
   late String _loggingLevel;
@@ -3530,6 +3531,7 @@ class _ApplicationSettingsDialogState
     _deleteArchivesAfterImport = settings.deleteArchivesAfterImport;
     _downloadAllRegions = settings.downloadAllRegions;
     _selectedRegionCodes = settings.selectedRegionCodes.toSet();
+    _archiveProcessingMode = settings.archiveProcessingMode;
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
@@ -3826,6 +3828,45 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             });
           },
         ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<GarArchiveProcessingMode>(
+          initialValue: _archiveProcessingMode,
+          decoration: const InputDecoration(
+            labelText: 'Очистка ZIP при обработке',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: GarArchiveProcessingMode.rewriteAfterEachXml,
+              child: Text('Переписывать ZIP после каждого XML (медленно)'),
+            ),
+            DropdownMenuItem(
+              value: GarArchiveProcessingMode.filterOnceByRegions,
+              child: Text(
+                'Отфильтровать ZIP один раз по регионам (рекомендуется)',
+              ),
+            ),
+            DropdownMenuItem(
+              value: GarArchiveProcessingMode.skipWithoutRepacking,
+              child: Text('Не переписывать ZIP; удалить после установки'),
+            ),
+          ],
+          onChanged: (value) => setState(
+            () => _archiveProcessingMode =
+                value ?? GarArchiveProcessingMode.filterOnceByRegions,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(switch (_archiveProcessingMode) {
+          GarArchiveProcessingMode.rewriteAfterEachXml =>
+            'Выбранные XML удаляются из проверенного ZIP после обработки каждого файла. '
+                'Это освобождает место постепенно, но многократно переписывает архив; '
+                'может потребоваться свободное место размером с текущий ZIP.',
+          GarArchiveProcessingMode.filterOnceByRegions =>
+            'Неиспользуемые регионы удаляются одной операцией; XML выбранных регионов обрабатываются по одному. '
+                'Для временного файла нужно свободное место размером с ZIP.',
+          GarArchiveProcessingMode.skipWithoutRepacking => 'ZIP остаётся неизменным во время обработки. Неиспользуемые регионы пропускаются, архив удаляется после успешной установки.',
+        }, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
   );
@@ -3905,6 +3946,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 loggingLevel: _loggingLevel,
                 downloadAllRegions: _downloadAllRegions,
                 selectedRegionCodes: _selectedRegionCodes.toList()..sort(),
+                archiveProcessingMode: _archiveProcessingMode,
               ),
             );
           } catch (error) {

@@ -176,6 +176,103 @@ void main() {
       );
     });
 
+    test('применяет все стратегии очистки ZIP и выбор регионов', () async {
+      const regionFiles = {
+        '01/AS_ADDR_OBJ.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="101"/></ADDRESSOBJECTS>',
+        '01/AS_ADM.HIERARCHY.xml':
+            '<ITEMS><ITEM OBJECTID="101" PARENTOBJID="0"/></ITEMS>',
+        '02/AS_ADDR_OBJ.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="201"/></ADDRESSOBJECTS>',
+        '02/AS_ADM.HIERARCHY.xml':
+            '<ITEMS><ITEM OBJECTID="201" PARENTOBJID="0"/></ITEMS>',
+        'version.txt': '2026.12.04\nv.238\n',
+      };
+
+      for (final mode in GarArchiveProcessingMode.values) {
+        final package = await _writeZip(
+          archiveDirectory,
+          '${mode.name}.zip',
+          regionFiles,
+        );
+        final processor = FiasZipPackageProcessor(
+          stagingDirectory: stagingDirectory,
+          archiveProcessingMode: mode,
+          downloadAllRegions: false,
+          selectedRegionCodes: const {'01'},
+        );
+
+        final prepared = await processor.prepare(release, package);
+        final retainedArchive = File(
+          prepared.processedArchivePath ?? package.filePath,
+        );
+        final archiveEntries = zip.ZipDecoder()
+            .decodeBytes(await retainedArchive.readAsBytes())
+            .files
+            .map((entry) => entry.name)
+            .toSet();
+
+        expect(prepared.rowCounts.keys, {
+          '01/AS_ADDR_OBJ.xml',
+          '01/AS_ADM.HIERARCHY.xml',
+        });
+        expect(prepared.archiveSha256, package.sha256);
+        final remainingXmlEntries = archiveEntries
+            .where((path) => path.toLowerCase().endsWith('.xml'))
+            .toSet();
+        if (mode == GarArchiveProcessingMode.rewriteAfterEachXml) {
+          expect(remainingXmlEntries, isEmpty);
+          expect(
+            archiveEntries.where((path) => path.startsWith('02/')),
+            isEmpty,
+          );
+        } else if (mode == GarArchiveProcessingMode.filterOnceByRegions) {
+          expect(remainingXmlEntries, {
+            '01/AS_ADDR_OBJ.xml',
+            '01/AS_ADM.HIERARCHY.xml',
+          });
+          expect(
+            archiveEntries.where((path) => path.startsWith('02/')),
+            isEmpty,
+          );
+        } else {
+          expect(
+            remainingXmlEntries,
+            containsAll([
+              '01/AS_ADDR_OBJ.xml',
+              '01/AS_ADM.HIERARCHY.xml',
+              '02/AS_ADDR_OBJ.xml',
+              '02/AS_ADM.HIERARCHY.xml',
+            ]),
+          );
+        }
+        expect(
+          prepared.processedArchivePath == null,
+          mode == GarArchiveProcessingMode.skipWithoutRepacking,
+        );
+      }
+    });
+
+    test('сохраняет ZIP, если в нём нет XML выбранных регионов', () async {
+      final package = await _writeZip(archiveDirectory, 'other_region.zip', {
+        '02/AS_ADDR_OBJ.xml':
+            '<ADDRESSOBJECTS><OBJECT OBJECTID="201"/></ADDRESSOBJECTS>',
+      });
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        archiveProcessingMode: GarArchiveProcessingMode.filterOnceByRegions,
+        downloadAllRegions: false,
+        selectedRegionCodes: const {'01'},
+      );
+
+      await expectLater(
+        processor.prepare(release, package),
+        throwsA(isA<FiasPackageProcessingException>()),
+      );
+
+      expect(await File(package.filePath).exists(), isTrue);
+    });
+
     test('отклоняет полный пакет без обеих поддерживаемых иерархий', () async {
       final package = await _writeZip(
         archiveDirectory,

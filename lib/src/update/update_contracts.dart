@@ -48,6 +48,7 @@ class PreparedImport {
     this.recordElementNames = const {},
     this.sourceFileByteSizes = const {},
     this.sourceFileSha256 = const {},
+    this.processedArchivePath,
     this.manifest,
     this.archiveVersion,
     this.archiveSha256,
@@ -70,6 +71,9 @@ class PreparedImport {
   /// Размеры и SHA-256 исходных XML внутри ZIP, сохранённые до удаления XML.
   final Map<String, int> sourceFileByteSizes;
   final Map<String, String> sourceFileSha256;
+
+  /// Path to a ZIP rewritten for region selection, when applicable.
+  final String? processedArchivePath;
 
   /// Инвентаризация состава XML-архива и проверки комплектности.
   final GarPackageManifest? manifest;

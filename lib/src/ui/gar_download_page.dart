@@ -1841,6 +1841,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   ],
                 ),
               ),
+            if (!_installing && (_fullDownloading || _downloading || _processing)) ...[
+              const Divider(height: 20),
+              Text(_operationStatus ?? 'Выполняется загрузка и проверка пакета'),
+              LinearProgressIndicator(
+                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+              ),
+              if (_total != null && _total! > 0)
+                Text(_formatBytes(_received) + ' из ' + _formatBytes(_total!), style: Theme.of(context).textTheme.bodySmall),
+              if (_processing) const Text('Архив получен. Выполняется распаковка и проверка содержимого.'),
+            ],
             if (_installing) ...[
               const SizedBox(height: 10),
               LinearProgressIndicator(

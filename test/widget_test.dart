@@ -76,10 +76,21 @@ void main() {
     expect(find.text('Состояние классификатора'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Выпуски ФНС'), findsOneWidget);
-    expect(find.text('Выберите выпуск в списке, чтобы посмотреть архивы и доступные действия.'), findsOneWidget);
-    expect(find.text('Автоматическое обновление', skipOffstage: false), findsNothing);
+    expect(
+      find.text(
+        'Выберите выпуск в списке, чтобы увидеть подробности и действия.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Автоматическое обновление', skipOffstage: false),
+      findsNothing,
+    );
     expect(find.text('Локальное хранилище', skipOffstage: false), findsNothing);
-    expect(find.text('Установленный классификатор', skipOffstage: false), findsNothing);
+    expect(
+      find.text('Установленный классификатор', skipOffstage: false),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 

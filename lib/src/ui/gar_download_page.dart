@@ -1414,8 +1414,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         title: Text(release.version),
         subtitle: Text(
           'VersionId ${release.id} · $date\n'
-          '${downloaded ? 'Дельта скачана: ${_formatBytes(local.bytes)}' : 'Дельта ещё не скачана'}'
-          '${fullDownloaded ? ' · Полный архив: ${_formatBytes(fullLocal.bytes)}' : ''}',
+          'Полный: ${installedAtOrAfter ? 'установлен' : fullDownloaded ? 'скачан · ${_formatBytes(fullLocal.bytes)}' : partialFull != null ? 'загружается частично' : release.fullDownloadUri == null ? 'не опубликован' : 'не скачан'}'
+          ' · Дельта: ${installedAtOrAfter ? 'в установленной версии' : downloaded ? 'скачана · ${_formatBytes(local.bytes)}' : partialDelta != null ? 'загружается частично' : release.deltaDownloadUri == null ? 'не опубликована' : 'не скачана'}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -1840,6 +1840,16 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     if (phase.contains('Логическая проверка')) active = 5;
     if (phase.contains('Создание новой локальной базы')) active = 6;
     if (success) active = 7;
+    if (failure) {
+      for (final line in _operationLog.skip(1)) {
+        if (line.contains('Создание новой локальной базы')) { active = 6; break; }
+        if (line.contains('Логическая проверка')) { active = 5; break; }
+        if (line.contains('Структурная проверка')) { active = 4; break; }
+        if (line.contains('Чтение XML')) { active = 3; break; }
+        if (line.contains('Загрузка')) { active = 2; break; }
+        if (line.contains('Повторная проверка каталога')) { active = 1; break; }
+      }
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

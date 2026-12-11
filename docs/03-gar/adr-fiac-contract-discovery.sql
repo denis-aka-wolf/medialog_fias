@@ -145,3 +145,30 @@ BEGIN
     HAVING COUNT_BIG(*) > 1
     ORDER BY COUNT_BIG(*) DESC, AOID;
 END;
+
+-- 7. Search stored SQL modules for the real ADR key-allocation and write path.
+-- This does not execute modules. Dynamic SQL and application-side code may
+-- not be visible here, so an empty result is not proof that no such path exists.
+SELECT
+    s.name AS schema_name,
+    o.name AS object_name,
+    o.type_desc,
+    m.definition
+FROM sys.sql_modules AS m
+JOIN sys.objects AS o ON o.object_id = m.object_id
+JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+WHERE
+    (
+        m.definition LIKE N'%up_get_id%'
+        OR m.definition LIKE N'%ID_VALUES%'
+    )
+    AND
+    (
+        m.definition LIKE N'%ADR_OBLAST%'
+        OR m.definition LIKE N'%ADR_REGION%'
+        OR m.definition LIKE N'%ADR_GOROD%'
+        OR m.definition LIKE N'%ADR_PLAN_ELEMENT%'
+        OR m.definition LIKE N'%ADR_STREET%'
+        OR m.definition LIKE N'%FIAC_ADDROBJ%'
+    )
+ORDER BY s.name, o.name;

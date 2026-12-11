@@ -66,14 +66,15 @@ void main() {
     );
     for (
       var i = 0;
-      i < 100 && find.text('Состояние классификатора').evaluate().isEmpty;
+      i < 100 &&
+          find.text('ГАР · Управление обновлениями').evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
     expect(find.text('ГАР · Управление обновлениями'), findsOneWidget);
-    expect(find.text('Состояние классификатора'), findsOneWidget);
+    expect(find.text('Состояние классификатора'), findsNothing);
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Выпуски ФНС'), findsOneWidget);
     expect(

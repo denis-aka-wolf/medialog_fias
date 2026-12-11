@@ -28,51 +28,22 @@ void main() {
     expect(find.text('Загрузка ГАР'), findsOneWidget);
   });
 
-  testWidgets('открывает экран ручной загрузки ГАР', (tester) async {
+  testWidgets('открывает единый центр обновления ГАР', (tester) async {
     await tester.pumpWidget(const MedialogFiasApp());
 
-    await tester.tap(find.text('Загрузка ГАР'));
-    // Экран сканирует локальное хранилище и показывает indeterminate progress.
-    // pumpAndSettle здесь не подходит: анимация индикатора не завершается.
+    await tester.tap(find.text('ГАР'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Данные ГАР'), findsOneWidget);
-    expect(find.text('Локальные данные'), findsOneWidget);
-    expect(find.text('Обновления'), findsOneWidget);
-    expect(find.text('Локальное хранилище'), findsOneWidget);
-
-    await tester.tap(find.text('Обновления'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('Локальный классификатор'), findsOneWidget);
+    expect(find.text('ГАР · Центр обновления'), findsOneWidget);
+    expect(find.text('Установленный классификатор'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
-    expect(find.text('Загрузить и установить'), findsOneWidget);
-    expect(
-      find.textContaining(
-        'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.',
-      ),
-      findsOneWidget,
-    );
-
-    // Планировщик находится ниже карточки локального классификатора.
-    // Прокручиваем список, чтобы лениво построенный заголовок стал доступен.
-    await tester.drag(find.byType(ListView).last, const Offset(0, -650));
-    await tester.pumpAndSettle();
+    expect(find.text('Этапы обновления'), findsOneWidget);
+    expect(find.text('История выпусков ФНС'), findsOneWidget);
     expect(find.text('Автоматическое обновление'), findsOneWidget);
-    await tester.ensureVisible(find.text('Время запуска'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
-      ),
-      findsNWidgets(2),
-    );
-
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
-    await tester.pumpAndSettle();
-    expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
+    expect(find.text('Локальное хранилище'), findsOneWidget);
+    expect(find.text('Локальные данные'), findsNothing);
+    expect(find.text('Обновления'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

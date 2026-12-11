@@ -27,7 +27,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   List<_LocalDeltaArchive> _localArchivesOutsideCatalog = const [];
   final Map<String, int?> _remoteDeltaSizes = {};
   final Map<String, int?> _remoteFullSizes = {};
-  final Map<String, DownloadedPackage> _fullPackages = {};
   String? _activeReleaseId;
   String? _operationStatus;
   DownloadedPackage? _deltaPackage;
@@ -36,8 +35,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   String? _rootDirectory;
   FiasRelease? _latestRelease;
   String? _currentReleaseId;
-  String? _currentReleaseVersion;
-  DateTime? _lastCheckedAt;
   bool _installing = false;
   FiasDownloadControl? _downloadControl;
   bool _downloadPaused = false;
@@ -61,17 +58,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _fullDownloading ||
       _processing ||
       _installing;
-
-  String? get _newestLocalFullReleaseId {
-    if (_localFullArchives.isEmpty) return null;
-    final ids = _localFullArchives.keys
-        .map(BigInt.tryParse)
-        .whereType<BigInt>()
-        .toList();
-    if (ids.isEmpty) return null;
-    ids.sort();
-    return ids.last.toString();
-  }
 
   String? get _pendingLocalFullReleaseId {
     final installed = BigInt.tryParse(_currentReleaseId ?? '');
@@ -122,19 +108,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     return candidates.first.id;
   }
 
-  bool get _hasNewerRelease {
-    final latest = _latestRelease;
-    if (latest == null) return false;
-    if (latest.isDelta && latest.fullDownloadUri == null) return false;
-    final current = _currentReleaseId;
-    if (current == null) return true;
-    final latestId = BigInt.tryParse(latest.id);
-    final currentId = BigInt.tryParse(current);
-    return latestId != null && currentId != null
-        ? latestId > currentId
-        : latest.id != current;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -183,7 +156,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (mounted) {
         setState(() {
           _currentReleaseId = null;
-          _currentReleaseVersion = null;
         });
       }
       return;
@@ -201,9 +173,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (!mounted) return;
       setState(() {
         _currentReleaseId = database.getMetadata('current_release_id');
-        _currentReleaseVersion = database.getMetadata(
-          'current_release_version',
-        );
       });
     } finally {
       database.close();
@@ -291,8 +260,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Установить полный выпуск ГАР?'),
         content: Text(
-          'Будет использован уже скачанный архив выбранного выпуска, если он найден. '
-          'Иначе архив будет загружен из ФНС. Затем проверяются XML и связи, '
+          'Будет использован уже скачанный и проверенный ZIP-архив выбранного выпуска. '
+          'Затем проверяются XML и связи, '
           'создаётся новая локальная SQLite-база, а предыдущая версия '
           'сохраняется в резервной копии. Таблицы ADR/FIAC в SQL Server '
           'Medialog эта операция не изменяет.\n\n'
@@ -809,7 +778,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() {
         _latestRelease = latest;
         _deltaReleases = deltas;
-        _lastCheckedAt = DateTime.now();
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
             : 'Последний выпуск: ${latest.version} (VersionId ${latest.id}). В каталоге найдено выпусков: ${deltas.length}.';
@@ -1034,7 +1002,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       ).download(release.forFullDownload());
       if (!mounted) return;
       setState(() {
-        _fullPackages[release.id] = package;
         _operationStatus = 'Полный архив скачан и проверен по SHA-256';
       });
       await _scanLocalFullArchives(Directory(root));

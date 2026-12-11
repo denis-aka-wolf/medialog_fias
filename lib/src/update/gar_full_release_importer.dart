@@ -30,7 +30,7 @@ class GarFullReleaseImporter {
 
   Future<GarFullReleaseImportSession> beginStreaming({
     required FiasRelease release,
-    required String archiveSha256,
+    required String? archiveSha256,
     required Directory dataDirectory,
     FiasCancellationCheck? isCancelled,
   }) async {
@@ -694,7 +694,7 @@ class GarFullReleaseImportSession {
 
   final GarFullReleaseImporter _owner;
   final FiasRelease release;
-  final String archiveSha256;
+  final String? archiveSha256;
   final File candidate;
   final Directory classifier;
   final Directory backups;

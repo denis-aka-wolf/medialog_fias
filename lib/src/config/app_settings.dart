@@ -38,6 +38,7 @@ class AppSettings {
     this.loggingLevel = 'info',
     this.dataDirectory = '',
     this.loadApartments = true,
+    this.verifyArchiveSha256 = true,
     this.deleteUnusedArchiveFilesAfterSha = true,
     this.downloadAllRegions = true,
     this.selectedRegionCodes = const <String>[],
@@ -100,7 +101,10 @@ class AppSettings {
 
   final bool loadApartments;
 
-  /// Remove ZIP members not used by the selected-region import after SHA-256.
+  /// Verify the downloaded ZIP against its SHA-256 digest.
+  final bool verifyArchiveSha256;
+
+  /// Remove ZIP members not used by the selected-region import before XML import.
   final bool deleteUnusedArchiveFilesAfterSha;
 
   /// Whether the worker should include every GAR region.
@@ -140,6 +144,7 @@ class AppSettings {
     loggingLevel: json['loggingLevel'] as String? ?? 'info',
     dataDirectory: json['dataDirectory'] as String? ?? '',
     loadApartments: json['loadApartments'] as bool? ?? true,
+    verifyArchiveSha256: json['verifyArchiveSha256'] as bool? ?? true,
     deleteUnusedArchiveFilesAfterSha:
         json['deleteUnusedArchiveFilesAfterSha'] as bool? ?? true,
     downloadAllRegions: json['downloadAllRegions'] as bool? ?? true,
@@ -152,7 +157,7 @@ class AppSettings {
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'schemaVersion': 4,
+    'schemaVersion': 5,
     'sqlServer': sqlServer,
     'sqlPort': sqlPort,
     'sqlDatabase': sqlDatabase,
@@ -174,6 +179,7 @@ class AppSettings {
     'loggingLevel': loggingLevel,
     'dataDirectory': dataDirectory,
     'loadApartments': loadApartments,
+    'verifyArchiveSha256': verifyArchiveSha256,
     'deleteUnusedArchiveFilesAfterSha': deleteUnusedArchiveFilesAfterSha,
     'downloadAllRegions': downloadAllRegions,
     'selectedRegionCodes': selectedRegionCodes,
@@ -202,6 +208,7 @@ class AppSettings {
     String? loggingLevel,
     String? dataDirectory,
     bool? loadApartments,
+    bool? verifyArchiveSha256,
     bool? deleteUnusedArchiveFilesAfterSha,
     bool? downloadAllRegions,
     List<String>? selectedRegionCodes,
@@ -231,6 +238,7 @@ class AppSettings {
     loggingLevel: loggingLevel ?? this.loggingLevel,
     dataDirectory: dataDirectory ?? this.dataDirectory,
     loadApartments: loadApartments ?? this.loadApartments,
+    verifyArchiveSha256: verifyArchiveSha256 ?? this.verifyArchiveSha256,
     deleteUnusedArchiveFilesAfterSha:
         deleteUnusedArchiveFilesAfterSha ??
         this.deleteUnusedArchiveFilesAfterSha,

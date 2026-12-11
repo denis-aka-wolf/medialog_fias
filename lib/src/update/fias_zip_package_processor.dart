@@ -79,6 +79,7 @@ class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
     this.maxFileBytes = 4 * 1024 * 1024 * 1024,
     this.onProgress,
     this.isCancelled,
+    this.verifyArchiveSha256 = true,
     this.archiveProcessingMode =
         GarArchiveProcessingMode.deleteArchiveAfterAllImports,
     this.deleteUnusedArchiveFilesAfterSha = false,
@@ -95,6 +96,7 @@ class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
   final int maxFileBytes;
   final void Function(FiasPackageProgress progress)? onProgress;
   final FiasCancellationCheck? isCancelled;
+  final bool verifyArchiveSha256;
   final GarArchiveProcessingMode archiveProcessingMode;
   final bool deleteUnusedArchiveFilesAfterSha;
   final bool downloadAllRegions;
@@ -153,14 +155,17 @@ class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
       );
     }
 
-    final expectedSha256 = package.sha256.trim().toLowerCase();
-    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
+    final expectedSha256 = package.sha256?.trim().toLowerCase();
+    if (verifyArchiveSha256 &&
+        (expectedSha256 == null ||
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256))) {
       throw const FiasPackageProcessingException(
         'Для архива не задана корректная контрольная сумма SHA-256.',
       );
     }
     final currentModifiedAt = (await archiveFile.stat()).modified;
-    if (package.verifiedModifiedAt != currentModifiedAt) {
+    if (verifyArchiveSha256 &&
+        package.verifiedModifiedAt != currentModifiedAt) {
       _report(
         const FiasPackageProgress(
           stage: 'Проверка контрольной суммы ZIP',
@@ -213,7 +218,7 @@ class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
       _report(
         const FiasPackageProgress(
           stage: 'Удаление неиспользуемых файлов из ZIP',
-          message: 'После проверки SHA-256 определяется состав ZIP для выбранных регионов.',
+          message: 'Определяется состав ZIP для выбранных регионов.',
         ),
       );
       final entriesToRemove = await _findUnusedArchiveEntries(archiveFile);
@@ -706,8 +711,10 @@ class FiasZipPackageProcessor implements FiasStreamingPackageProcessor {
   }
 
   Future<void> _deleteVerificationMetadata(File archiveFile) async {
-    final metadataFile = File('${archiveFile.path}.verified.json');
-    if (await metadataFile.exists()) await metadataFile.delete();
+    for (final suffix in ['.verified.json', '.sha-skipped.json']) {
+      final metadataFile = File('${archiveFile.path}$suffix');
+      if (await metadataFile.exists()) await metadataFile.delete();
+    }
   }
 
   Future<_SingleXmlInspection> _stageXmlFile(

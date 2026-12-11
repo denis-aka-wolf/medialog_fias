@@ -28,9 +28,9 @@ class DownloadedPackage {
 
   final String filePath;
   final int byteLength;
-  final String sha256;
+  final String? sha256;
 
-  /// Archive modification time when the downloader last verified its content.
+  /// Archive modification time when the downloader last verified its SHA-256.
   ///
   /// Processors can reuse that verification while the file remains unchanged.
   final DateTime? verifiedModifiedAt;
@@ -85,7 +85,7 @@ class PreparedImport {
   /// Версия, прочитанная из корневого version.txt архива.
   final GarArchiveVersion? archiveVersion;
 
-  /// SHA-256 исходного ZIP-архива, проверенный загрузчиком.
+  /// SHA-256 исходного ZIP-архива, если проверка была включена.
   final String? archiveSha256;
 }
 

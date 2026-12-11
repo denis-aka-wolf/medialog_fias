@@ -157,6 +157,33 @@ void main() {
       );
     });
 
+    test('пропускает повторное чтение ZIP для SHA по настройке', () async {
+      final package = await _writeZip(archiveDirectory, 'sha_skipped.zip', {
+        'AS_ADDR_OBJ.xml':
+            '<ADDRESSOBJECTS><OBJECT AOID="000123"/></ADDRESSOBJECTS>',
+      });
+      final unverifiedPackage = DownloadedPackage(
+        filePath: package.filePath,
+        byteLength: package.byteLength,
+        sha256: null,
+      );
+      final progressEvents = <FiasPackageProgress>[];
+      final processor = FiasZipPackageProcessor(
+        stagingDirectory: stagingDirectory,
+        verifyArchiveSha256: false,
+        onProgress: progressEvents.add,
+      );
+
+      final prepared = await processor.prepare(release, unverifiedPackage);
+
+      expect(prepared.archiveSha256, isNull);
+      expect(
+        progressEvents.map((event) => event.stage),
+        isNot(contains('Проверка контрольной суммы ZIP')),
+      );
+      expect(prepared.sourceFileSha256['AS_ADDR_OBJ.xml'], isNotEmpty);
+    });
+
     test('прерывает подготовку пакета по запросу пользователя', () async {
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,

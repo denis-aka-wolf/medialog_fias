@@ -150,6 +150,7 @@ Future<void> _runOnce() async {
       ),
       timeout: const Duration(hours: 8),
       maxDownloadBytes: 100 * 1024 * 1024 * 1024,
+      verifyArchiveSha256: settings.verifyArchiveSha256,
       progress: (received, total) {
         if (total != null && total > 0) {
           final wholePercent = (received * 100 / total).floor();
@@ -197,12 +198,18 @@ Future<void> _runOnce() async {
     final release = latestRelease.forFullDownload();
     activeLogger.info('Загрузка полного выпуска...');
     final package = await downloader.download(release);
+    if (package.sha256 == null) {
+      activeLogger.warning(
+        'Проверка SHA-256 архива отключена; проверка ZIP/CRC остаётся включена.',
+      );
+    }
 
     final processor = FiasZipPackageProcessor(
       stagingDirectory: Directory(
         '${dataDirectory.path}${Platform.pathSeparator}staging',
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
+      verifyArchiveSha256: settings.verifyArchiveSha256,
       archiveProcessingMode: settings.archiveProcessingMode,
       deleteUnusedArchiveFilesAfterSha:
           settings.deleteUnusedArchiveFilesAfterSha,

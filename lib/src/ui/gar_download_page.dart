@@ -435,6 +435,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       final downloadControl = FiasDownloadControl();
       _downloadControl = downloadControl;
       _downloadPaused = false;
+      processingSettings = await _settings.load();
       _setInstallPhase('Загрузка полного архива ФНС');
       final downloader = FiasArchiveDownloader(
         catalog: catalog,
@@ -442,6 +443,7 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         timeout: const Duration(hours: 8),
         maxDownloadBytes: 100 * 1024 * 1024 * 1024,
         control: downloadControl,
+        verifyArchiveSha256: processingSettings.verifyArchiveSha256,
         status: (phase) {
           if (!mounted) return;
           if (phase == 'Загрузка архива из сети') _downloadPaused = false;
@@ -460,15 +462,16 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _downloadControl = null;
       _downloadPaused = false;
       _logOperation(
-        'Архив загружен: ${_formatBytes(package.byteLength)}, SHA-256 ${package.sha256}.',
+        'Архив загружен: ${_formatBytes(package.byteLength)}; '
+        '${package.sha256 == null ? 'SHA-256 не проверялся.' : 'SHA-256 ${package.sha256}.'}',
       );
 
       _setInstallPhase('Чтение XML из ZIP по одному');
-      processingSettings = await _settings.load();
       final processor = FiasZipPackageProcessor(
         stagingDirectory: Directory(p.join(root.path, 'staging')),
         maxFileBytes: 100 * 1024 * 1024 * 1024,
         isCancelled: () => _operationCancelled,
+        verifyArchiveSha256: processingSettings.verifyArchiveSha256,
         archiveProcessingMode: processingSettings.archiveProcessingMode,
         deleteUnusedArchiveFilesAfterSha:
             processingSettings.deleteUnusedArchiveFilesAfterSha,
@@ -784,7 +787,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         if (separator <= 0 || !fileName.endsWith('.zip')) continue;
         final releaseId = fileName.substring(0, separator);
         final digest = fileName.substring(separator + 1, fileName.length - 4);
-        if (!RegExp(r'^[a-fA-F0-9]{16}$').hasMatch(digest)) continue;
+        if (digest != 'unverified' &&
+            !RegExp(r'^[a-fA-F0-9]{16}$').hasMatch(digest)) {
+          continue;
+        }
         try {
           final stat = await entity.stat();
           archives.putIfAbsent(
@@ -950,12 +956,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     required Directory downloads,
     required int maxBytes,
     required FiasDownloadControl control,
+    required bool verifyArchiveSha256,
   }) => FiasArchiveDownloader(
     catalog: _catalog,
     storageDirectory: downloads,
     maxDownloadBytes: maxBytes,
     timeout: const Duration(minutes: 30),
     control: control,
+    verifyArchiveSha256: verifyArchiveSha256,
     progress: (received, total) {
       if (!mounted) return;
       setState(() {
@@ -1059,12 +1067,14 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     try {
       final downloads = Directory(p.join(root, 'downloads'));
       final deltaRelease = release.forDeltaDownload();
+      final settings = await _settings.load();
       final downloadControl = FiasDownloadControl();
       _downloadControl = downloadControl;
       final package = await _downloader(
         downloads: downloads,
         maxBytes: 20 * 1024 * 1024 * 1024,
         control: downloadControl,
+        verifyArchiveSha256: settings.verifyArchiveSha256,
       ).download(deltaRelease);
       _throwIfOperationCancelled();
       _downloadControl = null;
@@ -1081,10 +1091,10 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       });
 
       final staging = Directory(p.join(root, 'delta_staging'));
-      final settings = await _settings.load();
       final processor = FiasZipPackageProcessor(
         stagingDirectory: staging,
         isCancelled: () => _operationCancelled,
+        verifyArchiveSha256: settings.verifyArchiveSha256,
         downloadAllRegions: settings.downloadAllRegions,
         selectedRegionCodes: settings.selectedRegionCodes.toSet(),
       );
@@ -1246,18 +1256,22 @@ class _GarDownloadPageState extends State<GarDownloadPage>
       _error = null;
     });
     try {
+      final settings = await _settings.load();
       final downloadControl = FiasDownloadControl();
       _downloadControl = downloadControl;
       await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
         control: downloadControl,
+        verifyArchiveSha256: settings.verifyArchiveSha256,
       ).download(release.forFullDownload());
       _throwIfOperationCancelled();
       _downloadControl = null;
       if (!mounted) return;
       setState(() {
-        _operationStatus = 'Полный архив скачан и проверен по SHA-256';
+        _operationStatus = settings.verifyArchiveSha256
+            ? 'Полный архив скачан и проверен по SHA-256'
+            : 'Полный архив скачан; проверка SHA-256 пропущена';
       });
       await _scanLocalFullArchives(Directory(root));
       await _refreshStorage();

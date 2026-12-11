@@ -180,9 +180,15 @@ void main() {
         downloadUri: Uri.https('fias.nalog.ru', '/test.zip'),
         isDelta: false,
       );
-      final package = await _writeGarZip(archiveDirectory);
+      final downloadedPackage = await _writeGarZip(archiveDirectory);
+      final package = DownloadedPackage(
+        filePath: downloadedPackage.filePath,
+        byteLength: downloadedPackage.byteLength,
+        sha256: null,
+      );
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
+        verifyArchiveSha256: false,
         archiveProcessingMode:
             GarArchiveProcessingMode.deleteXmlAfterEachImport,
         deleteUnusedArchiveFilesAfterSha: true,
@@ -204,6 +210,7 @@ void main() {
         );
         final structuralValidation = await processor.validate(prepared);
         expect(structuralValidation.isValid, isTrue);
+        expect(prepared.archiveSha256, isNull);
         expect(
           Directory(prepared.directoryPath)
               .listSync(recursive: true)

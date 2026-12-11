@@ -3495,6 +3495,7 @@ class _ApplicationSettingsDialogState
   late bool _useFiac;
   late bool _removeKladr;
   late bool _loadApartments;
+  late bool _verifyArchiveSha256;
   late bool _deleteUnusedArchiveFilesAfterSha;
   late bool _downloadAllRegions;
   late Set<String> _selectedRegionCodes;
@@ -3528,6 +3529,7 @@ class _ApplicationSettingsDialogState
     _useFiac = settings.useFiac;
     _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
+    _verifyArchiveSha256 = settings.verifyArchiveSha256;
     _deleteUnusedArchiveFilesAfterSha =
         settings.deleteUnusedArchiveFilesAfterSha;
     _downloadAllRegions = settings.downloadAllRegions;
@@ -3819,12 +3821,24 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         ),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
+          value: _verifyArchiveSha256,
+          onChanged: (value) =>
+              setState(() => _verifyArchiveSha256 = value ?? false),
+          title: const Text('Проверять SHA-256 архива после загрузки'),
+          subtitle: const Text(
+            'Если отключить, полный архив не будет перечитан для расчёта SHA-256. '
+            'Проверка ZIP/CRC и проверка XML продолжат выполняться.',
+          ),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
           value: _deleteUnusedArchiveFilesAfterSha,
           onChanged: (value) => setState(
             () => _deleteUnusedArchiveFilesAfterSha = value ?? false,
           ),
           title: const Text(
-            'Удалять неиспользуемые файлы сразу после проверки SHA-256',
+            'Удалять неиспользуемые файлы после проверки архива',
           ),
           subtitle: const Text(
             'До обработки XML из ZIP удаляются файлы невыбранных регионов и '
@@ -3938,6 +3952,7 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 useFiac: _useFiac,
                 removeKladr: _removeKladr,
                 loadApartments: _loadApartments,
+                verifyArchiveSha256: _verifyArchiveSha256,
                 deleteUnusedArchiveFilesAfterSha:
                     _deleteUnusedArchiveFilesAfterSha,
                 hierarchyKind: _hierarchyKind,

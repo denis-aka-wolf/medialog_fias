@@ -26,6 +26,7 @@ void main() {
     expect(settings.sqlServer, 'localhost');
     expect(settings.sqlDatabase, 'Medialog');
     expect(settings.sqlAllowLegacyTlsLogin, isFalse);
+    expect(settings.verifyArchiveSha256, isTrue);
     expect(settings.deleteUnusedArchiveFilesAfterSha, isTrue);
     expect(settings.downloadAllRegions, isTrue);
     expect(settings.selectedRegionCodes, isEmpty);
@@ -75,6 +76,7 @@ void main() {
         sqlAllowLegacyTlsLogin: true,
         schedule: <String, Object?>{'enabled': true, 'hour': 3, 'minute': 45},
         dataDirectory: r'F:\Medialog\FiasData',
+        verifyArchiveSha256: false,
         deleteUnusedArchiveFilesAfterSha: false,
         downloadAllRegions: false,
         selectedRegionCodes: ['77', '50'],
@@ -101,6 +103,7 @@ void main() {
       expect(loaded.sqlAllowLegacyTlsLogin, isTrue);
       expect(loaded.schedule, settings.schedule);
       expect(loaded.dataDirectory, settings.dataDirectory);
+      expect(loaded.verifyArchiveSha256, isFalse);
       expect(loaded.deleteUnusedArchiveFilesAfterSha, isFalse);
       expect(loaded.downloadAllRegions, isFalse);
       expect(loaded.selectedRegionCodes, ['77', '50']);

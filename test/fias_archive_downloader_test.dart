@@ -41,6 +41,7 @@ FiasArchiveDownloader _downloader(
   void Function(int, int?)? progress,
   void Function(String)? status,
   FiasDownloadControl? control,
+  bool verifyArchiveSha256 = true,
 }) => FiasArchiveDownloader(
   catalog: _Catalog(),
   storageDirectory: directory,
@@ -48,6 +49,7 @@ FiasArchiveDownloader _downloader(
   progress: progress,
   status: status,
   control: control,
+  verifyArchiveSha256: verifyArchiveSha256,
   uriValidator: (uri) {
     if (uri.scheme != 'http' || uri.host != '127.0.0.1') {
       throw const FiasArchiveDownloadException('Test URI rejected.');
@@ -483,6 +485,61 @@ void main() {
       expect(
         await File('${directory.path}/wrong-sha-1.zip.part').exists(),
         isFalse,
+      );
+    } finally {
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('пропускает SHA по настройке, сохраняя проверку ZIP и CRC', () async {
+    final directory = await Directory.systemTemp.createTemp('fias_skip_sha_');
+    final bytes = await _zipBytes();
+    var requestCount = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      requestCount++;
+      request.response.contentLength = bytes.length;
+      request.response.add(bytes);
+      await request.response.close();
+    });
+
+    try {
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/skip-sha.zip');
+      final release = _release(
+        id: 'skip-sha-1',
+        uri: uri,
+        delta: false,
+        sha256: List<String>.filled(64, '0').join(),
+      );
+      final phases = <String>[];
+      final downloader = _downloader(
+        directory,
+        status: phases.add,
+        verifyArchiveSha256: false,
+      );
+
+      final package = await downloader.download(release);
+
+      expect(package.sha256, isNull);
+      expect(package.verifiedModifiedAt, isNull);
+      expect(File(package.filePath).existsSync(), isTrue);
+      expect(phases, contains('Проверка SHA-256 пропущена настройкой'));
+      expect(phases, contains('Проверка целостности ZIP и CRC'));
+      expect(phases, isNot(contains('Проверка SHA-256 архива')));
+      expect(requestCount, 1);
+
+      phases.clear();
+      final reusedPackage = await downloader.download(release);
+      expect(reusedPackage.sha256, isNull);
+      expect(requestCount, 1);
+      expect(
+        phases,
+        contains('Используется локальный архив без проверки SHA-256'),
+      );
+      expect(
+        phases,
+        isNot(contains('Проверка SHA-256 ранее скачанного архива')),
       );
     } finally {
       await server.close(force: true);

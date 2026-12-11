@@ -25,7 +25,7 @@ void main() {
     expect(find.text('Отсутствующие связи'), findsOneWidget);
     expect(find.text('Резервные копии'), findsOneWidget);
     expect(find.text('Подготовка ADR'), findsOneWidget);
-    expect(find.text('Загрузка ГАР'), findsOneWidget);
+    expect(find.text('ГАР'), findsOneWidget);
   });
 
   testWidgets('открывает единый центр обновления ГАР', (tester) async {

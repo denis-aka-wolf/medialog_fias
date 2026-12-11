@@ -40,7 +40,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   String? _currentReleaseId;
   String? _currentReleaseVersion;
   String? _currentReleasePublishedAt;
-  String? _selectedReleaseId;
   DateTime? _lastCheckedAt;
   bool _installing = false;
   FiasDownloadControl? _downloadControl;
@@ -789,11 +788,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() {
         _latestRelease = latest;
         _deltaReleases = deltas;
-        _selectedReleaseId = deltas.any((item) => item.id == _selectedReleaseId)
-            ? _selectedReleaseId
-            : deltas.any((item) => item.id == latest?.id)
-            ? latest?.id
-            : (deltas.isEmpty ? null : deltas.first.id);
         _lastCheckedAt = DateTime.now();
         _message = latest == null
             ? 'Последний выпуск в каталоге не найден.'
@@ -1440,11 +1434,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     ),
   );
 
-  Widget _statusText(String text, {bool selected = false}) {
-    return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12, fontWeight: selected ? FontWeight.w600 : FontWeight.normal));
-  }
-
   Widget _archiveCell({
     required _LocalDeltaArchive? archive,
     required bool partial,
@@ -1454,11 +1443,11 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     final status = _archiveStatus(archive: archive, partial: partial, published: published);
     final details = <String>[];
     if (archive != null) {
-      details.add('Локально: \${_formatBytes(archive.bytes)}');
-      details.add('Скачан: \${_formatDate(archive.modified)}');
+      details.add('Локально: ${_formatBytes(archive.bytes)}');
+      details.add('Скачан: ${_formatDate(archive.modified)}');
       details.add(p.basename(archive.file.path));
     } else if (remoteSize != null) {
-      details.add('На сервере: \${_formatBytes(remoteSize)}');
+      details.add('На сервере: ${_formatBytes(remoteSize)}');
     } else if (partial) {
       details.add('Есть незавершённая загрузка');
     } else if (published) {
@@ -1512,8 +1501,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(release.version, style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text('Опубликован: \${_formatDate(release.publishedAt)}', style: textStyle),
-              Text('VersionId: \${release.id}', style: textStyle),
+              Text('Опубликован: ${_formatDate(release.publishedAt)}', style: textStyle),
+              Text('VersionId: ${release.id}', style: textStyle),
               if (installed)
                 const Padding(padding: EdgeInsets.only(top: 4),
                   child: Text('Установленный выпуск', style: TextStyle(fontWeight: FontWeight.w600))),
@@ -1569,7 +1558,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Row(children: [
           Expanded(child: Text('Выпуски ФНС', style: Theme.of(context).textTheme.titleMedium)),
-          Text('\${_deltaReleases.length} выпусков', style: Theme.of(context).textTheme.bodySmall),
+          Text('${_deltaReleases.length} выпусков', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(width: 8),
           FilledButton.tonalIcon(
             onPressed: _busy || _rootDirectory == null ? null : _checkCatalog,
@@ -1601,7 +1590,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         )),
         if (_localArchivesOutsideCatalog.isNotEmpty)
           Padding(padding: const EdgeInsets.all(10), child: Text(
-            'Локальные архивы вне текущего каталога ФНС: \${_localArchivesOutsideCatalog.length}',
+            'Локальные архивы вне текущего каталога ФНС: ${_localArchivesOutsideCatalog.length}',
             style: Theme.of(context).textTheme.bodySmall)),
       ]));
   }

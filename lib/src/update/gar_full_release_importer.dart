@@ -86,8 +86,7 @@ class GarFullReleaseImporter {
           [runId, release.id, startedAt],
         );
       });
-      opened = null;
-      return GarFullReleaseImportSession._(
+      final session = GarFullReleaseImportSession._(
         owner: this,
         release: release,
         archiveSha256: archiveSha256,
@@ -99,6 +98,8 @@ class GarFullReleaseImporter {
         isCancelled: isCancelled,
         validationSession: validationSession,
       );
+      opened = null;
+      return session;
     } catch (_) {
       await validationSession.close();
       if (opened != null) {
@@ -690,7 +691,7 @@ class GarFullReleaseImportSession {
     required this.database,
     required this.isCancelled,
     required this.validationSession,
-  }) : _repository = GarClassifierRepository(database);
+  }) : _importWriter = GarClassifierImportWriter(database);
 
   final GarFullReleaseImporter _owner;
   final FiasRelease release;
@@ -702,7 +703,7 @@ class GarFullReleaseImportSession {
   final GarDatabase database;
   final FiasCancellationCheck? isCancelled;
   final GarPackageValidationSession validationSession;
-  final GarClassifierRepository _repository;
+  final GarClassifierImportWriter _importWriter;
   final Set<String> _importedPaths = {};
   final List<Object> _currentBatch = [];
   String? _currentXmlPath;
@@ -852,29 +853,18 @@ class GarFullReleaseImportSession {
       for (final item in _currentBatch) {
         switch (item) {
           case GarAddressObjectRecord():
-            _repository.upsertAddressObject(item);
+            _importWriter.upsertAddressObject(item);
           case GarAdministrativeHierarchyRecord():
-            _repository.upsertAdministrativeHierarchy(item);
+            _importWriter.upsertAdministrativeHierarchy(item);
           case GarMunicipalHierarchyRecord():
-            _repository.upsertMunicipalHierarchy(item);
+            _importWriter.upsertMunicipalHierarchy(item);
           case _RawRecord():
-            database.database.execute(
-              '''
-              INSERT INTO gar_family_records (
-                release_id, family, source_path, row_number,
-                record_id, object_id, parent_object_id, attributes_json
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-              ''',
-              [
-                release.id,
-                _currentXmlFamily!.name,
-                xmlPath,
-                item.rowNumber,
-                item.attributes['ID'],
-                item.attributes['OBJECTID'],
-                item.attributes['PARENTOBJID'],
-                jsonEncode(item.attributes),
-              ],
+            _importWriter.insertFamilyRecord(
+              releaseId: release.id,
+              family: _currentXmlFamily!.name,
+              sourcePath: xmlPath,
+              rowNumber: item.rowNumber,
+              attributes: item.attributes,
             );
         }
       }
@@ -1028,6 +1018,7 @@ class GarFullReleaseImportSession {
       });
 
       throwIfFiasOperationCancelled(isCancelled);
+      _importWriter.close();
       database.checkpointAndClose();
       _closed = true;
       throwIfFiasOperationCancelled(isCancelled);
@@ -1062,6 +1053,7 @@ class GarFullReleaseImportSession {
 
   Future<void> abort() async {
     if (_published) return;
+    _importWriter.close();
     await validationSession.close();
     if (!_closed) {
       try {

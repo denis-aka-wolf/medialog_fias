@@ -1,20 +1,3 @@
-/// Shared settings consumed by both the desktop client and background worker.
-enum GarArchiveProcessingMode {
-  deleteXmlAfterEachImport,
-  deleteArchiveAfterAllImports,
-}
-
-GarArchiveProcessingMode _archiveProcessingModeFromJson(Object? value) =>
-    switch (value) {
-      'deleteXmlAfterEachImport' || 'rewriteAfterEachXml' =>
-        GarArchiveProcessingMode.deleteXmlAfterEachImport,
-      'deleteArchiveAfterAllImports' ||
-      'filterOnceByRegions' ||
-      'skipWithoutRepacking' =>
-        GarArchiveProcessingMode.deleteArchiveAfterAllImports,
-      _ => GarArchiveProcessingMode.deleteArchiveAfterAllImports,
-    };
-
 class AppSettings {
   const AppSettings({
     this.sqlServer = 'localhost',
@@ -39,11 +22,8 @@ class AppSettings {
     this.dataDirectory = '',
     this.loadApartments = true,
     this.verifyArchiveSha256 = true,
-    this.deleteUnusedArchiveFilesAfterSha = true,
     this.downloadAllRegions = true,
     this.selectedRegionCodes = const <String>[],
-    this.archiveProcessingMode =
-        GarArchiveProcessingMode.deleteArchiveAfterAllImports,
   });
 
   final String sqlServer;
@@ -104,17 +84,11 @@ class AppSettings {
   /// Verify the downloaded ZIP against its SHA-256 digest.
   final bool verifyArchiveSha256;
 
-  /// Remove ZIP members not used by the selected-region import before XML import.
-  final bool deleteUnusedArchiveFilesAfterSha;
-
   /// Whether the worker should include every GAR region.
   final bool downloadAllRegions;
 
   /// Selected REGIONCODE values when [downloadAllRegions] is false.
   final List<String> selectedRegionCodes;
-
-  /// How the verified full-release ZIP is reduced while importing.
-  final GarArchiveProcessingMode archiveProcessingMode;
 
   bool get isFiacAvailable => useFiac;
 
@@ -145,19 +119,14 @@ class AppSettings {
     dataDirectory: json['dataDirectory'] as String? ?? '',
     loadApartments: json['loadApartments'] as bool? ?? true,
     verifyArchiveSha256: json['verifyArchiveSha256'] as bool? ?? true,
-    deleteUnusedArchiveFilesAfterSha:
-        json['deleteUnusedArchiveFilesAfterSha'] as bool? ?? true,
     downloadAllRegions: json['downloadAllRegions'] as bool? ?? true,
     selectedRegionCodes: (json['selectedRegionCodes'] as List? ?? const [])
         .whereType<String>()
         .toList(growable: false),
-    archiveProcessingMode: _archiveProcessingModeFromJson(
-      json['archiveProcessingMode'],
-    ),
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'schemaVersion': 5,
+    'schemaVersion': 6,
     'sqlServer': sqlServer,
     'sqlPort': sqlPort,
     'sqlDatabase': sqlDatabase,
@@ -180,10 +149,8 @@ class AppSettings {
     'dataDirectory': dataDirectory,
     'loadApartments': loadApartments,
     'verifyArchiveSha256': verifyArchiveSha256,
-    'deleteUnusedArchiveFilesAfterSha': deleteUnusedArchiveFilesAfterSha,
     'downloadAllRegions': downloadAllRegions,
     'selectedRegionCodes': selectedRegionCodes,
-    'archiveProcessingMode': archiveProcessingMode.name,
   };
 
   AppSettings copyWith({
@@ -209,10 +176,8 @@ class AppSettings {
     String? dataDirectory,
     bool? loadApartments,
     bool? verifyArchiveSha256,
-    bool? deleteUnusedArchiveFilesAfterSha,
     bool? downloadAllRegions,
     List<String>? selectedRegionCodes,
-    GarArchiveProcessingMode? archiveProcessingMode,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
@@ -239,11 +204,7 @@ class AppSettings {
     dataDirectory: dataDirectory ?? this.dataDirectory,
     loadApartments: loadApartments ?? this.loadApartments,
     verifyArchiveSha256: verifyArchiveSha256 ?? this.verifyArchiveSha256,
-    deleteUnusedArchiveFilesAfterSha:
-        deleteUnusedArchiveFilesAfterSha ??
-        this.deleteUnusedArchiveFilesAfterSha,
     downloadAllRegions: downloadAllRegions ?? this.downloadAllRegions,
     selectedRegionCodes: selectedRegionCodes ?? this.selectedRegionCodes,
-    archiveProcessingMode: archiveProcessingMode ?? this.archiveProcessingMode,
   );
 }

@@ -3,6 +3,9 @@
 /// Идентификаторы остаются строками, чтобы не терять точность и исходное
 /// представление длинных xs:long.
 class GarAdministrativeHierarchyRecord {
+  static final _unsignedIntegerPattern = RegExp(r'^[0-9]+$');
+  static final _datePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
   const GarAdministrativeHierarchyRecord({
     required this.id,
     required this.objectId,
@@ -47,8 +50,6 @@ class GarAdministrativeHierarchyRecord {
       return value == null || value.isEmpty ? null : value;
     }
 
-    bool isUnsignedInteger(String value) => RegExp(r'^[0-9]+$').hasMatch(value);
-
     final id = requiredValue('ID');
     final objectId = requiredValue('OBJECTID');
     final parentObjectId = optionalValue('PARENTOBJID');
@@ -65,7 +66,7 @@ class GarAdministrativeHierarchyRecord {
       'CHANGEID': changeId,
       'PARENTOBJID': ?parentObjectId,
     }.entries) {
-      if (!isUnsignedInteger(entry.value)) {
+      if (!_unsignedIntegerPattern.hasMatch(entry.value)) {
         throw FormatException(
           'Атрибут ${entry.key} должен содержать неотрицательное целое число.',
         );
@@ -104,7 +105,7 @@ class GarAdministrativeHierarchyRecord {
   }
 
   static bool _isValidDate(String value) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+    final match = _datePattern.firstMatch(value);
     if (match == null) return false;
 
     final year = int.parse(match.group(1)!);

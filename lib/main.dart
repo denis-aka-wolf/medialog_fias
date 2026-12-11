@@ -3496,10 +3496,8 @@ class _ApplicationSettingsDialogState
   late bool _removeKladr;
   late bool _loadApartments;
   late bool _verifyArchiveSha256;
-  late bool _deleteUnusedArchiveFilesAfterSha;
   late bool _downloadAllRegions;
   late Set<String> _selectedRegionCodes;
-  late GarArchiveProcessingMode _archiveProcessingMode;
   late String _hierarchyKind;
   late String _backupMode;
   late String _loggingLevel;
@@ -3530,11 +3528,8 @@ class _ApplicationSettingsDialogState
     _removeKladr = settings.removeKladr;
     _loadApartments = settings.loadApartments;
     _verifyArchiveSha256 = settings.verifyArchiveSha256;
-    _deleteUnusedArchiveFilesAfterSha =
-        settings.deleteUnusedArchiveFilesAfterSha;
     _downloadAllRegions = settings.downloadAllRegions;
     _selectedRegionCodes = settings.selectedRegionCodes.toSet();
-    _archiveProcessingMode = settings.archiveProcessingMode;
     _hierarchyKind = settings.hierarchyKind;
     _backupMode = settings.backupMode;
     _loggingLevel = settings.loggingLevel;
@@ -3831,54 +3826,14 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           ),
           controlAffinity: ListTileControlAffinity.leading,
         ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _deleteUnusedArchiveFilesAfterSha,
-          onChanged: (value) => setState(
-            () => _deleteUnusedArchiveFilesAfterSha = value ?? false,
-          ),
-          title: const Text(
-            'Удалять неиспользуемые файлы после проверки архива',
-          ),
-          subtitle: const Text(
-            'До обработки XML из ZIP удаляются файлы невыбранных регионов и '
-            'другие элементы, не используемые импортом. ZIP переписывается один раз.',
-          ),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<GarArchiveProcessingMode>(
-          initialValue: _archiveProcessingMode,
-          decoration: const InputDecoration(
-            labelText: 'Очистка ZIP при обработке',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: GarArchiveProcessingMode.deleteXmlAfterEachImport,
-              child: Text('Удалять XML из ZIP после его импорта (медленно)'),
-            ),
-            DropdownMenuItem(
-              value: GarArchiveProcessingMode.deleteArchiveAfterAllImports,
-              child: Text(
-                'Удалить ZIP только после успешного импорта всех XML',
-              ),
-            ),
-          ],
-          onChanged: (value) => setState(
-            () => _archiveProcessingMode =
-                value ?? GarArchiveProcessingMode.deleteArchiveAfterAllImports,
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            'ZIP не переписывается во время импорта. XML выбранных регионов '
+            'обрабатываются по одному, а архив удаляется только после успешной '
+            'установки выпуска.',
           ),
         ),
-        const SizedBox(height: 8),
-        Text(switch (_archiveProcessingMode) {
-          GarArchiveProcessingMode.deleteXmlAfterEachImport =>
-            'После записи каждого XML в локальную базу он удаляется из ZIP. '
-                'ZIP переписывается после каждого файла, поэтому этот режим медленнее.',
-          GarArchiveProcessingMode.deleteArchiveAfterAllImports =>
-            'ZIP не меняется во время импорта XML. Он удаляется целиком только '
-                'после успешной обработки всех файлов.',
-        }, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
   );
@@ -3953,14 +3908,11 @@ if (\$dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 removeKladr: _removeKladr,
                 loadApartments: _loadApartments,
                 verifyArchiveSha256: _verifyArchiveSha256,
-                deleteUnusedArchiveFilesAfterSha:
-                    _deleteUnusedArchiveFilesAfterSha,
                 hierarchyKind: _hierarchyKind,
                 backupMode: _backupMode,
                 loggingLevel: _loggingLevel,
                 downloadAllRegions: _downloadAllRegions,
                 selectedRegionCodes: _selectedRegionCodes.toList()..sort(),
-                archiveProcessingMode: _archiveProcessingMode,
               ),
             );
           } catch (error) {

@@ -5,6 +5,13 @@
 class GarAddressObjectRecord {
   GarAddressObjectRecord._(this.attributes);
 
+  static final _unsignedIntegerPattern = RegExp(r'^[0-9]+$');
+  static final _objectGuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+  static final _datePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
   final Map<String, String> attributes;
 
   String get recordId => attributes['ID']!;
@@ -48,8 +55,6 @@ class GarAddressObjectRecord {
       return value;
     }
 
-    bool isUnsignedInteger(String value) => RegExp(r'^[0-9]+$').hasMatch(value);
-
     final recordId = requiredValue('ID');
     final objectId = requiredValue('OBJECTID');
     final objectGuid = requiredValue('OBJECTGUID');
@@ -69,17 +74,14 @@ class GarAddressObjectRecord {
       'OBJECTID': objectId,
       'CHANGEID': changeId,
     }.entries) {
-      if (!isUnsignedInteger(entry.value)) {
+      if (!_unsignedIntegerPattern.hasMatch(entry.value)) {
         throw FormatException(
           'Атрибут ${entry.key} должен содержать неотрицательное целое число.',
         );
       }
     }
 
-    if (!RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-    ).hasMatch(objectGuid)) {
+    if (!_objectGuidPattern.hasMatch(objectGuid)) {
       throw const FormatException('Атрибут OBJECTGUID должен содержать GUID.');
     }
 
@@ -88,12 +90,12 @@ class GarAddressObjectRecord {
         'NAME или TYPENAME превышает ограничение длины XSD.',
       );
     }
-    if (level.length > 10 || !isUnsignedInteger(level)) {
+    if (level.length > 10 || !_unsignedIntegerPattern.hasMatch(level)) {
       throw const FormatException(
         'Атрибут LEVEL должен содержать от 1 до 10 цифр.',
       );
     }
-    if (!isUnsignedInteger(operationTypeId)) {
+    if (!_unsignedIntegerPattern.hasMatch(operationTypeId)) {
       throw const FormatException(
         'Атрибут OPERTYPEID должен содержать целое число.',
       );
@@ -101,7 +103,9 @@ class GarAddressObjectRecord {
 
     for (final field in ['PREVID', 'NEXTID']) {
       final value = attributes[field]?.trim();
-      if (value != null && value.isNotEmpty && !isUnsignedInteger(value)) {
+      if (value != null &&
+          value.isNotEmpty &&
+          !_unsignedIntegerPattern.hasMatch(value)) {
         throw FormatException(
           'Атрибут $field должен содержать неотрицательное целое число.',
         );
@@ -134,7 +138,7 @@ class GarAddressObjectRecord {
   }
 
   static bool _isValidDate(String value) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+    final match = _datePattern.firstMatch(value);
     if (match == null) return false;
 
     final year = int.parse(match.group(1)!);

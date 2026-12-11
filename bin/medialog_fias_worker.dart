@@ -94,7 +94,6 @@ Future<void> _runOnce() async {
   var lockAcquired = false;
   String? preparedDirectoryPath;
   GarFullReleaseImportSession? importSession;
-  var archiveWasModified = false;
   try {
     final settings = await settingsService.load();
     final dataDirectory = await settingsService.dataDirectory;
@@ -210,20 +209,8 @@ Future<void> _runOnce() async {
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
       verifyArchiveSha256: settings.verifyArchiveSha256,
-      archiveProcessingMode: settings.archiveProcessingMode,
-      deleteUnusedArchiveFilesAfterSha:
-          settings.deleteUnusedArchiveFilesAfterSha,
       downloadAllRegions: settings.downloadAllRegions,
       selectedRegionCodes: settings.selectedRegionCodes.toSet(),
-      onProgress: (progress) {
-        final archiveChanged =
-            progress.stage == 'Неиспользуемые файлы удалены из ZIP' ||
-            progress.stage == 'Обработанный XML удалён из ZIP';
-        if (archiveChanged) {
-          archiveWasModified = true;
-          activeLogger.info(progress.message ?? progress.stage);
-        }
-      },
     );
     final importer = GarFullReleaseImporter();
     importSession = await importer.beginStreaming(
@@ -311,11 +298,6 @@ Future<void> _runOnce() async {
       'этим циклом пока не выполняется.',
     );
   } catch (error, stackTrace) {
-    if (archiveWasModified) {
-      logger?.warning(
-        'ZIP уже изменён во время обработки; при повторном запуске архив может потребоваться скачать заново.',
-      );
-    }
     if (logger != null) {
       logger.error('Ошибка цикла обновления ГАР: $error');
       logger.error(stackTrace.toString());

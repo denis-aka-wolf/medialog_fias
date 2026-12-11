@@ -48,7 +48,6 @@ class PreparedImport {
     this.recordElementNames = const {},
     this.sourceFileByteSizes = const {},
     this.sourceFileSha256 = const {},
-    this.processedArchivePath,
     this.recordsImportedIncrementally = false,
     this.manifest,
     this.archiveVersion,
@@ -72,9 +71,6 @@ class PreparedImport {
   /// Размеры и SHA-256 исходных XML внутри ZIP, сохранённые до удаления XML.
   final Map<String, int> sourceFileByteSizes;
   final Map<String, String> sourceFileSha256;
-
-  /// Path to a ZIP rewritten for region selection, when applicable.
-  final String? processedArchivePath;
 
   /// XML members were imported into a candidate SQLite while the ZIP was read.
   final bool recordsImportedIncrementally;

@@ -189,9 +189,6 @@ void main() {
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
         verifyArchiveSha256: false,
-        archiveProcessingMode:
-            GarArchiveProcessingMode.deleteXmlAfterEachImport,
-        deleteUnusedArchiveFilesAfterSha: true,
         downloadAllRegions: false,
         selectedRegionCodes: const {'01'},
       );
@@ -230,7 +227,12 @@ void main() {
             .files
             .map((entry) => entry.name)
             .toSet();
-        expect(archiveEntries, {'version.txt'});
+        expect(archiveEntries, {
+          '01/AS_ADDR_OBJ.xml',
+          '01/AS_ADM.HIERARCHY.xml',
+          'version.txt',
+          'readme.txt',
+        });
         final database = GarDatabase.openInDataDirectory(dataDirectory);
         try {
           expect(database.addressObjectCount, 1);

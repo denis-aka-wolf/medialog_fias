@@ -371,7 +371,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
     RandomAccessFile? lockHandle;
     var lockAcquired = false;
     String? preparedDirectoryPath;
-    var archiveWasModified = false;
     GarFullReleaseImportSession? importSession;
     late final AppSettings processingSettings;
     var importCompleted = false;
@@ -472,16 +471,9 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         maxFileBytes: 100 * 1024 * 1024 * 1024,
         isCancelled: () => _operationCancelled,
         verifyArchiveSha256: processingSettings.verifyArchiveSha256,
-        archiveProcessingMode: processingSettings.archiveProcessingMode,
-        deleteUnusedArchiveFilesAfterSha:
-            processingSettings.deleteUnusedArchiveFilesAfterSha,
         downloadAllRegions: processingSettings.downloadAllRegions,
         selectedRegionCodes: processingSettings.selectedRegionCodes.toSet(),
         onProgress: (progress) {
-          if (progress.stage == 'Неиспользуемые файлы удалены из ZIP' ||
-              progress.stage == 'Обработанный XML удалён из ZIP') {
-            archiveWasModified = true;
-          }
           if (!mounted) return;
           final previous = _processingProgress;
           if (previous?.stage != progress.stage ||
@@ -647,14 +639,6 @@ class _GarDownloadPageState extends State<GarDownloadPage>
         } catch (cleanupError) {
           _logOperation('Не удалось очистить SQLite-кандидат: $cleanupError');
         }
-      }
-      if (!importCompleted && archiveWasModified) {
-        final message =
-            processingSettings.archiveProcessingMode ==
-                GarArchiveProcessingMode.deleteXmlAfterEachImport
-            ? 'ZIP уже частично обработан; для повторной установки потребуется повторно скачать исходный архив.'
-            : 'Из ZIP удалены неиспользуемые файлы; архив не содержит удалённые регионы. Чтобы изменить выбор регионов, скачайте архив заново.';
-        _logOperation(message);
       }
       _downloadControl = null;
       _downloadPaused = false;

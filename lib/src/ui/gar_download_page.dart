@@ -756,7 +756,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _operationStatus = 'Получение списка выпусков ФНС';
       _installPhase = null;
       _processingProgress = null;
-      _error = null;    });
+      _error = null;
+    });
     try {
       final latest = await _catalog.findLatestRelease();
       final history = await _catalog.findReleaseHistory();
@@ -774,7 +775,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       if (!mounted) return;
       setState(() {
         _latestRelease = latest;
-        _deltaReleases = deltas;      });
+        _deltaReleases = deltas;
+      });
       for (final release in deltas) {
         unawaited(_loadRemoteSizes(release));
       }
@@ -918,6 +920,53 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           _processing = false;
         });
         await _scanLocalDeltaArchives(Directory(root));
+      }
+    }
+  }
+
+  Future<void> _deleteDeltaArchive(_LocalDeltaArchive archive) async {
+    final root = _rootDirectory;
+    if (root == null || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить архив дельты?'),
+        content: Text(
+          'Архив выпуска ${archive.releaseId} будет удалён с диска. '
+          'Это действие нельзя отменить.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await archive.file.delete();
+      _logOperation('Удалён архив дельты выпуска ${archive.releaseId}');
+      if (!mounted) return;
+      setState(() {
+        _error = null;
+        _operationStatus = 'Архив дельты ${archive.releaseId} удалён';
+      });
+      await _scanLocalDeltaArchives(Directory(root));
+    } catch (error) {
+      _logOperation(
+        'Не удалось удалить архив дельты ${archive.releaseId}: $error',
+      );
+      if (mounted) {
+        setState(
+          () => _error =
+              'Не удалось удалить архив дельты ${archive.releaseId}: $error',
+        );
       }
     }
   }
@@ -1622,9 +1671,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               Text('Установленный выпуск: VersionId $currentReleaseId'),
             if (latestRelease != null)
               Text('Последний выпуск ФНС: ${latestRelease.version}'),
-            if (_message != null) ...[
+            if (_operationStatus != null) ...[
               const SizedBox(height: 8),
-              Text(_message!),
+              Text(_operationStatus!),
             ],
           ],
         ),

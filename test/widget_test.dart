@@ -66,8 +66,7 @@ void main() {
     );
     for (
       var i = 0;
-      i < 100 &&
-          find.text('ГАР · Управление обновлениями').evaluate().isEmpty;
+      i < 100 && find.text('ГАР · Управление обновлениями').evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(milliseconds: 100));

@@ -88,15 +88,34 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     return pending.last.id;
   }
 
+  String? get _newestCatalogFullReleaseId {
+    final candidates = _deltaReleases
+        .where((release) => release.fullDownloadUri != null)
+        .toList()
+      ..sort((a, b) {
+        final left = BigInt.tryParse(a.id);
+        final right = BigInt.tryParse(b.id);
+        if (left != null && right != null) return right.compareTo(left);
+        return b.publishedAt.compareTo(a.publishedAt);
+      });
+    return candidates.isEmpty ? null : candidates.first.id;
+  }
+
+  String? get _actionableFullReleaseId =>
+      _pendingLocalFullReleaseId ??
+      (_currentReleaseId == null ? _newestCatalogFullReleaseId : null);
+
   String? get _nextDeltaReleaseId {
-    final installed = BigInt.tryParse(_currentReleaseId ?? '');
+    if (_currentReleaseId == null || _pendingLocalFullReleaseId != null) {
+      return null;
+    }
+    final installed = BigInt.tryParse(_currentReleaseId!);
     if (installed == null) return null;
-    final candidates =
-        _deltaReleases.where((release) {
-            final id = BigInt.tryParse(release.id);
-            return id != null && id > installed;
-          }).toList()
-          ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    final candidates = _deltaReleases.where((release) {
+      final id = BigInt.tryParse(release.id);
+      return id != null && id > installed;
+    }).toList()
+      ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
     if (candidates.isEmpty || candidates.first.deltaDownloadUri == null) {
       return null;
     }
@@ -253,6 +272,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       fullRelease = release.forFullDownload();
     } catch (error) {
       setState(() => _error = error.toString());
+      return;
+    }
+
+    if (_localFullArchives[fullRelease.id] == null) {
+      setState(() => _error =
+          'Сначала скачайте полный архив этого выпуска. Установка без локального архива недоступна.');
+      return;
+    }
+    if (fullRelease.id != _actionableFullReleaseId) {
+      setState(() => _error =
+          'Сейчас можно установить только следующий полный выпуск по последовательности обновления.');
       return;
     }
 
@@ -830,11 +860,23 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() => _error = 'Сначала установите полную выгрузку ГАР.');
       return;
     }
+    if (_pendingLocalFullReleaseId != null) {
+      setState(() => _error =
+          'Сначала установите уже скачанный полный выпуск. До этого дельты недоступны.');
+      return;
+    }
+    if (_localDeltaArchives.containsKey(release.id)) {
+      setState(() => _error =
+          'Дельта этого выпуска уже скачана. Следующий выпуск нельзя загружать, пока текущая дельта не будет применена.');
+      return;
+    }
     final history = await _catalog.findReleaseHistory();
-    final nextRelease = history.cast<FiasRelease?>().firstWhere((item) {
-      final id = BigInt.tryParse(item!.id);
+    final following = history.where((item) {
+      final id = BigInt.tryParse(item.id);
       return id != null && id > installedId;
-    }, orElse: () => null);
+    }).toList()
+      ..sort((a, b) => BigInt.parse(a.id).compareTo(BigInt.parse(b.id)));
+    final nextRelease = following.isEmpty ? null : following.first;
     if (nextRelease == null) {
       setState(
         () =>
@@ -942,18 +984,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   Future<void> _downloadFull(FiasRelease release) async {
     final root = _rootDirectory;
     if (root == null || release.fullDownloadUri == null) return;
-    final installed = BigInt.tryParse(_currentReleaseId ?? '');
-    final requested = BigInt.tryParse(release.id);
-    final newestLocal = BigInt.tryParse(_newestLocalFullReleaseId ?? '');
-    if ((installed != null && requested != null && requested <= installed) ||
-        (_pendingLocalFullReleaseId != null &&
-            !_localFullArchives.containsKey(release.id)) ||
-        (newestLocal != null && requested != null && requested < newestLocal)) {
-      setState(
-        () => _error = 'Нельзя скачивать полный выпуск старее уже установленного или сохранённого локального выпуска.',
-      );
+    if (_currentReleaseId != null) {
+      setState(() => _error =
+          'Полная выгрузка нужна только для первичной установки. Для обновления установленного ГАР используйте последовательность дельт.');
       return;
     }
+    if (release.id != _actionableFullReleaseId) {
+      setState(() => _error =
+          'Скачивать можно только самый новый полный выпуск каталога ФНС.');
+      return;
+    }
+    if (_localFullArchives.containsKey(release.id)) return;
     final size = _remoteFullSizes[release.id];
     final confirmed = await showDialog<bool>(
       context: context,

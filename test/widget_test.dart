@@ -41,7 +41,7 @@ void main() {
     expect(mainTabs.tabs, hasLength(6));
   });
 
-  testWidgets('открывает единый центр обновления ГАР', (tester) async {
+  testWidgets('открывает панель управления обновлениями ГАР', (tester) async {
     late final Directory dataDirectory;
     await tester.runAsync(() async {
       dataDirectory = await Directory.systemTemp.createTemp(
@@ -66,27 +66,20 @@ void main() {
     );
     for (
       var i = 0;
-      i < 100 && find.text('Установленный классификатор').evaluate().isEmpty;
+      i < 100 && find.text('Состояние классификатора').evaluate().isEmpty;
       i++
     ) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    Future<void> expectVisibleText(String value) async {
-      final finder = find.text(value);
-      await tester.scrollUntilVisible(finder, 300);
-      expect(finder, findsOneWidget);
-    }
-
-    expect(find.text('ГАР · Центр обновления'), findsOneWidget);
-    expect(find.text('Установленный классификатор'), findsOneWidget);
+    expect(find.text('ГАР · Управление обновлениями'), findsOneWidget);
+    expect(find.text('Состояние классификатора'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
-    expect(find.text('Этапы обновления'), findsOneWidget);
-    await expectVisibleText('История выпусков ФНС');
-    await expectVisibleText('Автоматическое обновление');
-    await expectVisibleText('Локальное хранилище');
-    expect(find.text('Локальные данные', skipOffstage: false), findsNothing);
-    expect(find.text('Обновления', skipOffstage: false), findsNothing);
+    expect(find.text('Выпуски ФНС'), findsOneWidget);
+    expect(find.text('Выберите выпуск в списке, чтобы посмотреть архивы и доступные действия.'), findsOneWidget);
+    expect(find.text('Автоматическое обновление', skipOffstage: false), findsNothing);
+    expect(find.text('Локальное хранилище', skipOffstage: false), findsNothing);
+    expect(find.text('Установленный классификатор', skipOffstage: false), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -44,14 +44,35 @@ void main() {
             '<ITEMS><ITEM OBJECTID="123" PARENTOBJID="0"/></ITEMS>',
         'readme.txt': 'test',
       });
+      final progressEvents = <FiasPackageProgress>[];
       final processor = FiasZipPackageProcessor(
         stagingDirectory: stagingDirectory,
+        onProgress: progressEvents.add,
       );
 
       final prepared = await processor.prepare(release, package);
       final validation = await processor.validate(prepared);
 
       expect(validation.isValid, isTrue);
+      expect(
+        progressEvents.map((event) => event.stage),
+        containsAll([
+          'Проверка контрольной суммы ZIP',
+          'Чтение каталога ZIP',
+          'Извлечение XML из ZIP',
+          'Контрольная сумма извлечённого XML',
+          'Разбор XML и формирование JSONL',
+          'XML обработан',
+        ]),
+      );
+      expect(
+        progressEvents.any(
+          (event) =>
+              event.filePath == 'GAR/AS_ADDR_OBJ.XML' &&
+              event.recordsProcessed == 2,
+        ),
+        isTrue,
+      );
       expect(
         await File('${prepared.directoryPath}/GAR/AS_ADDR_OBJ.XML').exists(),
         isFalse,

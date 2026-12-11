@@ -145,6 +145,35 @@ void main() {
       expect(database.hierarchyCount('municipal'), 1);
     });
 
+    test('возвращает регионы по REGIONCODE из административной иерархии', () {
+      repository.upsertAddressObject(
+        GarAddressObjectRecord.parse({
+          ..._addressAttributes(name: 'Республика Татарстан'),
+          'ID': '101',
+          'OBJECTID': '77',
+          'OBJECTGUID': '213c6db9-cb8e-4707-bc75-323360207e30',
+          'LEVEL': '1',
+        }),
+      );
+      repository.upsertAdministrativeHierarchy(
+        GarAdministrativeHierarchyRecord.parse({
+          'ID': '201',
+          'OBJECTID': '77',
+          'CHANGEID': '10',
+          'ISACTIVE': '1',
+          'UPDATEDATE': '2022-02-16',
+          'STARTDATE': '2022-02-16',
+          'ENDDATE': '2079-01-01',
+          'PATH': '77',
+          'REGIONCODE': '16',
+        }),
+      );
+
+      expect(repository.listRegions(), [
+        const GarRegionInfo(code: '16', name: 'Республика Татарстан'),
+      ]);
+    });
+
     test('откатывает пакетную запись при ошибке', () {
       final valid = GarAddressObjectRecord.parse(
         _addressAttributes(name: 'Один'),

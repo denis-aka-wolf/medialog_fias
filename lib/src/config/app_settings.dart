@@ -23,6 +23,8 @@ class AppSettings {
     this.dataDirectory = '',
     this.loadApartments = true,
     this.deleteArchivesAfterImport = false,
+    this.downloadAllRegions = true,
+    this.selectedRegionCodes = const <String>[],
   });
 
   final String sqlServer;
@@ -83,6 +85,12 @@ class AppSettings {
   /// Delete the downloaded full ZIP only after a successful GAR import.
   final bool deleteArchivesAfterImport;
 
+  /// Whether the worker should include every GAR region.
+  final bool downloadAllRegions;
+
+  /// Selected REGIONCODE values when [downloadAllRegions] is false.
+  final List<String> selectedRegionCodes;
+
   bool get isFiacAvailable => useFiac;
 
   factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
@@ -113,6 +121,10 @@ class AppSettings {
     loadApartments: json['loadApartments'] as bool? ?? true,
     deleteArchivesAfterImport:
         json['deleteArchivesAfterImport'] as bool? ?? false,
+    downloadAllRegions: json['downloadAllRegions'] as bool? ?? true,
+    selectedRegionCodes: (json['selectedRegionCodes'] as List? ?? const [])
+        .whereType<String>()
+        .toList(growable: false),
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -139,6 +151,8 @@ class AppSettings {
     'dataDirectory': dataDirectory,
     'loadApartments': loadApartments,
     'deleteArchivesAfterImport': deleteArchivesAfterImport,
+    'downloadAllRegions': downloadAllRegions,
+    'selectedRegionCodes': selectedRegionCodes,
   };
 
   AppSettings copyWith({
@@ -164,6 +178,8 @@ class AppSettings {
     String? dataDirectory,
     bool? loadApartments,
     bool? deleteArchivesAfterImport,
+    bool? downloadAllRegions,
+    List<String>? selectedRegionCodes,
   }) => AppSettings(
     sqlServer: sqlServer ?? this.sqlServer,
     sqlPort: sqlPort ?? this.sqlPort,
@@ -191,5 +207,7 @@ class AppSettings {
     loadApartments: loadApartments ?? this.loadApartments,
     deleteArchivesAfterImport:
         deleteArchivesAfterImport ?? this.deleteArchivesAfterImport,
+    downloadAllRegions: downloadAllRegions ?? this.downloadAllRegions,
+    selectedRegionCodes: selectedRegionCodes ?? this.selectedRegionCodes,
   );
 }

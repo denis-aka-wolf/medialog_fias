@@ -1,5 +1,6 @@
 export 'src/config/app_settings.dart';
 export 'src/config/app_settings_service.dart';
+export 'src/config/gar_region_catalog.dart';
 
 export 'src/database/gar_database.dart';
 export 'src/database/gar_classifier_repository.dart';

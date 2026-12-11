@@ -1364,260 +1364,214 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     );
   }
 
+
   Widget _deltaReleaseTile(FiasRelease release) {
     final local = _localDeltaArchives[release.id];
     final fullLocal = _localFullArchives[release.id];
     final newestLocalFullId = _newestLocalFullReleaseId;
     final currentId = BigInt.tryParse(_currentReleaseId ?? '');
     final releaseId = BigInt.tryParse(release.id);
-    final installedAtOrAfter =
-        currentId != null && releaseId != null && releaseId <= currentId;
-    final newerFullAlreadyPresent =
-        newestLocalFullId != null &&
-        releaseId != null &&
-        BigInt.parse(newestLocalFullId) > releaseId;
-    final anotherFullAlreadyPresent =
-        _pendingLocalFullReleaseId != null && fullLocal == null;
-    final newerThanInstalled =
-        currentId == null || releaseId == null || releaseId > currentId;
+    final installedAtOrAfter = currentId != null && releaseId != null && releaseId <= currentId;
+    final newerFullAlreadyPresent = newestLocalFullId != null && releaseId != null && BigInt.parse(newestLocalFullId) > releaseId;
+    final anotherFullAlreadyPresent = _pendingLocalFullReleaseId != null && fullLocal == null;
+    final newerThanInstalled = currentId == null || releaseId == null || releaseId > currentId;
     final partialDelta = _partialDeltaDownloads[release.id];
     final partialFull = _partialFullDownloads[release.id];
     final downloaded = local != null && local.bytes > 0;
     final fullDownloaded = fullLocal != null && fullLocal.bytes > 0;
     final active = _activeReleaseId == release.id && _busy;
-    final package = _deltaPackage?.filePath == local?.file.path
-        ? _deltaPackage
-        : null;
+    final package = _deltaPackage?.filePath == local?.file.path ? _deltaPackage : null;
     final fullPackage = _fullPackages[release.id];
     final deltaSize = _remoteDeltaSizes[release.id];
     final fullSize = _remoteFullSizes[release.id];
     final date = _formatDate(release.publishedAt);
     final prepared = _deltaPrepared;
     final validation = _deltaValidation;
+    final fullStatus = installedAtOrAfter
+        ? 'Установлен'
+        : fullDownloaded
+        ? 'ZIP скачан'
+        : partialFull != null
+        ? 'Частично скачан'
+        : release.fullDownloadUri == null
+        ? 'Не опубликован'
+        : 'Не скачан';
+    final deltaStatus = installedAtOrAfter
+        ? 'В установленной версии'
+        : downloaded
+        ? 'ZIP скачан'
+        : partialDelta != null
+        ? 'Частично скачана'
+        : release.deltaDownloadUri == null
+        ? 'Не опубликована'
+        : _currentReleaseId == null
+        ? 'Нужна полная версия'
+        : release.id != _nextDeltaReleaseId
+        ? 'Ожидает предыдущую дельту'
+        : 'Не скачана';
 
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ExpansionTile(
-        key: ValueKey('release-${release.id}'),
-        initiallyExpanded: active,
-        onExpansionChanged: (expanded) {
-          if (expanded && !_remoteDeltaSizes.containsKey(release.id)) {
-            _loadRemoteSizes(release);
-          }
-        },
-        leading: Icon(
-          downloaded ? Icons.check_circle : Icons.cloud_download_outlined,
-          color: downloaded
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        title: Text(release.version),
-        subtitle: Text(
-          'VersionId ${release.id} · $date\n'
-          'Полный: ${installedAtOrAfter ? 'установлен' : fullDownloaded ? 'скачан · ${_formatBytes(fullLocal.bytes)}' : partialFull != null ? 'загружается частично' : release.fullDownloadUri == null ? 'не опубликован' : 'не скачан'}'
-          ' · Дельта: ${installedAtOrAfter ? 'в установленной версии' : downloaded ? 'скачана · ${_formatBytes(local.bytes)}' : partialDelta != null ? 'загружается частично' : release.deltaDownloadUri == null ? 'не опубликована' : 'не скачана'}',
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Divider(),
-          Text('Дельта', style: Theme.of(context).textTheme.titleSmall),
-          Text(
-            'Размер на сервере: ${release.deltaDownloadUri == null
-                ? 'дельта не опубликована'
-                : deltaSize == null
-                ? 'не определён'
-                : _formatBytes(deltaSize)}',
-          ),
-          if (local != null) ...[
-            Text('Архив: ${p.basename(local.file.path)}'),
-            Text('Размер на диске: ${_formatBytes(local.bytes)}'),
-            SelectableText('Местоположение: ${local.file.path}'),
-            if (package != null) SelectableText('SHA-256: ${package.sha256}'),
-          ],
-          if (partialDelta != null && !downloaded) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Частичная загрузка сохранена: ${_formatBytes(partialDelta.receivedBytes)}'
-              '${partialDelta.totalBytes == null ? '' : ' из ${_formatBytes(partialDelta.totalBytes!)}'}.'
-              '${partialDelta.canResume ? (partialDelta.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialDelta.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново.'}',
-            ),
-          ],
-          if (_activeReleaseId == release.id && _operationStatus != null) ...[
-            const SizedBox(height: 8),
-            Text(_operationStatus!),
-          ],
-          if (active) ...[
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _total != null && _total! > 0
-                  ? (_received / _total!).clamp(0.0, 1.0).toDouble()
-                  : null,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${(_installPhase ?? '').startsWith('Проверка') ? 'Проверено' : 'Скачано'}: ${_formatBytes(_received)}'
-              '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
-              '${_total == null ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
-            ),
-          ],
-          if (prepared != null &&
-              prepared.release.id == release.id &&
-              validation != null) ...[
-            const Divider(),
-            SelectableText('Staging: ${prepared.directoryPath}'),
-            Text('XML-файлов: ${prepared.rowCounts.length}'),
-            Text(
-              'Записей верхнего уровня: ${prepared.rowCounts.values.fold<int>(0, (a, b) => a + b)}',
-            ),
-            for (final entry in prepared.rowCounts.entries)
-              Text('${entry.key}: ${entry.value}'),
-            const SizedBox(height: 8),
-            Text(
-              validation.isValid ? 'Проверка пройдена' : 'Ошибки проверки',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: validation.isValid
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.error,
-              ),
-            ),
-            for (final error in validation.errors) Text('Ошибка: $error'),
-            for (final warning in validation.warnings)
-              Text('Предупреждение: $warning'),
-          ],
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (release.deltaDownloadUri != null &&
-                  (local == null || local.bytes == 0))
-                FilledButton.tonalIcon(
-                  onPressed:
-                      _busy ||
-                          _currentReleaseId == null ||
-                          release.id != _nextDeltaReleaseId
-                      ? null
-                      : () => _downloadDelta(release),
-                  icon: const Icon(Icons.download),
-                  label: Text(
-                    release.id != _nextDeltaReleaseId
-                        ? 'Сначала предыдущую дельту'
-                        : partialDelta == null
-                        ? 'Скачать дельту'
-                        : partialDelta.canResume
-                        ? 'Продолжить загрузку'
-                        : 'Начать загрузку заново',
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  installedAtOrAfter ? Icons.verified : Icons.system_update_alt,
+                  color: installedAtOrAfter ? Theme.of(context).colorScheme.primary : null,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(release.version, style: Theme.of(context).textTheme.titleMedium),
+                      Text('VersionId ' + release.id + ' · ' + date, style: Theme.of(context).textTheme.bodySmall),
+                    ],
                   ),
                 ),
-              if (local != null && local.bytes > 0)
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _deleteDeltaArchive(local),
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Удалить ZIP'),
+                if (active) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                if (installedAtOrAfter) const Chip(label: Text('Установлен')),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('ПОЛНЫЙ АРХИВ', style: Theme.of(context).textTheme.labelSmall),
+                        const SizedBox(height: 5),
+                        Text(fullStatus, style: TextStyle(fontWeight: FontWeight.w600, color: fullDownloaded || installedAtOrAfter ? Theme.of(context).colorScheme.primary : null)),
+                        if (fullDownloaded) Text(_formatBytes(fullLocal!.bytes), style: Theme.of(context).textTheme.bodySmall),
+                        if (partialFull != null && !fullDownloaded)
+                          Text(_formatBytes(partialFull.receivedBytes) + ' получено' + (partialFull.totalBytes == null ? '' : ' из ' + _formatBytes(partialFull.totalBytes!)), style: Theme.of(context).textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
                 ),
-            ],
-          ),
-          if (_currentReleaseId == null &&
-              release.deltaDownloadUri != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Дельту можно будет скачать после установки полной выгрузки.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          if (release.fullDownloadUri != null) ...[
-            const Divider(),
-            Text(
-              'Полная выгрузка',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            Text(
-              'Размер на сервере: ${fullSize == null ? 'не определён' : _formatBytes(fullSize)}',
-            ),
-            if (partialFull != null && !fullDownloaded) ...[
-              const SizedBox(height: 6),
-              Text(
-                partialFull.totalBytes != null &&
-                        partialFull.receivedBytes >= partialFull.totalBytes!
-                    ? 'Получен полный объём архива: ${_formatBytes(partialFull.receivedBytes)}. Файл ещё не прошёл проверку ZIP и SHA-256. При установке сначала проверим его локально, без повторного скачивания.'
-                    : 'Сохранённый файл: ${_formatBytes(partialFull.receivedBytes)}. Общий размер может быть неизвестен. Перед сетевой загрузкой приложение проверит, не является ли файл уже готовым ZIP.'
-                          '${partialFull.totalBytes == null ? '' : ' из ${_formatBytes(partialFull.totalBytes!)}'}.'
-                          '${partialFull.canResume ? (partialFull.remainingBytes == null ? ' Повторный запуск продолжит загрузку при поддержке HTTP Range.' : ' Осталось ${_formatBytes(partialFull.remainingBytes!)}. Повторный запуск продолжит загрузку.') : ' Сервер не предоставил ETag/Last-Modified. Повторный запуск начнёт загрузку заново, если файл окажется неполным.'}',
-              ),
-            ],
-            if (fullLocal != null) ...[
-              Text('Архив: ${p.basename(fullLocal.file.path)}'),
-              Text('Размер на диске: ${_formatBytes(fullLocal.bytes)}'),
-              SelectableText('Местоположение: ${fullLocal.file.path}'),
-            ],
-            if (fullPackage != null)
-              SelectableText('SHA-256: ${fullPackage.sha256}'),
-            if (fullLocal != null && fullDownloaded)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _deleteDeltaArchive(fullLocal),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Удалить полный ZIP'),
-              ),
-            if (newerFullAlreadyPresent) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Существует скачанный полный архив более нового выпуска (VersionId $newestLocalFullId). Этот выпуск устанавливать не нужно.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-            if (fullDownloaded &&
-                newerThanInstalled &&
-                !installedAtOrAfter &&
-                !newerFullAlreadyPresent) ...[
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => _installLatestRelease(requestedRelease: release),
-                icon: const Icon(Icons.install_desktop),
-                label: const Text('Установить этот полный выпуск'),
-              ),
-            ],
-            if (anotherFullAlreadyPresent) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Уже скачан полный архив другого выпуска (VersionId $newestLocalFullId). Сначала установите его. Повторно скачивать полный комплект не нужно.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-            if (release.fullDownloadUri != null &&
-                !fullDownloaded &&
-                newerThanInstalled &&
-                !newerFullAlreadyPresent &&
-                !anotherFullAlreadyPresent) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _downloadFull(release),
-                icon: const Icon(Icons.download_for_offline_outlined),
-                label: Text(
-                  partialFull == null
-                      ? 'Скачать полный архив'
-                      : partialFull.canResume
-                      ? 'Продолжить полный архив'
-                      : 'Начать полный архив заново',
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('ДЕЛЬТА', style: Theme.of(context).textTheme.labelSmall),
+                        const SizedBox(height: 5),
+                        Text(deltaStatus, style: TextStyle(fontWeight: FontWeight.w600, color: downloaded || installedAtOrAfter ? Theme.of(context).colorScheme.primary : null)),
+                        if (downloaded) Text(_formatBytes(local!.bytes), style: Theme.of(context).textTheme.bodySmall),
+                        if (partialDelta != null && !downloaded)
+                          Text(_formatBytes(partialDelta.receivedBytes) + ' получено' + (partialDelta.totalBytes == null ? '' : ' из ' + _formatBytes(partialDelta.totalBytes!)), style: Theme.of(context).textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ],
-          if (_error != null && _activeReleaseId == release.id) ...[
-            const SizedBox(height: 8),
-            SelectableText(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ],
             ),
+            if (active) ...[
+              const SizedBox(height: 10),
+              Text(_operationStatus ?? _installPhase ?? 'Выполняется операция'),
+              LinearProgressIndicator(
+                value: _total != null && _total! > 0 ? (_received / _total!).clamp(0.0, 1.0).toDouble() : null,
+              ),
+              if (_total != null && _total! > 0)
+                Text(_formatBytes(_received) + ' из ' + _formatBytes(_total!), style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (fullDownloaded) ...[
+              const SizedBox(height: 8),
+              Text('Полный архив: ' + p.basename(fullLocal!.file.path), style: Theme.of(context).textTheme.bodySmall),
+              if (fullPackage != null) SelectableText('SHA-256: ' + fullPackage.sha256, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (downloaded) ...[
+              const SizedBox(height: 8),
+              Text('Дельта: ' + p.basename(local!.file.path), style: Theme.of(context).textTheme.bodySmall),
+              if (package != null) SelectableText('SHA-256: ' + package.sha256, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (prepared != null && prepared.release.id == release.id && validation != null) ...[
+              const Divider(height: 20),
+              Text('Проверка дельты: ' + (validation.isValid ? 'пройдена' : 'есть ошибки')),
+              Text('XML-файлов: ' + prepared.rowCounts.length.toString()),
+              for (final entry in prepared.rowCounts.entries)
+                Text(entry.key + ': ' + entry.value.toString(), style: Theme.of(context).textTheme.bodySmall),
+              for (final error in validation.errors)
+                Text('Ошибка: ' + error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              for (final warning in validation.warnings)
+                Text('Предупреждение: ' + warning, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (release.fullDownloadUri != null && !fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent && !anotherFullAlreadyPresent)
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : () => _downloadFull(release),
+                    icon: const Icon(Icons.download),
+                    label: Text(partialFull == null ? 'Скачать полный архив' : partialFull.canResume ? 'Продолжить полный архив' : 'Скачать полный архив заново'),
+                  ),
+                if (fullDownloaded && newerThanInstalled && !newerFullAlreadyPresent)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release),
+                    icon: const Icon(Icons.install_desktop),
+                    label: const Text('Установить выпуск'),
+                  ),
+                if (release.deltaDownloadUri != null && !downloaded && _currentReleaseId != null && release.id == _nextDeltaReleaseId)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _downloadDelta(release),
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(partialDelta == null ? 'Скачать дельту' : partialDelta.canResume ? 'Продолжить дельту' : 'Скачать дельту заново'),
+                  ),
+                if (fullDownloaded && !installedAtOrAfter)
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _deleteDeltaArchive(fullLocal!),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Удалить полный ZIP'),
+                  ),
+                if (downloaded)
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _deleteDeltaArchive(local!),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Удалить дельту'),
+                  ),
+              ],
+            ),
+            if (release.fullDownloadUri != null)
+              Text('Размер полного архива на сервере: ' + (fullSize == null ? 'не определён' : _formatBytes(fullSize)), style: Theme.of(context).textTheme.bodySmall),
+            if (release.deltaDownloadUri != null)
+              Text('Размер дельты на сервере: ' + (deltaSize == null ? 'не определён' : _formatBytes(deltaSize)), style: Theme.of(context).textTheme.bodySmall),
+            if (newerFullAlreadyPresent)
+              Text('Уже сохранён более новый полный выпуск: VersionId ' + newestLocalFullId!, style: Theme.of(context).textTheme.bodySmall),
+            if (anotherFullAlreadyPresent)
+              Text('Сначала установите сохранённый полный выпуск VersionId ' + _pendingLocalFullReleaseId! + '.', style: Theme.of(context).textTheme.bodySmall),
+            if (downloaded)
+              Text('Дельта загружена и прошла структурную проверку. Применение дельта-обновлений к SQLite пока не реализовано.', style: Theme.of(context).textTheme.bodySmall),
+            if (_error != null && _activeReleaseId == release.id)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
-
 
   Widget _localClassifierCard() => Card(
     child: Padding(

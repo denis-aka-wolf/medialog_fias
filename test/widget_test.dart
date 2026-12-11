@@ -73,7 +73,7 @@ void main() {
     }
 
     expect(find.text('ГАР · Управление обновлениями'), findsOneWidget);
-    expect(find.text('Состояние классификатора'), findsNothing);
+    expect(find.text('Состояние классификатора'), findsOneWidget);
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('Выпуски ФНС'), findsOneWidget);
     expect(

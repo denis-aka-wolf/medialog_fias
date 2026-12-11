@@ -12,6 +12,7 @@
 - [Предварительное сопоставление ГАР и ADR_*](adr-gar-match-preview.md)
 - [Read-only SQL для исследования ADR_*](adr-apply-discovery.sql)
 - [Контракт импорта ADR/FIAC](adr-fiac-import-contract.md)
+- [Результаты анализа структуры Medialog](medialog-schema-findings.md)
 - [Read-only сбор контракта целевой БД](adr-fiac-contract-discovery.sql)
 
 Отдельные правила изменения объектов между полными и дельта-выпусками будут оформлены после проверки исходных XML-наборов.

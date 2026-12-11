@@ -6,12 +6,14 @@
 
 На текущем этапе разрешены только чтение, staging, диагностика и построение плана-кандидата. SQL INSERT/UPDATE/DELETE для ADR_* и FIAC_* не разрешены.
 
+Подробные подтверждённые сведения о колонках, триггерах, зависимостях удаления и генераторе ID собраны в [результатах анализа структуры Medialog](medialog-schema-findings.md).
+
 ## Контракт идентичности
 
 | Источник | Поле Medialog | Что можно утверждать | Статус |
 |---|---|---|---|
 | AS_ADDR_OBJ.ID | Нет подтверждённого поля ADR | Идентификатор записи/версии в XML. Не равен OBJECTID | Хранить в staging |
-| AS_ADDR_OBJ.OBJECTID | ADR_*.OBJECTID; FIAC_ADDROBJ.OBJECTID | Числовой ID объекта. Проверять SQL INT и неоднозначности | Кандидат, не единственный ключ |
+| AS_ADDR_OBJ.OBJECTID | ADR_REGION/ADR_GOROD/ADR_PLAN_ELEMENT/ADR_STREET.OBJECTID; FIAC_ADDROBJ.OBJECTID | Числовой ID объекта. Проверять SQL INT и неоднозначности. В ADR_OBLAST колонки OBJECTID в предоставленной структуре нет | Кандидат, не единственный ключ |
 | AS_ADDR_OBJ.OBJECTGUID | ADR_*.AOGUID; FIAC_ADDROBJ.AOGUID | Внешний GUID объекта | Кандидат сопоставления; не гарантирует уникальность строки |
 | AS_ADDR_OBJ.ID / OBJECTID / OBJECTGUID | FIAC_ADDROBJ.AOID | Источник AOID не установлен | Блокирует FIAC INSERT |
 
@@ -19,17 +21,21 @@ FIAC_ADDROBJ.AOID объявлен VARCHAR(36) NOT NULL и имеет уника
 
 ## Матрица ADR
 
-Структура таблиц из выгрузки:
+Структура таблиц из предоставленной выгрузки:
 
-| Таблица | PK | Основные поля | Родительская связь |
-|---|---|---|---|
-| ADR_OBLAST | ADR_OBLAST_ID INT | NAME(100), SOCR(10), CODE(20), INDEKS(6), OCATD(11), AOGUID, OBJECTID, ARCHIVE | Нет адресного FK |
-| ADR_REGION | ADR_REGION_ID INT | NAME(250), SOCR(20), CODE(20), INDEKS(6), OCATD(11), AOGUID, OBJECTID, ARCHIVE | ADR_OBLAST_ID |
-| ADR_GOROD | ADR_GOROD_ID INT | NAME(250), SOCR(20), CODE(100), INDEKS(6), OCATD(11), AOGUID, OBJECTID, ARCHIVE | PARENT_GOROD_ID, ADR_OBLAST_ID, ADR_REGION_ID |
-| ADR_PLAN_ELEMENT | ADR_PLAN_ELEMENT_ID INT | NAME(255), SOCR(20), CODE(20), INDEKS(6), OCATD(11), AOGUID, OBJECTID, ARCHIVE | ADR_GOROD_ID |
-| ADR_STREET | ADR_STREET_ID INT | Требует сверки полной структуры и профиля схемы | Требует сверки |
+| Таблица | PK | Идентификаторы ГАР | Основные поля | Родительская связь |
+|---|---|---|---|---|
+| ADR_OBLAST | ADR_OBLAST_ID INT | AOGUID; OBJECTID отсутствует | NAME(100), SOCR(10), CODE(20), INDEKS(6), OCATD(11), ARCHIVE | Нет адресного FK |
+| ADR_REGION | ADR_REGION_ID INT | AOGUID, OBJECTID INT | NAME(250), SOCR(20), CODE(20), INDEKS(6), OCATD(11), ARCHIVE | ADR_OBLAST_ID |
+| ADR_GOROD | ADR_GOROD_ID INT | AOGUID, OBJECTID INT | NAME(250), SOCR(20), CODE(100), INDEKS(6), OCATD(11), ARCHIVE, NO_STREET, NEW_FIELD | PARENT_GOROD_ID, ADR_OBLAST_ID, ADR_REGION_ID |
+| ADR_PLAN_ELEMENT | ADR_PLAN_ELEMENT_ID INT | AOGUID, OBJECTID INT | NAME(255), SOCR(20), CODE(20), INDEKS(6), OCATD(11), ARCHIVE | ADR_GOROD_ID |
+| ADR_STREET | ADR_STREET_ID INT | AOGUID, OBJECTID INT | NAME(255), SOCR(20), CODE(20), INDEKS(6), OCATD(11), ARCHIVE | ADR_GOROD_ID, ADR_PLAN_ELEMENT_ID |
 
-Все перечисленные PK не объявлены IDENTITY в предоставленной структуре. Для ADR в dbo.ID_VALUES обнаружены кандидатные KEY_NAME, совпадающие с именами пяти таблиц. Это согласуется с dbo.up_get_id, но не заменяет проверку живой базы, прав отдельного подключения и фактического контракта вызова. Нельзя использовать MAX(PK)+1 и нельзя расходовать ID вызовом генератора в режиме диагностики.
+Все перечисленные PK не объявлены IDENTITY в предоставленной структуре. В ней подтверждены таблица dbo.ID_VALUES и процедура dbo.up_get_id, использующая UPDLOCK, ROWLOCK. Однако строк таблицы ID_VALUES в выгрузке нет, а вызовов up_get_id с ключами пяти ADR-таблиц в просмотренных SQL-модулях не найдено. Поэтому конкретные KEY_NAME не подтверждены. Проверить dbo.ids_get_method(), содержимое ID_VALUES и фактическую логику вставки нужно на живой базе. Нельзя использовать MAX(PK)+1 и нельзя расходовать ID вызовом генератора в режиме диагностики.
+
+### Индексы и ограничения идентификаторов
+
+Индексы AOGUID и CODE в ADR-таблицах не уникальные. Уникальность AOGUID не гарантируется схемой. Уникальный индекс KRN_GUID относится к внутреннему GUID Medialog. В ADR_STREET индекс AOID_KEY фактически построен по AOGUID, несмотря на своё имя.
 
 ### Поля, которые нельзя переносить автоматически
 

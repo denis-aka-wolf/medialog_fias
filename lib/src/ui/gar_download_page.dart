@@ -247,8 +247,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
-  Future<void> _installLatestRelease({FiasRelease? requestedRelease}) async {
-    final rootPath = _rootDirectory;
+  Future<void> _installLatestRelease({FiasRelease? requestedRelease}) async {    final rootPath = _rootDirectory;
     if (rootPath == null || _busy) return;
     if (_latestRelease == null && _deltaReleases.isEmpty) {
       await _checkCatalog();
@@ -497,8 +496,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     } on FiasDownloadPausedException {
       _logOperation('Загрузка приостановлена. Частичный архив сохранён.');
       if (mounted) {
-        setState(() {
-          _installPhase = 'Загрузка приостановлена';
+        setState(() {          _installPhase = 'Загрузка приостановлена';
           _error = null;
         });
       }
@@ -747,8 +745,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         return response.statusCode == HttpStatus.ok && length >= 0
             ? length
             : null;
-      }
-      return null;
+      }      return null;
     } catch (_) {
       return null;
     } finally {
@@ -997,8 +994,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _total = size;
       _error = null;
     });
-    try {
-      final package = await _downloader(
+    try {      final package = await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
       ).download(release.forFullDownload());
@@ -1247,8 +1243,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         const SizedBox(height: 10),
         LayoutBuilder(builder: (context, constraints) {
           final compact = constraints.maxWidth < 480;
-          final details = [
-            _summaryValue('Установленная версия', currentVersion),
+          final details = [            _summaryValue('Установленная версия', currentVersion),
             _summaryValue('Последний выпуск ФНС', latestVersion),
             _summaryValue('Последняя проверка', _lastCheckedAt == null ? 'Ещё не выполнялась' : _formatDate(_lastCheckedAt!)),
           ];
@@ -1286,6 +1281,129 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
     ]),
   );
+
+  Widget _statusText(String text, {bool selected = false}) {
+    return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, fontWeight: selected ? FontWeight.w600 : FontWeight.normal));
+  }
+
+  String _archiveStatus({required _LocalDeltaArchive? archive, required bool partial, required bool published}) {
+    if (archive != null) return 'Скачан';
+    if (partial) return 'Частично';
+    if (!published) return 'Не публикуется';
+    return 'Не скачан';
+  }
+
+  Widget _releaseRow(FiasRelease release) {
+    final selected = release.id == _selectedReleaseId;
+    final full = _localFullArchives[release.id];
+    final delta = _localDeltaArchives[release.id];
+    final fullStatus = _archiveStatus(archive: full, partial: _partialFullDownloads.containsKey(release.id), published: release.fullDownloadUri != null);
+    final deltaStatus = _archiveStatus(archive: delta, partial: _partialDeltaDownloads.containsKey(release.id), published: release.deltaDownloadUri != null);
+    final installed = release.id == _currentReleaseId;
+    final releaseIsNewer = _currentReleaseId == null ||
+        ((BigInt.tryParse(release.id) ?? BigInt.zero) > (BigInt.tryParse(_currentReleaseId!) ?? BigInt.zero));
+
+    return Material(
+      color: selected ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _selectedReleaseId = release.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(children: [
+            SizedBox(width: 102, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(release.version, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(release.publishedAt.toLocal().toString().substring(0, 10), style: Theme.of(context).textTheme.labelSmall),
+            ])),
+            Expanded(child: _statusText(fullStatus, selected: selected)),
+            Expanded(child: _statusText(deltaStatus, selected: selected)),
+            SizedBox(width: 96, child: Align(alignment: Alignment.centerRight, child: Text(
+              installed ? 'Установлен' : releaseIsNewer ? 'Доступен' : 'Предыдущий',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+            ))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _archiveDetail({required String title, required _LocalDeltaArchive? archive, required bool partial, required bool published, required int? remoteSize}) {
+    final status = _archiveStatus(archive: archive, partial: partial, published: published);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
+        Chip(visualDensity: VisualDensity.compact, label: Text(status)),
+      ]),
+      if (archive != null)
+        Text('\${_formatBytes(archive.bytes)} · \${p.basename(archive.file.path)}', style: Theme.of(context).textTheme.bodySmall)
+      else if (remoteSize != null)
+        Text('Размер на сервере: \${_formatBytes(remoteSize)}', style: Theme.of(context).textTheme.bodySmall)
+      else if (partial)
+        const Text('Найдена незавершённая загрузка.'),
+    ]);
+  }
+
+  Widget _releaseDetails() {
+    final release = _deltaReleases.cast<FiasRelease?>().firstWhere((item) => item?.id == _selectedReleaseId, orElse: () => null);
+    if (release == null) {
+      return Card(child: Padding(padding: const EdgeInsets.all(20), child: Text(
+        _checking ? 'Загружаем сведения о выпусках...' : 'Выберите выпуск в списке, чтобы увидеть подробности и действия.',
+      )));
+    }
+
+    final full = _localFullArchives[release.id];
+    final delta = _localDeltaArchives[release.id];
+    final isInstalled = release.id == _currentReleaseId;
+    final isNewer = _currentReleaseId == null ||
+        ((BigInt.tryParse(release.id) ?? BigInt.zero) > (BigInt.tryParse(_currentReleaseId!) ?? BigInt.zero));
+    final isActive = _activeReleaseId == release.id && _busy;
+
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Expanded(child: Text('Выпуск \${release.version}', style: Theme.of(context).textTheme.titleMedium)),
+          if (isActive) const Chip(label: Text('Выполняется'))
+          else if (isInstalled) const Chip(label: Text('Установлен'))
+          else const Chip(label: Text('Доступен')),
+        ]),
+        Text('VersionId: \${release.id} · Опубликован: \${_formatDate(release.publishedAt)}', style: Theme.of(context).textTheme.bodySmall),
+        const Divider(height: 24),
+        _archiveDetail(title: 'Полный архив', archive: full, partial: _partialFullDownloads.containsKey(release.id), published: release.fullDownloadUri != null, remoteSize: _remoteFullSizes[release.id]),
+        if (release.fullDownloadUri != null && full == null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _busy ? null : () => _downloadFull(release), icon: const Icon(Icons.download), label: const Text('Скачать полный архив')),
+        ],
+        const Divider(height: 24),
+        _archiveDetail(title: 'Дельта', archive: delta, partial: _partialDeltaDownloads.containsKey(release.id), published: release.deltaDownloadUri != null, remoteSize: _remoteDeltaSizes[release.id]),
+        if (release.deltaDownloadUri != null && delta == null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _busy ? null : () => _downloadDelta(release), icon: const Icon(Icons.download), label: const Text('Скачать и проверить дельту')),
+        ],
+        if (delta != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(onPressed: _busy ? null : () => _deleteDeltaArchive(delta), icon: const Icon(Icons.delete_outline), label: const Text('Удалить локальную дельту')),
+        ],
+        if (release.id == _nextDeltaReleaseId)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Это следующая дельта после установленного выпуска.', style: Theme.of(context).textTheme.bodySmall)),
+        if (_deltaPrepared != null && _deltaValidation != null) ...[
+          const Divider(height: 24),
+          Text(_deltaValidation!.isValid ? 'Структурная проверка последней загруженной дельты пройдена.' : 'Проверка последней загруженной дельты выявила ошибки:', style: Theme.of(context).textTheme.bodySmall),
+          if (!_deltaValidation!.isValid)
+            ..._deltaValidation!.errors.map((error) => Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ],
+        if (isNewer && release.fullDownloadUri != null) ...[
+          const Divider(height: 24),
+          FilledButton.icon(onPressed: _busy ? null : () => _installLatestRelease(requestedRelease: release), icon: const Icon(Icons.system_update_alt), label: const Text('Установить полный выпуск')),
+        ],
+        if (_currentReleasePublishedAt != null && _currentReleaseId != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Дата публикации установленной версии: \$_currentReleasePublishedAt', style: Theme.of(context).textTheme.labelSmall)),
+      ],
+    )));
+  }
 
   Widget _releaseListPanel() {
     return Card(child: Padding(
@@ -1370,4 +1488,3 @@ class _LocalDeltaArchive {
   final int bytes;
   final DateTime modified;
 }
-

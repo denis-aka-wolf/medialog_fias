@@ -1311,6 +1311,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   );
 
   Widget _archiveCell({
+    required String title,
     required _LocalDeltaArchive? archive,
     required bool partial,
     required bool published,
@@ -1333,13 +1334,48 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     } else if (published) {
       details.add('Размер пока неизвестен');
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    final colorScheme = Theme.of(context).colorScheme;
+    final statusColor = archive != null
+        ? colorScheme.primary
+        : partial
+        ? colorScheme.tertiary
+        : colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: .45),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(status, style: const TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
+          Text(title, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                archive != null
+                    ? Icons.check_circle_outline
+                    : partial
+                    ? Icons.downloading_outlined
+                    : published
+                    ? Icons.cloud_download_outlined
+                    : Icons.remove_circle_outline,
+                size: 18,
+                color: statusColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
           for (final detail in details)
             Text(
               detail,
@@ -1360,7 +1396,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     if (archive != null) return 'Скачан';
     if (partial) return 'Частично скачан';
     if (!published) return 'Не публикуется';
-    return 'Не скачан';
+    return 'Доступен для загрузки';
   }
 
   Widget _releaseRow(FiasRelease release) {
@@ -1382,146 +1418,133 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         release.deltaDownloadUri != null;
     final isActive = _activeReleaseId == release.id && _busy;
     final textStyle = Theme.of(context).textTheme.bodySmall;
+    final status = installed
+        ? 'Установлен'
+        : isFullActionRow && full != null
+        ? 'Готов к установке'
+        : release.id == _nextDeltaReleaseId && delta != null
+        ? 'Дельта скачана'
+        : release.id == _nextDeltaReleaseId
+        ? 'Следующая дельта'
+        : 'История';
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: installed
-            ? Theme.of(context).colorScheme.secondaryContainer
-                  .withValues(alpha: .35)
-            : null,
-        border: Border(
-          top: BorderSide(
-            color: Theme.of(context).dividerColor.withValues(alpha: .5),
-          ),
-        ),
-      ),
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              flex: 6,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                child: Column(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       release.version,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 4),
                     Text(
-                      'Опубликован: ${_formatDate(release.publishedAt)}',
+                      'Выпуск ${release.id} · ${_formatDate(release.publishedAt)}',
                       style: textStyle,
                     ),
-                    Text('VersionId: ${release.id}', style: textStyle),
-                    if (installed)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Установленный выпуск',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
                   ],
                 ),
-              ),
+                Chip(
+                  avatar: Icon(
+                    installed ? Icons.check_circle_outline : Icons.info_outline,
+                    size: 18,
+                  ),
+                  label: Text(status),
+                ),
+              ],
             ),
-            Expanded(
-              flex: 3,
-              child: _archiveCell(
-                archive: full,
-                partial: _partialFullDownloads.containsKey(release.id),
-                published: release.fullDownloadUri != null,
-                remoteSize: _remoteFullSizes[release.id],
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: _archiveCell(
-                archive: delta,
-                partial: _partialDeltaDownloads.containsKey(release.id),
-                published: release.deltaDownloadUri != null,
-                remoteSize: _remoteDeltaSizes[release.id],
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final archiveWidth = constraints.maxWidth < 560
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - 12) / 2;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
                   children: [
-                    Text(
-                      installed
-                          ? 'Установлен'
-                          : isFullActionRow && full != null
-                          ? 'Ожидает установки'
-                          : release.id == _nextDeltaReleaseId
-                          ? 'Следующая дельта'
-                          : 'История',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    SizedBox(
+                      width: archiveWidth,
+                      child: _archiveCell(
+                        title: 'Полный архив',
+                        archive: full,
+                        partial: _partialFullDownloads.containsKey(release.id),
+                        published: release.fullDownloadUri != null,
+                        remoteSize: _remoteFullSizes[release.id],
+                      ),
                     ),
-                    if (isActive)
-                      Text(
-                        _installPhase ?? _operationStatus ?? 'Выполняется',
-                        style: textStyle,
+                    SizedBox(
+                      width: archiveWidth,
+                      child: _archiveCell(
+                        title: 'Дельта',
+                        archive: delta,
+                        partial: _partialDeltaDownloads.containsKey(release.id),
+                        published: release.deltaDownloadUri != null,
+                        remoteSize: _remoteDeltaSizes[release.id],
                       ),
+                    ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-            Expanded(
-              flex: 5,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (canDownloadFull)
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _downloadFull(release),
-                        icon: const Icon(Icons.download, size: 16),
-                        label: const Text('Скачать полный архив'),
-                      ),
-                    if (canInstallFull)
-                      FilledButton.tonalIcon(
-                        onPressed: _busy
-                            ? null
-                            : () => _installLatestRelease(
-                                requestedRelease: release,
-                              ),
-                        icon: const Icon(Icons.install_desktop, size: 16),
-                        label: const Text('Установить'),
-                      ),
-                    if (canDownloadDelta)
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _downloadDelta(release),
-                        icon: const Icon(Icons.download, size: 16),
-                        label: const Text('Скачать дельту'),
-                      ),
-                    if (delta != null)
-                      TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _deleteDeltaArchive(delta),
-                        icon: const Icon(Icons.delete_outline, size: 16),
-                        label: const Text('Удалить дельту'),
-                      ),
-                    if (release.id == _nextDeltaReleaseId && delta != null)
-                      const Tooltip(
-                        message: 'Дельта скачана и проверена. Её применение к SQLite пока не реализовано.',
-                        child: Chip(label: Text('Ожидает применения')),
-                      ),
-                  ],
-                ),
+            if (isActive) ...[
+              const SizedBox(height: 8),
+              Text(
+                _installPhase ?? _operationStatus ?? 'Выполняется',
+                style: textStyle,
               ),
+            ],
+            if (release.id == _nextDeltaReleaseId && delta != null) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Дельта скачана и проверена. Её применение к SQLite пока не поддерживается.',
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (canDownloadFull)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _downloadFull(release),
+                    icon: const Icon(Icons.download, size: 18),
+                    label: const Text('Скачать полный архив'),
+                  ),
+                if (canInstallFull)
+                  FilledButton.tonalIcon(
+                    onPressed: _busy
+                        ? null
+                        : () =>
+                              _installLatestRelease(requestedRelease: release),
+                    icon: const Icon(Icons.install_desktop, size: 18),
+                    label: const Text('Установить'),
+                  ),
+                if (canDownloadDelta)
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : () => _downloadDelta(release),
+                    icon: const Icon(Icons.download, size: 18),
+                    label: const Text('Скачать следующую дельту'),
+                  ),
+                if (delta != null)
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _deleteDeltaArchive(delta),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('Удалить дельту'),
+                  ),
+              ],
             ),
           ],
         ),
@@ -1530,116 +1553,100 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   }
 
   Widget _releaseListPanel() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final tableWidth = constraints.maxWidth < 1120
-            ? 1120.0
-            : constraints.maxWidth;
-
-        Widget heading(String value, int flex) => Expanded(
-          flex: flex,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        );
-
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Row(
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Выпуски ФНС',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                    Text(
+                      'Выпуски ФНС',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
-                      '${_deltaReleases.length} выпусков',
+                      '${_deltaReleases.length} выпусков в каталоге',
                       style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: _busy || _rootDirectory == null
-                          ? null
-                          : _checkCatalog,
-                      icon: _checking
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh, size: 18),
-                      label: const Text('Проверить обновления'),
                     ),
                   ],
                 ),
-              ),
-              const Divider(height: 1),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: tableWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            heading('Выпуск', 6),
-                            heading('Полный архив', 3),
-                            heading('Дельта', 3),
-                            heading('Состояние', 2),
-                            heading('Действия', 5),
-                          ],
-                        ),
-                      ),
-                      if (_checking && _deltaReleases.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Center(child: CircularProgressIndicator()),
+                FilledButton.tonalIcon(
+                  onPressed: _busy || _rootDirectory == null
+                      ? null
+                      : _checkCatalog,
+                  icon: _checking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      else if (_deltaReleases.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'Список выпусков ещё не загружен. Нажмите «Проверить обновления».',
-                          ),
-                        )
-                      else
-                        for (final release in _deltaReleases)
-                          _releaseRow(release),
-                    ],
-                  ),
+                      : const Icon(Icons.refresh, size: 18),
+                  label: const Text('Проверить обновления'),
                 ),
-              ),
-              if (_localArchivesOutsideCatalog.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Text(
-                    'Локальные архивы вне текущего каталога ФНС: ${_localArchivesOutsideCatalog.length}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
-        );
-      },
+          const Divider(height: 1),
+          if (_checking && _deltaReleases.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Column(
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('Получаем список выпусков ФНС…'),
+                ],
+              ),
+            )
+          else if (_deltaReleases.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Row(
+                children: [
+                  Icon(Icons.cloud_sync_outlined, size: 28),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Каталог ещё не загружен. Проверьте обновления, чтобы увидеть доступные выпуски.',
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  for (var index = 0; index < _deltaReleases.length; index++)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == _deltaReleases.length - 1 ? 0 : 10,
+                      ),
+                      child: _releaseRow(_deltaReleases[index]),
+                    ),
+                ],
+              ),
+            ),
+          if (_localArchivesOutsideCatalog.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Локальные архивы вне текущего каталога ФНС: ${_localArchivesOutsideCatalog.length}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1695,10 +1702,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           if (_storageInitializing || _scanning)
             const LinearProgressIndicator(),
           _classifierSummary(),
+          _operationPanel(),
           const SizedBox(height: 12),
           _releaseListPanel(),
           const SizedBox(height: 12),
-          _operationPanel(),
           _operationLogCard(),
           const Padding(
             padding: EdgeInsets.only(top: 8),

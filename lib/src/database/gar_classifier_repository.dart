@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqlite3/sqlite3.dart';
+
 import '../update/gar_address_object_record.dart';
 import '../update/gar_administrative_hierarchy_record.dart';
 import '../update/gar_municipal_hierarchy_record.dart';
@@ -153,6 +155,12 @@ class GarClassifierRepository {
     );
   }
 
+  /// Создаёт набор повторно используемых SQLite statements для массового импорта.
+  ///
+  /// Подготовка SQL выполняется один раз на семейство, а не для каждой строки.
+  GarClassifierBatchWriter createBatchWriter() =>
+      GarClassifierBatchWriter(_database.database);
+
   /// Потоково читает записи ГАР страницами из локальной SQLite.
   ///
   /// По умолчанию возвращает и актуальные, и исторические версии, чтобы
@@ -252,5 +260,147 @@ class GarClassifierRepository {
     final db = _database.database;
     db.execute('DELETE FROM gar_addr_object_records');
     db.execute('DELETE FROM gar_hierarchy_records');
+  }
+}
+
+
+/// Переиспользуемые подготовленные запросы для импорта основных семейств ГАР.
+class GarClassifierBatchWriter {
+  GarClassifierBatchWriter(Database database)
+    : _address = database.prepare('''
+        INSERT INTO gar_addr_object_records (
+          record_id, object_id, object_guid, name, type_name, level,
+          operation_type_id, change_id, update_date, start_date, end_date,
+          is_actual, is_active, previous_record_id, next_record_id,
+          attributes_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(record_id) DO UPDATE SET
+          object_id = excluded.object_id,
+          object_guid = excluded.object_guid,
+          name = excluded.name,
+          type_name = excluded.type_name,
+          level = excluded.level,
+          operation_type_id = excluded.operation_type_id,
+          change_id = excluded.change_id,
+          update_date = excluded.update_date,
+          start_date = excluded.start_date,
+          end_date = excluded.end_date,
+          is_actual = excluded.is_actual,
+          is_active = excluded.is_active,
+          previous_record_id = excluded.previous_record_id,
+          next_record_id = excluded.next_record_id,
+          attributes_json = excluded.attributes_json
+      '''),
+      _hierarchy = database.prepare('''
+        INSERT INTO gar_hierarchy_records (
+          hierarchy_kind, record_id, object_id, parent_object_id, change_id,
+          is_active, update_date, start_date, end_date, path, attributes_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(hierarchy_kind, record_id) DO UPDATE SET
+          object_id = excluded.object_id,
+          parent_object_id = excluded.parent_object_id,
+          change_id = excluded.change_id,
+          is_active = excluded.is_active,
+          update_date = excluded.update_date,
+          start_date = excluded.start_date,
+          end_date = excluded.end_date,
+          path = excluded.path,
+          attributes_json = excluded.attributes_json
+      ''');
+
+  final Statement _address;
+  final Statement _hierarchy;
+  bool _closed = false;
+
+  void writeAddressObject(GarAddressObjectRecord record) {
+    _ensureOpen();
+    _address.execute([
+      record.recordId,
+      record.objectId,
+      record.objectGuid,
+      record.name,
+      record.typeName,
+      record.level,
+      record.operationTypeId,
+      record.changeId,
+      record.updateDate,
+      record.startDate,
+      record.endDate,
+      record.isActual,
+      record.isActive,
+      record.previousObjectId,
+      record.nextObjectId,
+      jsonEncode(record.attributes),
+    ]);
+  }
+
+  void writeAdministrativeHierarchy(GarAdministrativeHierarchyRecord record) =>
+      _writeHierarchy(
+        kind: GarHierarchyKind.administrative,
+        id: record.id,
+        objectId: record.objectId,
+        parentObjectId: record.parentObjectId,
+        changeId: record.changeId,
+        isActive: record.isActive,
+        updateDate: record.updateDate,
+        startDate: record.startDate,
+        endDate: record.endDate,
+        path: record.path,
+        attributes: record.attributes,
+      );
+
+  void writeMunicipalHierarchy(GarMunicipalHierarchyRecord record) =>
+      _writeHierarchy(
+        kind: GarHierarchyKind.municipal,
+        id: record.id,
+        objectId: record.objectId,
+        parentObjectId: record.parentObjectId,
+        changeId: record.changeId,
+        isActive: record.isActive,
+        updateDate: record.updateDate,
+        startDate: record.startDate,
+        endDate: record.endDate,
+        path: record.path,
+        attributes: record.attributes,
+      );
+
+  void _writeHierarchy({
+    required GarHierarchyKind kind,
+    required String id,
+    required String objectId,
+    required String? parentObjectId,
+    required String changeId,
+    required String isActive,
+    required String updateDate,
+    required String startDate,
+    required String endDate,
+    required String path,
+    required Map<String, String> attributes,
+  }) {
+    _ensureOpen();
+    _hierarchy.execute([
+      kind.storageValue,
+      id,
+      objectId,
+      parentObjectId,
+      changeId,
+      isActive,
+      updateDate,
+      startDate,
+      endDate,
+      path,
+      jsonEncode(attributes),
+    ]);
+  }
+
+  void _ensureOpen() {
+    if (_closed) throw StateError('Пакетный writer уже закрыт.');
+  }
+
+  void close() {
+    if (_closed) return;
+    _address.dispose();
+    _hierarchy.dispose();
+    _closed = true;
   }
 }

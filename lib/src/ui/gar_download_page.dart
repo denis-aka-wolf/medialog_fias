@@ -511,7 +511,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   void _pauseInstallDownload() {
     final control = _downloadControl;
-    if (control == null || !_installing) return;
+    if (control == null ||
+        !(_installing || _downloading || _fullDownloading)) {
+      return;
+    }
     control.pause();
     if (mounted) {
       setState(() {
@@ -523,7 +526,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   void _cancelInstallDownload() {
     final control = _downloadControl;
-    if (control == null || !_installing) return;
+    if (control == null ||
+        !(_installing || _downloading || _fullDownloading)) {
+      return;
+    }
     control.cancel();
     if (mounted) {
       setState(() => _installPhase = 'Отменяем загрузку...');

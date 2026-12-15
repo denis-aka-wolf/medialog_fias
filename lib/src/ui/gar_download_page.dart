@@ -53,6 +53,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   String? _scheduleMessage;
   int _received = 0;
   int? _total;
+  double _downloadSpeedBytesPerSecond = 0;
+  DateTime? _speedWindowStartedAt;
+  int _speedWindowStartedBytes = 0;
   bool _checking = false;
   bool _downloading = false;
   bool _fullDownloading = false;
@@ -277,6 +280,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _installPhase = 'Подготовка обновления';
       _received = 0;
       _total = null;
+      _resetDownloadSpeed();
       _operationLog.clear();
     });
     _logOperation('Запущена установка выпуска ${fullRelease.version}.');
@@ -346,6 +350,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           setState(() {
             _received = received;
             _total = total;
+            _updateDownloadSpeed(received);
           });
         },
       );
@@ -906,6 +911,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       setState(() {
         _received = received;
         _total = total;
+        _updateDownloadSpeed(received);
       });
     },
   );
@@ -929,6 +935,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _message = 'Загрузка дельты ${release.version}...';
       _received = 0;
       _total = null;
+      _resetDownloadSpeed();
       _deltaPackage = null;
       _deltaPrepared = null;
       _deltaValidation = null;
@@ -1021,6 +1028,45 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
   }
 
+  void _resetDownloadSpeed() {
+    _downloadSpeedBytesPerSecond = 0;
+    _speedWindowStartedAt = DateTime.now();
+    _speedWindowStartedBytes = _received;
+  }
+
+  void _updateDownloadSpeed(int received) {
+    final now = DateTime.now();
+    _speedWindowStartedAt ??= now;
+    final elapsed = now.difference(_speedWindowStartedAt!);
+    if (elapsed >= const Duration(seconds: 1)) {
+      final delta = received - _speedWindowStartedBytes;
+      _downloadSpeedBytesPerSecond = delta > 0
+          ? delta / elapsed.inMicroseconds * Duration.microsecondsPerSecond
+          : 0;
+      _speedWindowStartedAt = now;
+      _speedWindowStartedBytes = received;
+    }
+  }
+
+  String _formatSpeed(double bytesPerSecond) =>
+      '${_formatBytes(bytesPerSecond.round())}/с';
+
+  String _formatRemainingTime() {
+    if (_total == null || _downloadSpeedBytesPerSecond <= 0) {
+      return 'Осталось времени: рассчитываем...';
+    }
+    final remaining = (_total! - _received).clamp(0, _total!).toInt();
+    if (remaining == 0) return 'Осталось времени: менее секунды';
+    final seconds = (remaining / _downloadSpeedBytesPerSecond).ceil();
+    final duration = Duration(seconds: seconds);
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final secs = duration.inSeconds.remainder(60);
+    if (hours > 0) return 'Осталось: $hours ч $minutes мин';
+    if (minutes > 0) return 'Осталось: $minutes мин $secs сек';
+    return 'Осталось: $secs сек';
+  }
+
   String _formatDate(DateTime value) {
     final local = value.toLocal();
     return '${local.day.toString().padLeft(2, '0')}.${local.month.toString().padLeft(2, '0')}.${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
@@ -1059,6 +1105,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _operationStatus = 'Загрузка полной выгрузки ${release.version}';
       _received = 0;
       _total = size;
+      _resetDownloadSpeed();
       _error = null;
     });
     try {

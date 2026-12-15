@@ -141,7 +141,7 @@ Future<void> _runOnce() async {
 
     final catalog = FiasReleaseCatalogClient();
     var lastReportedPercent = -5;
-    var speedWindowStartedAt = DateTime.now();
+    DateTime? speedWindowStartedAt;
     var speedWindowStartedBytes = 0;
     var lastProgressLogAt = DateTime.fromMillisecondsSinceEpoch(0);
     final downloader = FiasArchiveDownloader(
@@ -153,8 +153,14 @@ Future<void> _runOnce() async {
       maxDownloadBytes: 100 * 1024 * 1024 * 1024,
       progress: (received, total) {
         final now = DateTime.now();
-        final elapsed = now.difference(speedWindowStartedAt);
-        if (elapsed >= const Duration(seconds: 1) || received >= (total ?? -1)) {
+        if (speedWindowStartedAt == null) {
+          speedWindowStartedAt = now;
+          speedWindowStartedBytes = received;
+          return;
+        }
+        final elapsed = now.difference(speedWindowStartedAt!);
+        if (elapsed >= const Duration(seconds: 1) ||
+            (total != null && received >= total)) {
           final delta = received - speedWindowStartedBytes;
           final speed = delta > 0
               ? delta / elapsed.inMicroseconds * Duration.microsecondsPerSecond

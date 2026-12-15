@@ -399,7 +399,7 @@ class GarFullReleaseImporter {
         );
       }
     } finally {
-      insertStatement.dispose();
+      insertStatement.close();
     }
 
     return rowNumber;

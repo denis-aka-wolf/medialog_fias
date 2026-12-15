@@ -47,7 +47,7 @@ void main() {
     expect(find.text('УСТАНОВЛЕННАЯ ВЕРСИЯ'), findsOneWidget);
     expect(
       find.textContaining(
-        'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.',
+        'Таблицы ADR/FIAC в SQL Server Medialog не изменяются.',
       ),
       findsOneWidget,
     );

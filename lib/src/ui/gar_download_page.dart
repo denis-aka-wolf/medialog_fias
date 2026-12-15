@@ -1030,13 +1030,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   void _resetDownloadSpeed() {
     _downloadSpeedBytesPerSecond = 0;
-    _speedWindowStartedAt = DateTime.now();
+    _speedWindowStartedAt = null;
     _speedWindowStartedBytes = _received;
   }
 
   void _updateDownloadSpeed(int received) {
     final now = DateTime.now();
-    _speedWindowStartedAt ??= now;
+    if (_speedWindowStartedAt == null) {
+      _speedWindowStartedAt = now;
+      _speedWindowStartedBytes = received;
+      return;
+    }
     final elapsed = now.difference(_speedWindowStartedAt!);
     if (elapsed >= const Duration(seconds: 1)) {
       final delta = received - _speedWindowStartedBytes;

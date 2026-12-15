@@ -914,6 +914,21 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     maxDownloadBytes: maxBytes,
     timeout: const Duration(minutes: 30),
     control: control,
+    status: (phase) {
+      if (!mounted) return;
+      setState(() {
+        _operationStatus = phase;
+        if (phase.startsWith('Проверка')) {
+          // Pause/cancel applies to the network stream, not local hashing
+          // or ZIP verification.
+          _downloadControl = null;
+          _downloadPaused = false;
+        } else if (phase == 'Загрузка архива из сети') {
+          _downloadControl = control;
+          _downloadPaused = control?.isPaused ?? false;
+        }
+      });
+    },
     progress: (received, total) {
       if (!mounted) return;
       setState(() {

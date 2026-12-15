@@ -140,7 +140,6 @@ Future<void> _runOnce() async {
     }
 
     final catalog = FiasReleaseCatalogClient();
-    var lastReportedPercent = -5;
     DateTime? speedWindowStartedAt;
     var speedWindowStartedBytes = 0;
     var lastProgressLogAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -380,7 +379,7 @@ String _formatRemainingDownloadTime(int seconds) {
 
 String _formatDuration(Duration duration) {
   final milliseconds = duration.inMilliseconds;
-  if (milliseconds < 1000) return '${milliseconds} мс';
+  if (milliseconds < 1000) return '$milliseconds мс';
   final seconds = duration.inMicroseconds / 1000000;
   return '${seconds.toStringAsFixed(1)} с';
 }

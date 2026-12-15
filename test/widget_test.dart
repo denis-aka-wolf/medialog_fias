@@ -29,26 +29,24 @@ void main() {
   });
 
   testWidgets('открывает экран ручной загрузки ГАР', (tester) async {
+    await tester.view.setPhysicalSize(const Size(800, 600));
+    await tester.view.setDevicePixelRatio(1);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(const MedialogFiasApp());
 
+    // На узком окне вкладка ГАР находится за правым краем прокручиваемой панели.
+    await tester.ensureVisible(find.text('ГАР'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ГАР'));
-    // Экран сканирует локальное хранилище и показывает indeterminate progress.
-    // pumpAndSettle здесь не подходит: анимация индикатора не завершается.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Данные ГАР'), findsOneWidget);
-    expect(find.text('Локальные данные'), findsOneWidget);
-    expect(find.text('Обновления'), findsOneWidget);
-    expect(find.text('Локальное хранилище'), findsOneWidget);
-
-    await tester.tap(find.text('Обновления'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('Локальный классификатор'), findsOneWidget);
-    expect(find.text('Проверить обновления'), findsOneWidget);
-    expect(find.text('Загрузить и установить'), findsOneWidget);
+    expect(find.text('Управление обновлением ГАР'), findsOneWidget);
+    expect(find.text('УСТАНОВЛЕННАЯ ВЕРСИЯ'), findsOneWidget);
+    expect(find.text('Проверка ещё не выполнена'), findsOneWidget);
+    expect(find.text('Повторить проверку'), findsOneWidget);
     expect(
       find.textContaining(
         'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.',
@@ -56,23 +54,13 @@ void main() {
       findsOneWidget,
     );
 
-    // Планировщик находится ниже карточки локального классификатора.
-    // Прокручиваем список, чтобы лениво построенный заголовок стал доступен.
-    await tester.drag(find.byType(ListView).last, const Offset(0, -650));
+    // Проверяем раскрытие настроек расписания, не запуская реальные операции.
+    await tester.ensureVisible(find.text('Автоматическое обновление'));
+    await tester.tap(find.text('Автоматическое обновление'));
     await tester.pumpAndSettle();
-    expect(find.text('Автоматическое обновление'), findsOneWidget);
-    await tester.ensureVisible(find.text('Время запуска'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString().startsWith('DropdownButton'),
-      ),
-      findsNWidgets(2),
-    );
+    expect(find.text('Включить ежедневное обновление'), findsOneWidget);
+    expect(find.text('Время'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
-    await tester.pumpAndSettle();
-    expect(find.text('Каталог выпусков ФНС'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

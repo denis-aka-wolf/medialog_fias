@@ -102,22 +102,30 @@ class GarFullReleaseImporter {
         );
       });
 
-      final addressCount = await _importTyped<GarAddressObjectRecord>(
-        db,
-        _reader.readAddressObjects(prepared),
-        repository.upsertAddressObject,
-      );
-      final administrativeCount =
-          await _importTyped<GarAdministrativeHierarchyRecord>(
-            db,
-            _reader.readAdministrativeHierarchy(prepared),
-            repository.upsertAdministrativeHierarchy,
-          );
-      final municipalCount = await _importTyped<GarMunicipalHierarchyRecord>(
-        db,
-        _reader.readMunicipalHierarchy(prepared),
-        repository.upsertMunicipalHierarchy,
-      );
+      final batchWriter = repository.createBatchWriter();
+      late final int addressCount;
+      late final int administrativeCount;
+      late final int municipalCount;
+      try {
+        addressCount = await _importTyped<GarAddressObjectRecord>(
+          db,
+          _reader.readAddressObjects(prepared),
+          batchWriter.writeAddressObject,
+        );
+        administrativeCount =
+            await _importTyped<GarAdministrativeHierarchyRecord>(
+              db,
+              _reader.readAdministrativeHierarchy(prepared),
+              batchWriter.writeAdministrativeHierarchy,
+            );
+        municipalCount = await _importTyped<GarMunicipalHierarchyRecord>(
+          db,
+          _reader.readMunicipalHierarchy(prepared),
+          batchWriter.writeMunicipalHierarchy,
+        );
+      } finally {
+        batchWriter.close();
+      }
 
       final expectedAddress = _countFamily(
         prepared,
@@ -322,74 +330,76 @@ class GarFullReleaseImporter {
       );
     }
 
+    final insertStatement = db.database.prepare('''
+      INSERT INTO gar_family_records (
+        release_id, family, source_path, row_number,
+        record_id, object_id, parent_object_id, attributes_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''');
     final batch = <_RawRecord>[];
     var rowNumber = 0;
     Future<void> flush() async {
       if (batch.isEmpty) return;
       db.transaction(() {
         for (final row in batch) {
-          db.database.execute(
-            '''
-            INSERT INTO gar_family_records (
-              release_id, family, source_path, row_number,
-              record_id, object_id, parent_object_id, attributes_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ''',
-            [
-              prepared.release.id,
-              family,
-              xmlPath,
-              row.rowNumber,
-              row.attributes['ID'],
-              row.attributes['OBJECTID'],
-              row.attributes['PARENTOBJID'],
-              jsonEncode(row.attributes),
-            ],
-          );
+          insertStatement.execute([
+            prepared.release.id,
+            family,
+            xmlPath,
+            row.rowNumber,
+            row.attributes['ID'],
+            row.attributes['OBJECTID'],
+            row.attributes['PARENTOBJID'],
+            jsonEncode(row.attributes),
+          ]);
         }
       });
       batch.clear();
     }
 
-    await for (final line
-        in recordFile
-            .openRead()
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())) {
-      rowNumber++;
-      if (line.trim().isEmpty) {
-        throw FormatException(
-          'Пустая строка JSONL: ' + xmlPath + ':' + rowNumber.toString(),
-        );
-      }
-      final decoded = jsonDecode(line);
-      if (decoded is! Map<String, dynamic>) {
-        throw FormatException(
-          'Ожидался JSON-объект: ' + xmlPath + ':' + rowNumber.toString(),
-        );
-      }
-      final attributes = <String, String>{};
-      for (final entry in decoded.entries) {
-        if (entry.value is! String) {
+    try {
+      await for (final line
+          in recordFile
+              .openRead()
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())) {
+        rowNumber++;
+        if (line.trim().isEmpty) {
           throw FormatException(
-            'Атрибут ' + entry.key + ' должен быть строкой.',
+            'Пустая строка JSONL: ' + xmlPath + ':' + rowNumber.toString(),
           );
         }
-        attributes[entry.key.toUpperCase()] = entry.value as String;
+        final decoded = jsonDecode(line);
+        if (decoded is! Map<String, dynamic>) {
+          throw FormatException(
+            'Ожидался JSON-объект: ' + xmlPath + ':' + rowNumber.toString(),
+          );
+        }
+        final attributes = <String, String>{};
+        for (final entry in decoded.entries) {
+          if (entry.value is! String) {
+            throw FormatException(
+              'Атрибут ' + entry.key + ' должен быть строкой.',
+            );
+          }
+          attributes[entry.key.toUpperCase()] = entry.value as String;
+        }
+        batch.add(_RawRecord(rowNumber, attributes));
+        if (batch.length >= batchSize) await flush();
       }
-      batch.add(_RawRecord(rowNumber, attributes));
-      if (batch.length >= batchSize) await flush();
-    }
-    await flush();
-    if (rowNumber != expectedRows) {
-      throw FormatException(
-        'Количество записей ' +
-            xmlPath +
-            ' изменилось: ожидалось ' +
-            expectedRows.toString() +
-            ', прочитано ' +
-            rowNumber.toString(),
-      );
+      await flush();
+      if (rowNumber != expectedRows) {
+        throw FormatException(
+          'Количество записей ' +
+              xmlPath +
+              ' изменилось: ожидалось ' +
+              expectedRows.toString() +
+              ', прочитано ' +
+              rowNumber.toString(),
+        );
+      }
+    } finally {
+      insertStatement.dispose();
     }
 
     return rowNumber;

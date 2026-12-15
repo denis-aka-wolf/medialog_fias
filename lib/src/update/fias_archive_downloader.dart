@@ -21,7 +21,14 @@ class FiasDownloadControl {
   bool get isPaused => _paused;
   bool get isCancelled => _cancelled;
 
-  void _attach(HttpClient client) => _client = client;
+  void _attach(HttpClient client) {
+    _client = client;
+    // The user can press pause/cancel while the downloader is still preparing
+    // the request. Do not let a late attachment restart network activity.
+    if (_paused || _cancelled) {
+      client.close(force: true);
+    }
+  }
 
   void _detach(HttpClient client) {
     if (identical(_client, client)) _client = null;
@@ -359,6 +366,13 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       await target.delete();
     }
 
+    if (control?.isCancelled ?? false) {
+      throw const FiasDownloadCancelledException();
+    }
+    if (control?.isPaused ?? false) {
+      throw const FiasDownloadPausedException();
+    }
+
     var received = offset;
     progress?.call(received, knownTotal);
     final client = _httpClientFactory();
@@ -589,6 +603,16 @@ class FiasArchiveDownloader implements FiasReleaseSource {
       }
       throw const FiasArchiveDownloadException(
         'Истекло время ожидания сервера. Частичный файл сохранён.',
+      );
+    } on IOException catch (error) {
+      if (control?.isCancelled ?? false) {
+        throw const FiasDownloadCancelledException();
+      }
+      if (control?.isPaused ?? false) {
+        throw const FiasDownloadPausedException();
+      }
+      throw FiasArchiveDownloadException(
+        'Поток загрузки прерван: $error. Частичный файл сохранён.',
       );
     } finally {
       deadline.cancel();

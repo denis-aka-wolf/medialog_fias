@@ -1376,6 +1376,13 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               '${_total == null ? '' : ' из ${_formatBytes(_total!)}'}'
               '${_total == null ? '' : ' · осталось ${_formatBytes((_total! - _received).clamp(0, _total!).toInt())}'}',
             ),
+            if (!(_installPhase ?? '').startsWith('Проверка')) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Скорость: ${_formatSpeed(_downloadSpeedBytesPerSecond)} · ${_formatRemainingTime()}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
           ],
           if (prepared != null &&
               prepared.release.id == release.id &&
@@ -1620,6 +1627,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 _total == null
                     ? 'Получено ${_formatBytes(_received)}'
                     : '${_formatBytes(_received)} из ${_formatBytes(_total!)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              Text(
+                'Скорость: ${_formatSpeed(_downloadSpeedBytesPerSecond)} · ${_formatRemainingTime()}',
                 style: theme.textTheme.bodySmall,
               ),
               if (_downloadControl != null) ...[

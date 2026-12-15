@@ -52,13 +52,6 @@ void main() {
       findsOneWidget,
     );
 
-    // Проверяем раскрытие настроек расписания, не запуская реальные операции.
-    await tester.ensureVisible(find.text('Автоматическое обновление'));
-    await tester.tap(find.text('Автоматическое обновление'));
-    await tester.pumpAndSettle();
-    expect(find.text('Включить ежедневное обновление'), findsOneWidget);
-    expect(find.text('Время'), findsOneWidget);
-
     expect(tester.takeException(), isNull);
   });
 

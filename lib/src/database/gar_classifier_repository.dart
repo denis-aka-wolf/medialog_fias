@@ -308,8 +308,8 @@ class GarClassifierBatchWriter {
           attributes_json = excluded.attributes_json
       ''');
 
-  final Statement _address;
-  final Statement _hierarchy;
+  final PreparedStatement _address;
+  final PreparedStatement _hierarchy;
   bool _closed = false;
 
   void writeAddressObject(GarAddressObjectRecord record) {
@@ -399,8 +399,8 @@ class GarClassifierBatchWriter {
 
   void close() {
     if (_closed) return;
-    _address.dispose();
-    _hierarchy.dispose();
+    _address.close();
+    _hierarchy.close();
     _closed = true;
   }
 }

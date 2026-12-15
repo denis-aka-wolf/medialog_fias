@@ -25,13 +25,13 @@ void main() {
     expect(find.text('Отсутствующие связи'), findsOneWidget);
     expect(find.text('Резервные копии'), findsOneWidget);
     expect(find.text('Подготовка ADR'), findsOneWidget);
-    expect(find.text('Загрузка ГАР'), findsOneWidget);
+    expect(find.text('ГАР'), findsOneWidget);
   });
 
   testWidgets('открывает экран ручной загрузки ГАР', (tester) async {
     await tester.pumpWidget(const MedialogFiasApp());
 
-    await tester.tap(find.text('Загрузка ГАР'));
+    await tester.tap(find.text('ГАР'));
     // Экран сканирует локальное хранилище и показывает indeterminate progress.
     // pumpAndSettle здесь не подходит: анимация индикатора не завершается.
     await tester.pump();
@@ -87,20 +87,14 @@ void main() {
     expect(find.text('Настройки загрузки и хранения'), findsOneWidget);
     expect(find.text('Каталог данных приложения'), findsOneWidget);
     expect(find.text('Путь к каталогу'), findsOneWidget);
-    expect(find.text('Загружать данные в ADR_*'), findsOneWidget);
+    expect(find.text('Автоматически обновлять локальный ГАР'), findsOneWidget);
+    expect(find.text('Время запуска'), findsOneWidget);
     expect(find.text('Использовать FIAC_*'), findsOneWidget);
-    expect(find.text('Муниципальная'), findsOneWidget);
-    await tester.ensureVisible(find.text('Муниципальная'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Муниципальная'));
-    await tester.pumpAndSettle();
-    expect(find.text('Административная'), findsOneWidget);
-    await tester.tap(find.text('Административная'));
-    await tester.pumpAndSettle();
-    expect(find.text('Административная'), findsOneWidget);
-    await tester.ensureVisible(find.text('Загружать квартиры (AS_APARTMENTS)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Загружать квартиры (AS_APARTMENTS)'), findsOneWidget);
+    expect(find.text('Уровень журналирования'), findsOneWidget);
+    expect(
+      find.text('Удалять ZIP-архив после успешной загрузки'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Отмена'));
     await tester.pumpAndSettle();

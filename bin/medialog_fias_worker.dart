@@ -141,6 +141,9 @@ Future<void> _runOnce() async {
 
     final catalog = FiasReleaseCatalogClient();
     var lastReportedPercent = -5;
+    var speedWindowStartedAt = DateTime.now();
+    var speedWindowStartedBytes = 0;
+    var lastProgressLogAt = DateTime.fromMillisecondsSinceEpoch(0);
     final downloader = FiasArchiveDownloader(
       catalog: catalog,
       storageDirectory: Directory(
@@ -149,12 +152,29 @@ Future<void> _runOnce() async {
       timeout: const Duration(hours: 8),
       maxDownloadBytes: 100 * 1024 * 1024 * 1024,
       progress: (received, total) {
-        if (total != null && total > 0) {
-          final wholePercent = (received * 100 / total).floor();
-          if (wholePercent >= lastReportedPercent + 5 || received >= total) {
-            lastReportedPercent = wholePercent;
+        final now = DateTime.now();
+        final elapsed = now.difference(speedWindowStartedAt);
+        if (elapsed >= const Duration(seconds: 1) || received >= (total ?? -1)) {
+          final delta = received - speedWindowStartedBytes;
+          final speed = delta > 0
+              ? delta / elapsed.inMicroseconds * Duration.microsecondsPerSecond
+              : 0.0;
+          speedWindowStartedAt = now;
+          speedWindowStartedBytes = received;
+          if (now.difference(lastProgressLogAt) >= const Duration(seconds: 1)) {
+            lastProgressLogAt = now;
+            final remaining = total == null || speed <= 0
+                ? 'время неизвестно'
+                : _formatRemainingDownloadTime(
+                    ((total - received).clamp(0, total) / speed).ceil(),
+                  );
+            final percent = total == null || total <= 0
+                ? 'процент неизвестен'
+                : '${(received * 100 / total).clamp(0, 100).toStringAsFixed(1)}%';
             activeLogger.info(
-              'Загрузка ГАР: $wholePercent% ($received/$total байт)',
+              'Загрузка ГАР: $percent; получено ${_formatBytes(received)}'
+              '${total == null ? '' : ' из ${_formatBytes(total)}'}; '
+              'скорость ${_formatBytes(speed.round())}/с; $remaining.',
             );
           }
         }
@@ -327,6 +347,29 @@ Future<void> _runOnce() async {
       }
     }
   }
+}
+
+String _formatBytes(int bytes) {
+  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
+}
+
+String _formatRemainingDownloadTime(int seconds) {
+  if (seconds <= 0) return 'осталось менее секунды';
+  final duration = Duration(seconds: seconds);
+  if (duration.inHours > 0) {
+    return 'осталось ${duration.inHours} ч ${duration.inMinutes.remainder(60)} мин';
+  }
+  if (duration.inMinutes > 0) {
+    return 'осталось ${duration.inMinutes} мин ${duration.inSeconds.remainder(60)} сек';
+  }
+  return 'осталось ${duration.inSeconds} сек';
 }
 
 String _formatDuration(Duration duration) {

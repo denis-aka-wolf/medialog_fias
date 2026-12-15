@@ -263,7 +263,6 @@ class GarClassifierRepository {
   }
 }
 
-
 /// Переиспользуемые подготовленные запросы для импорта основных семейств ГАР.
 class GarClassifierBatchWriter {
   GarClassifierBatchWriter(Database database)

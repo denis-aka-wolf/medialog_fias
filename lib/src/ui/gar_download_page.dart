@@ -511,8 +511,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   void _pauseInstallDownload() {
     final control = _downloadControl;
-    if (control == null ||
-        !(_installing || _downloading || _fullDownloading)) {
+    if (control == null || !(_installing || _downloading || _fullDownloading)) {
       return;
     }
     control.pause();
@@ -526,8 +525,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   void _cancelInstallDownload() {
     final control = _downloadControl;
-    if (control == null ||
-        !(_installing || _downloading || _fullDownloading)) {
+    if (control == null || !(_installing || _downloading || _fullDownloading)) {
       return;
     }
     control.cancel();
@@ -1035,7 +1033,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
     }
   }
 
-
   String _friendlyInstallPhase(String? phase) {
     return switch (phase) {
       'Подготовка обновления' => 'Подготавливаем обновление',
@@ -1050,7 +1047,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       'Структурная проверка XML' => 'Проверяем структуру данных',
       'Логическая проверка идентификаторов и связей' =>
         'Проверяем адреса и связи между ними',
-      'Создание новой локальной базы SQLite' => 'Собираем новую версию классификатора',
+      'Создание новой локальной базы SQLite' =>
+        'Собираем новую версию классификатора',
       'Установка завершена успешно' => 'Обновление успешно завершено',
       'Загрузка приостановлена' => 'Загрузка приостановлена',
       'Загрузка отменена' => 'Загрузка отменена',
@@ -1256,8 +1254,14 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
 
   Widget _storageSummaryCard() {
     final managed = _storageAreas.where((area) => !area.isSource).toList();
-    final totalBytes = managed.fold<int>(0, (sum, area) => sum + area.totalBytes);
-    final totalFiles = managed.fold<int>(0, (sum, area) => sum + area.files.length);
+    final totalBytes = managed.fold<int>(
+      0,
+      (sum, area) => sum + area.totalBytes,
+    );
+    final totalFiles = managed.fold<int>(
+      0,
+      (sum, area) => sum + area.files.length,
+    );
 
     return Card(
       child: ExpansionTile(
@@ -1668,13 +1672,18 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.55,
+                ),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('УСТАНОВЛЕННАЯ ВЕРСИЯ', style: theme.textTheme.labelSmall),
+                  Text(
+                    'УСТАНОВЛЕННАЯ ВЕРСИЯ',
+                    style: theme.textTheme.labelSmall,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     _currentReleaseVersion ?? 'Пока не установлена',
@@ -1682,9 +1691,15 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   ),
                   if (_latestRelease != null) ...[
                     const SizedBox(height: 12),
-                    Text('ПОСЛЕДНИЙ ВЫПУСК ФНС', style: theme.textTheme.labelSmall),
+                    Text(
+                      'ПОСЛЕДНИЙ ВЫПУСК ФНС',
+                      style: theme.textTheme.labelSmall,
+                    ),
                     const SizedBox(height: 4),
-                    Text(_latestRelease!.version, style: theme.textTheme.titleMedium),
+                    Text(
+                      _latestRelease!.version,
+                      style: theme.textTheme.titleMedium,
+                    ),
                     Text(
                       'Опубликован ${_formatDate(_latestRelease!.publishedAt)}',
                       style: theme.textTheme.bodySmall,
@@ -1745,7 +1760,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer.withValues(alpha: 0.55),
+                  color: theme.colorScheme.errorContainer.withValues(
+                    alpha: 0.55,
+                  ),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
@@ -1761,7 +1778,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                     const SizedBox(height: 4),
                     Text(
                       'Попробуйте ещё раз. Если ошибка повторится, откройте подробности и передайте их специалисту.',
-                      style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                      style: TextStyle(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
                     ),
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
@@ -1769,7 +1788,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                       children: [
                         SelectableText(
                           _error!,
-                          style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                          style: TextStyle(
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
                         ),
                       ],
                     ),
@@ -1821,7 +1842,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                 style: theme.textTheme.bodySmall,
               ),
             ],
-            if (_installPhase == 'Установка завершена успешно' && !_installing) ...[
+            if (_installPhase == 'Установка завершена успешно' &&
+                !_installing) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -1947,7 +1969,9 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
           child: ExpansionTile(
             leading: const Icon(Icons.tune_outlined),
             title: const Text('Дополнительные инструменты'),
-            subtitle: const Text('История выпусков, файлы и техническая информация'),
+            subtitle: const Text(
+              'История выпусков, файлы и техническая информация',
+            ),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
               _storageSummaryCard(),
@@ -1958,7 +1982,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('История выпусков ФНС', style: theme.textTheme.titleMedium),
+                      Text(
+                        'История выпусков ФНС',
+                        style: theme.textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 4),
                       const Text(
                         'Этот раздел нужен для просмотра доступных архивов и диагностики. '
@@ -1983,8 +2010,10 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
                       ],
                       if (_localArchivesOutsideCatalog.isNotEmpty) ...[
                         const Divider(height: 24),
-                        Text('Архивы, которых нет в текущем каталоге',
-                            style: theme.textTheme.titleSmall),
+                        Text(
+                          'Архивы, которых нет в текущем каталоге',
+                          style: theme.textTheme.titleSmall,
+                        ),
                         for (final archive in _localArchivesOutsideCatalog)
                           ListTile(
                             dense: true,

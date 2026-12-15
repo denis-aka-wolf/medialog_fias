@@ -223,7 +223,9 @@ Future<void> _runOnce() async {
     final downloadTimer = Stopwatch()..start();
     final package = await downloader.download(release);
     downloadTimer.stop();
-    activeLogger.info('Время загрузки ZIP: ${_formatDuration(downloadTimer.elapsed)}.');
+    activeLogger.info(
+      'Время загрузки ZIP: ${_formatDuration(downloadTimer.elapsed)}.',
+    );
 
     final processor = FiasZipPackageProcessor(
       stagingDirectory: Directory(
@@ -235,14 +237,18 @@ Future<void> _runOnce() async {
     final prepareTimer = Stopwatch()..start();
     final prepared = await processor.prepare(release, package);
     prepareTimer.stop();
-    activeLogger.info('Время распаковки и разбора XML: ${_formatDuration(prepareTimer.elapsed)}.');
+    activeLogger.info(
+      'Время распаковки и разбора XML: ${_formatDuration(prepareTimer.elapsed)}.',
+    );
     preparedDirectoryPath = prepared.directoryPath;
 
     activeLogger.info('Проверка структуры подготовленных файлов...');
     final structureTimer = Stopwatch()..start();
     final structuralValidation = await processor.validate(prepared);
     structureTimer.stop();
-    activeLogger.info('Время структурной проверки staging: ${_formatDuration(structureTimer.elapsed)}.');
+    activeLogger.info(
+      'Время структурной проверки staging: ${_formatDuration(structureTimer.elapsed)}.',
+    );
     if (!structuralValidation.isValid) {
       throw StateError(
         'Структурная проверка не пройдена: '
@@ -254,7 +260,9 @@ Future<void> _runOnce() async {
     final validationTimer = Stopwatch()..start();
     final report = await const GarPackageValidator().validate(prepared);
     validationTimer.stop();
-    activeLogger.info('Время логической проверки ГАР: ${_formatDuration(validationTimer.elapsed)}.');
+    activeLogger.info(
+      'Время логической проверки ГАР: ${_formatDuration(validationTimer.elapsed)}.',
+    );
     if (!report.isValid) {
       throw StateError(
         'Логическая проверка ГАР завершилась ошибками: '
@@ -271,7 +279,9 @@ Future<void> _runOnce() async {
       dataDirectory: dataDirectory,
     );
     importTimer.stop();
-    activeLogger.info('Время записи в SQLite: ${_formatDuration(importTimer.elapsed)}.');
+    activeLogger.info(
+      'Время записи в SQLite: ${_formatDuration(importTimer.elapsed)}.',
+    );
 
     final preparedDirectory = Directory(prepared.directoryPath);
     if (await preparedDirectory.exists()) {

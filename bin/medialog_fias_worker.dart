@@ -194,7 +194,10 @@ Future<void> _runOnce() async {
     // Дельта не применяется как самостоятельная база.
     final release = latestRelease.forFullDownload();
     activeLogger.info('Загрузка полного выпуска...');
+    final downloadTimer = Stopwatch()..start();
     final package = await downloader.download(release);
+    downloadTimer.stop();
+    activeLogger.info('Время загрузки ZIP: ${_formatDuration(downloadTimer.elapsed)}.');
 
     final processor = FiasZipPackageProcessor(
       stagingDirectory: Directory(
@@ -202,12 +205,18 @@ Future<void> _runOnce() async {
       ),
       maxFileBytes: 100 * 1024 * 1024 * 1024,
     );
-    activeLogger.info('Последовательное чтение XML из ZIP...');
+    activeLogger.info('Чтение XML из ZIP и подготовка JSONL...');
+    final prepareTimer = Stopwatch()..start();
     final prepared = await processor.prepare(release, package);
+    prepareTimer.stop();
+    activeLogger.info('Время распаковки и разбора XML: ${_formatDuration(prepareTimer.elapsed)}.');
     preparedDirectoryPath = prepared.directoryPath;
 
     activeLogger.info('Проверка структуры подготовленных файлов...');
+    final structureTimer = Stopwatch()..start();
     final structuralValidation = await processor.validate(prepared);
+    structureTimer.stop();
+    activeLogger.info('Время структурной проверки staging: ${_formatDuration(structureTimer.elapsed)}.');
     if (!structuralValidation.isValid) {
       throw StateError(
         'Структурная проверка не пройдена: '
@@ -216,7 +225,10 @@ Future<void> _runOnce() async {
     }
 
     activeLogger.info('Проверка идентификаторов и связей ГАР...');
+    final validationTimer = Stopwatch()..start();
     final report = await const GarPackageValidator().validate(prepared);
+    validationTimer.stop();
+    activeLogger.info('Время логической проверки ГАР: ${_formatDuration(validationTimer.elapsed)}.');
     if (!report.isValid) {
       throw StateError(
         'Логическая проверка ГАР завершилась ошибками: '
@@ -225,12 +237,15 @@ Future<void> _runOnce() async {
     }
 
     activeLogger.info('Импорт в отдельную локальную SQLite...');
+    final importTimer = Stopwatch()..start();
     final result = await GarFullReleaseImporter().import(
       prepared: prepared,
       structuralValidation: structuralValidation,
       validation: report,
       dataDirectory: dataDirectory,
     );
+    importTimer.stop();
+    activeLogger.info('Время записи в SQLite: ${_formatDuration(importTimer.elapsed)}.');
 
     final preparedDirectory = Directory(prepared.directoryPath);
     if (await preparedDirectory.exists()) {
@@ -312,6 +327,13 @@ Future<void> _runOnce() async {
       }
     }
   }
+}
+
+String _formatDuration(Duration duration) {
+  final milliseconds = duration.inMilliseconds;
+  if (milliseconds < 1000) return '${milliseconds} мс';
+  final seconds = duration.inMicroseconds / 1000000;
+  return '${seconds.toStringAsFixed(1)} с';
 }
 
 Future<void> _checkCatalog() async {

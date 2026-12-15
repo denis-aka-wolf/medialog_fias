@@ -45,8 +45,7 @@ void main() {
 
     expect(find.text('Управление обновлением ГАР'), findsOneWidget);
     expect(find.text('УСТАНОВЛЕННАЯ ВЕРСИЯ'), findsOneWidget);
-    expect(find.text('Проверка ещё не выполнена'), findsOneWidget);
-    expect(find.text('Повторить проверку'), findsOneWidget);
+    expect(find.text('ПОСЛЕДНИЙ ВЫПУСК ФНС'), findsNothing);
     expect(
       find.textContaining(
         'Таблицы ADR/FIAC в SQL Server Medialog пока не изменяются.',

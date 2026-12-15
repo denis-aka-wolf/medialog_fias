@@ -38,7 +38,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   FiasRelease? _latestRelease;
   String? _currentReleaseId;
   String? _currentReleaseVersion;
-  String? _currentReleasePublishedAt;
   bool _installing = false;
   FiasDownloadControl? _downloadControl;
   bool _downloadPaused = false;
@@ -127,7 +126,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         setState(() {
           _currentReleaseId = null;
           _currentReleaseVersion = null;
-          _currentReleasePublishedAt = null;
         });
       }
       return;
@@ -147,9 +145,6 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         _currentReleaseId = database.getMetadata('current_release_id');
         _currentReleaseVersion = database.getMetadata(
           'current_release_version',
-        );
-        _currentReleasePublishedAt = database.getMetadata(
-          'current_release_published_at',
         );
       });
     } finally {
@@ -1055,7 +1050,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       'Установка завершилась ошибкой' => 'Не удалось завершить обновление',
       'Обновление не требуется' => 'Установлена последняя версия',
       null => '',
-      _ => phase ?? '',
+      _ => phase,
     };
   }
 
@@ -1453,7 +1448,7 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               const SizedBox(height: 4),
               Text(
                 'Скорость: ${_formatSpeed(_downloadSpeedBytesPerSecond)} · ${_formatRemainingTime()}',
-                style: theme.textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
             if (_downloadControl != null) ...[

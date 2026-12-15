@@ -901,11 +901,13 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
   FiasArchiveDownloader _downloader({
     required Directory downloads,
     required int maxBytes,
+    FiasDownloadControl? control,
   }) => FiasArchiveDownloader(
     catalog: _catalog,
     storageDirectory: downloads,
     maxDownloadBytes: maxBytes,
     timeout: const Duration(minutes: 30),
+    control: control,
     progress: (received, total) {
       if (!mounted) return;
       setState(() {
@@ -939,15 +941,20 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _deltaPackage = null;
       _deltaPrepared = null;
       _deltaValidation = null;
+      _downloadControl = FiasDownloadControl();
+      _downloadPaused = false;
     });
 
+    final downloadControl = _downloadControl!;
     try {
       final downloads = Directory(p.join(root, 'downloads'));
       final deltaRelease = release.forDeltaDownload();
       final package = await _downloader(
         downloads: downloads,
         maxBytes: 20 * 1024 * 1024 * 1024,
+        control: downloadControl,
       ).download(deltaRelease);
+      _downloadControl = null;
       await _scanLocalDeltaArchives(Directory(root));
 
       if (!mounted) return;
@@ -978,9 +985,25 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
             : 'Проверка дельты выявила ошибки.';
       });
       await _refreshStorage();
+    } on FiasDownloadPausedException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка приостановлена';
+          _error = null;
+        });
+      }
+    } on FiasDownloadCancelledException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка отменена';
+          _error = null;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
+      _downloadControl = null;
+      _downloadPaused = false;
       if (mounted) {
         setState(() {
           _downloading = false;
@@ -1111,12 +1134,17 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       _total = size;
       _resetDownloadSpeed();
       _error = null;
+      _downloadControl = FiasDownloadControl();
+      _downloadPaused = false;
     });
+    final downloadControl = _downloadControl!;
     try {
       final package = await _downloader(
         downloads: Directory(p.join(root, 'full_downloads')),
         maxBytes: 100 * 1024 * 1024 * 1024,
+        control: downloadControl,
       ).download(release.forFullDownload());
+      _downloadControl = null;
       if (!mounted) return;
       setState(() {
         _fullPackages[release.id] = package;
@@ -1124,6 +1152,20 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
       });
       await _scanLocalFullArchives(Directory(root));
       await _refreshStorage();
+    } on FiasDownloadPausedException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка приостановлена';
+          _error = null;
+        });
+      }
+    } on FiasDownloadCancelledException {
+      if (mounted) {
+        setState(() {
+          _operationStatus = 'Загрузка отменена';
+          _error = null;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -1132,6 +1174,8 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
         });
       }
     } finally {
+      _downloadControl = null;
+      _downloadPaused = false;
       if (mounted) {
         setState(() => _fullDownloading = false);
         await _scanLocalFullArchives(Directory(root));
@@ -1385,6 +1429,24 @@ class _GarDownloadPageState extends State<GarDownloadPage> {
               Text(
                 'Скорость: ${_formatSpeed(_downloadSpeedBytesPerSecond)} · ${_formatRemainingTime()}',
                 style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (_downloadControl != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _downloadPaused ? null : _pauseInstallDownload,
+                    icon: const Icon(Icons.pause),
+                    label: const Text('Пауза'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _cancelInstallDownload,
+                    icon: const Icon(Icons.close),
+                    label: const Text('Отменить'),
+                  ),
+                ],
               ),
             ],
           ],

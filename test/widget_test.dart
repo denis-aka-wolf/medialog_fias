@@ -29,8 +29,8 @@ void main() {
   });
 
   testWidgets('открывает экран ручной загрузки ГАР', (tester) async {
-    await tester.view.setPhysicalSize(const Size(800, 600));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 

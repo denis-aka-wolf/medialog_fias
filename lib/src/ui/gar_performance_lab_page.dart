@@ -73,7 +73,22 @@ class _GarPerformanceLabPageState extends State<GarPerformanceLabPage> {
     });
   }
 
+  Future<double?> _cpuSeconds() async {
+    if (!Platform.isWindows) return null;
+    try {
+      final result = await Process.run('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        '(Get-Process -Id ' + pid.toString() + ').CPU'
+      ]);
+      if (result.exitCode != 0) return null;
+      return double.tryParse(result.stdout.toString().trim());
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<T> _measure<T>(String name, Future<T> Function() task) async {
+    final cpu0 = await _cpuSeconds();
     final sw = Stopwatch()..start();
     final started = DateTime.now().toUtc().toIso8601String();
     final rss0 = ProcessInfo.currentRss;
@@ -89,6 +104,12 @@ class _GarPerformanceLabPageState extends State<GarPerformanceLabPage> {
       sw.stop();
       _sampler?.cancel();
       final rss1 = ProcessInfo.currentRss;
+      final cpu1 = await _cpuSeconds();
+      final cpuDelta = cpu0 == null || cpu1 == null ? null : cpu1 - cpu0;
+      final cpuPercent = cpuDelta == null || sw.elapsedMicroseconds == 0
+          ? null
+          : cpuDelta / (sw.elapsedMicroseconds / 1000000) /
+              Platform.numberOfProcessors * 100;
       await _logEvent('step_completed', {
         'step': name,
         'startedAtUtc': started,
@@ -98,6 +119,8 @@ class _GarPerformanceLabPageState extends State<GarPerformanceLabPage> {
         'rssAfterBytes': rss1,
         'peakSampledRssBytes': _peakRss,
         'peakGrowthBytes': (_peakRss - rss0).clamp(0, 1 << 62),
+        'processCpuSeconds': cpuDelta,
+        'averageProcessCpuPercentOfMachine': cpuPercent,
       });
       return result;
     } catch (e, st) {
@@ -344,7 +367,7 @@ class _GarPerformanceLabPageState extends State<GarPerformanceLabPage> {
       const SizedBox(height: 8),
       const Text('Тесты выполняются на первом региональном каталоге. SQL Server и рабочие таблицы Medialog не используются. Результаты сохраняются рядом с ZIP.'),
       const SizedBox(height: 12),
-      TextField(controller: _zip, decoration: const InputDecoration(
+      TextField(controller: _zip, onChanged: (_) => setState(() {}), decoration: const InputDecoration(
         labelText: 'Полный путь к скачанному ZIP-архиву', hintText: r'F:\FIAS\gar_full.zip',
         border: OutlineInputBorder(),
       )),

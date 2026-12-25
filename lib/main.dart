@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:medialog_fias/medialog_fias.dart';
 
 import 'src/ui/gar_download_page.dart';
+import 'src/ui/gar_performance_lab_page.dart';
 
 void main() => runApp(const MedialogFiasApp());
 
@@ -92,7 +93,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
   void initState() {
     super.initState();
     _settingsService = widget.settingsService ?? AppSettingsService();
-    _tabs = TabController(length: 6, vsync: this);
+    _tabs = TabController(length: 7, vsync: this);
     _tabs.addListener(_handleTabChanged);
     Future<void>.microtask(_autoConnect);
   }
@@ -1977,6 +1978,7 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
             Tab(icon: Icon(Icons.backup_outlined), text: 'Резервные копии'),
             Tab(icon: Icon(Icons.fact_check_outlined), text: 'Подготовка ADR'),
             Tab(icon: Icon(Icons.cloud_download_outlined), text: 'ГАР'),
+            Tab(icon: Icon(Icons.speed_outlined), text: 'Лаборатория ГАР'),
           ],
         ),
       ),
@@ -2010,10 +2012,13 @@ class _AddressDiagnosticsPageState extends State<AddressDiagnosticsPage>
                       _backupsTab(),
                       _adrApplyPreflightTab(),
                       const GarDownloadPage(),
+                      const GarPerformanceLabPage(),
                     ],
                   )
                 : _tabs.index == 5
                 ? const GarDownloadPage()
+                : _tabs.index == 6
+                ? const GarPerformanceLabPage()
                 : _welcome(),
           ),
         ],
